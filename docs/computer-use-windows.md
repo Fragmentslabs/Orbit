@@ -8,12 +8,7 @@ driver** behind the same `ComputerDriver` contract
 
 > **State:** Stages 1 to 4 written. What runs on the Mac (TypeScript: contract,
 > persistent runner, driver, UI gates, security) is covered by typecheck,
-> lint and vitest with a fake driver. **The host (`windows.ps1`, `windows-host.cs`,
-> `windows-host-actions.cs`) has never been compiled nor executed**: this machine is
-> a Mac. It only went through a C# parser (syntax) and through a test of the probe
-> against a fake host. **The first `node scripts/cu-probe-win.mjs` on a
-> Windows is also the first `Add-Type`**: expect C# compilation errors
-> before any number. Until the Stage 0 gate passes, Windows is
+> lint and vitest with a fake driver. **The host was first compiled on a real Windows machine on 2026-11-25**: it did not compile (`TextPatternRange` lives in `System.Windows.Automation.Text`), which made every operation answer `axDenied`; fixed, and `scripts/cu-probe-win.mjs` now runs (apps, tree, capture, UIA text, scroll). Until the Stage 0 gate passes, Windows is
 > **experimental**: the numbers and the background behavior per app type
 > are hypotheses.
 

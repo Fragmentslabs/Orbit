@@ -22,6 +22,7 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 using Microsoft.Win32;
 
 public static partial class OrbitHost
@@ -115,6 +116,7 @@ public static partial class OrbitHost
             case "hit": return OpHit(a);
             case "focused": return OpFocused(a);
             case "selection": return OpSelection(a);
+            case "readSelection": return OpReadSelection(a);
             case "scrollAx": return OpScrollAx(a);
             case "keys": return OpKeys(a);
             case "mouse": return OpMouse(a);
@@ -691,6 +693,25 @@ public static partial class OrbitHost
         string txt;
         if (!SelectionOffsets(tp, out loc, out len, out txt)) return Obj("selection", null);
         return Obj("selection", Obj("location", loc, "length", len, "text", Clip(txt, 120)));
+    }
+
+    /// <summary>Selected text of the focused element, whole (overlay), never from a password field.</summary>
+    static object OpReadSelection(Dictionary<string, object> a)
+    {
+        CheckDesktop();
+        AutomationElement f = FocusedOf(Int(a, "pid", 0));
+        TextPattern tp;
+        if (f == null) return Obj("selection", null);
+        try { if (f.Current.IsPassword) return Obj("selection", null); }
+        catch (Exception) { return Obj("selection", null); }
+        if (!TryPattern(f, TextPattern.Pattern, out tp)) return Obj("selection", null);
+        int loc, len;
+        string txt;
+        try { if (!SelectionOffsets(tp, out loc, out len, out txt)) return Obj("selection", null); }
+        catch (Exception) { return Obj("selection", null); }
+        if (string.IsNullOrWhiteSpace(txt)) return Obj("selection", null);
+        if (txt.Length > 20000) txt = txt.Substring(0, 20000);
+        return Obj("selection", Obj("location", loc, "length", txt.Length, "text", txt));
     }
 
 // ------------------------------------------------------- windows and focus

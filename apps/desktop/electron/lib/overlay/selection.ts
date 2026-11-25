@@ -1,6 +1,10 @@
 import { clipboard } from 'electron'
 import { getComputerDriver, isComputerAvailable } from '../computer'
+import { parseKeys } from '../computer/keys'
 import type { AppInfo, WindowInfo } from '../computer/types'
+
+/** The selection reads go through AX (macOS) or UI Automation (Windows). */
+const SELECTION_PLATFORM = process.platform === 'darwin' || process.platform === 'win32'
 
 /**
  * Reads the selected text in the app the person is using, so the overlay (⇧⌘space)
@@ -34,6 +38,7 @@ function sleep(ms: number): Promise<void> {
 /** Is the app Orbit itself (the overlay window or the main one)? */
 function isOrbitApp(app: AppInfo): boolean {
   if (/^orbit$/i.test(app.name) || /^electron$/i.test(app.name)) return true
+  if (/^(orbit|electron)\.exe$/i.test(app.exe ?? '')) return true
   return (app.bundleId ?? '').toLowerCase().startsWith('com.fragmentslabs')
 }
 
@@ -44,7 +49,7 @@ export async function frontmostForeignApp(): Promise<AppInfo | null> {
 
 /** The app in the foreground (ignoring Orbit) and its front window, in a single read. */
 export async function frontmostForeignWindow(): Promise<{ app: AppInfo; window: WindowInfo | null } | null> {
-  if (!isComputerAvailable() || process.platform !== 'darwin') return null
+  if (!isComputerAvailable() || !SELECTION_PLATFORM) return null
   try {
     const snapshot = await getComputerDriver().apps()
     // `apps` comes in NSWorkspace order (arbitrary); `windows` comes from the front
@@ -87,7 +92,7 @@ async function readFromClipboard(pid: number): Promise<string | null> {
     await getComputerDriver().act({
       op: 'keys',
       pid,
-      combos: [{ code: 8 /* C */, flags: 0x100000 /* Command */ }],
+      combos: parseKeys('cmd+c'),
       mode: 'global',
     })
   } catch {
@@ -109,7 +114,7 @@ async function readFromClipboard(pid: number): Promise<string | null> {
  * panel cannot touch the clipboard.
  */
 export async function readSelectedText(options?: { allowClipboard?: boolean }): Promise<SelectionRead | null> {
-  if (!isComputerAvailable() || process.platform !== 'darwin') return null
+  if (!isComputerAvailable() || !SELECTION_PLATFORM) return null
   const target = await frontmostForeignApp()
   if (!target) return null
 
