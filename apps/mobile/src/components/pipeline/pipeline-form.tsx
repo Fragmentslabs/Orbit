@@ -104,7 +104,6 @@ function LoadedPipelineForm(props: PipelineFormProps) {
             description: p.description,
             prompt: p.prompt,
             tools: [...p.tools],
-            kind: p.kind ?? 'generic',
           }),
         )
       : templates.filter((tpl) => tpl.isDefault).map((tpl) => withKey(fromTemplate(tpl, t))),
@@ -215,7 +214,6 @@ function PipelineFormBody({
           description: phase.description,
           prompt: phase.prompt,
           tools: phase.tools,
-          kind: phase.kind,
           // Keeps the phase among the suggested ones if it already was, so the
           // default does not disappear
           isDefault: templates.find((tpl) => tpl.id === phase.templateId)?.isDefault ?? false,
@@ -265,8 +263,7 @@ function PipelineFormBody({
               reasoning: keep ? (previous.reasoning ?? null) : null,
               ...(phase.templateId ? { templateId: phase.templateId } : {}),
               tools: [...phase.tools],
-              kind: phase.kind,
-              order,
+                  order,
             }
           }),
         })

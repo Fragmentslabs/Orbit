@@ -10,15 +10,13 @@
 import { useState } from 'react'
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import type { AllowedTool, PhaseChoice, PhaseKind } from '@orbit/shared'
+import type { AllowedTool, PhaseChoice } from '@orbit/shared'
 import { BottomSheet } from '~/components/ui/bottom-sheet'
 import { Input } from '~/components/ui/input'
 import { Textarea } from '~/components/ui/textarea'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
 
-const PHASE_KINDS: PhaseKind[] = ['development', 'validation', 'security', 'review', 'infra', 'generic']
 const ALLOWED_TOOLS: AllowedTool[] = ['read', 'edit', 'shell', 'browser', 'memory']
 
 export function PhaseEditor({
@@ -38,7 +36,6 @@ export function PhaseEditor({
   // switching phase (or opening it for a new one) remounts and clears everything.
   const [name, setName] = useState(phase?.name ?? '')
   const [description, setDescription] = useState(phase?.description ?? '')
-  const [kind, setKind] = useState<PhaseKind>(phase?.kind ?? 'generic')
   const [prompt, setPrompt] = useState(phase?.prompt ?? '')
   const [tools, setTools] = useState<AllowedTool[]>(phase ? [...phase.tools] : ['read'])
   const [saving, setSaving] = useState(false)
@@ -55,7 +52,7 @@ export function PhaseEditor({
     setSaving(true)
     try {
       await onSave(
-        { templateId: phase?.templateId, name: name.trim(), description: description.trim(), prompt: prompt.trim(), tools, kind },
+        { templateId: phase?.templateId, name: name.trim(), description: description.trim(), prompt: prompt.trim(), tools },
         saveAsDefault,
       )
     } finally {
@@ -87,24 +84,6 @@ export function PhaseEditor({
           <Text style={[s.label, { color: tokens.foreground }]}>{t('pipeline.phaseDescription')}</Text>
           <Text style={[s.hint, { color: tokens.mutedForeground }]}>{t('pipeline.phaseDescriptionHint')}</Text>
           <Input value={description} onChangeText={setDescription} placeholder={t('pipeline.phaseDescriptionHint')} />
-        </View>
-
-        <View style={s.field}>
-          <Text style={[s.label, { color: tokens.foreground }]}>{t('pipeline.phaseKind')}</Text>
-          <Text style={[s.hint, { color: tokens.mutedForeground }]}>{t('pipeline.phaseKindHint')}</Text>
-          <Select
-            value={{ value: kind, label: t(`pipeline.kind.${kind}`) }}
-            onValueChange={(opt) => opt && setKind(opt.value as PhaseKind)}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder={t('pipeline.phaseKind')} />
-            </SelectTrigger>
-            <SelectContent>
-              {PHASE_KINDS.map((option) => (
-                <SelectItem key={option} label={t(`pipeline.kind.${option}`)} value={option} />
-              ))}
-            </SelectContent>
-          </Select>
         </View>
 
         <View style={s.field}>
