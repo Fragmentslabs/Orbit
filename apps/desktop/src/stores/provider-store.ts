@@ -2,7 +2,16 @@ import i18n from "@/src/i18n"
 import { create } from "zustand"
 import type { Catalog, CatalogModel, CatalogProvider, CustomProviderInput, CustomProviderPatch, OrchestrationSettings, ReasoningConfig } from "@shared/chat"
 import { modelSupportsVision, normalizeOrchestrationSettings } from "@shared/chat"
-import { authApi, catalogApi, customProvidersApi } from "@/src/lib/ipc"
+import {
+  isRuntimeProviderId,
+  isRuntimeUsable,
+  runtimeProviderId,
+  runtimeStatusToCatalogProvider,
+  type RuntimeId,
+  type RuntimeStatus,
+  type RuntimeUsage,
+} from "@shared/agent-runtimes"
+import { authApi, catalogApi, customProvidersApi, runtimesApi } from "@/src/lib/ipc"
 
 const SELECTED_MODEL_KEY = "orbit-selected-model"
 const WORKER_MODEL_KEY = "orbit-worker-model"
@@ -48,6 +57,8 @@ const storedVisionModel = loadJson<SelectedModel>(VISION_MODEL_KEY)
 
 interface ProviderState {
   catalog: Catalog
+  /** Agent CLIs (Claude Code, OpenCode): installed or not, signed in or not, and their models. */
+  runtimes: RuntimeStatus[]
   customProviders: CatalogProvider[]
   connectedProviders: string[]
   selectedModel: SelectedModel | null
@@ -69,6 +80,13 @@ interface ProviderState {
   error: string | null
 
   initialize: () => Promise<void>
+  /** Reads the agent CLIs again (`refresh` also starts them to read the sign-in and the models). */
+  refreshRuntimes: (refresh?: boolean) => Promise<void>
+  /** A turn reported plan limits or a context window for a runtime. */
+  setRuntimeUsage: (id: RuntimeId, usage: RuntimeUsage) => void
+  /** Runs the CLI's own sign-in (it opens the provider's page in the browser). */
+  signInRuntime: (id: RuntimeId) => Promise<void>
+  cancelRuntimeSignIn: (id: RuntimeId) => Promise<void>
   setApiKey: (providerId: string, key: string) => Promise<void>
   removeApiKey: (providerId: string) => Promise<void>
   selectModel: (providerId: string, modelId: string) => void
@@ -88,6 +106,25 @@ interface ProviderState {
   refreshCustomProviders: () => Promise<void>
   /** Reloads the catalog from main (e.g.: after the background update) */
   reloadCatalog: () => Promise<void>
+}
+
+/**
+ * The usable agent CLIs as providers: in the catalog (so the picker lists their models) and
+ * in the connected list. A CLI that is missing, old or signed out stays out of both; the
+ * Providers tab still shows it, from `runtimes`, with the action that fixes it.
+ */
+function withRuntimes(catalog: Catalog, connected: string[], runtimes: RuntimeStatus[]) {
+  const nextCatalog: Catalog = {}
+  for (const [id, provider] of Object.entries(catalog)) {
+    if (!isRuntimeProviderId(id)) nextCatalog[id] = provider
+  }
+  const usable = runtimes.filter(isRuntimeUsable)
+  for (const status of usable) nextCatalog[runtimeProviderId(status.id)] = runtimeStatusToCatalogProvider(status)
+  const nextConnected = [
+    ...connected.filter((id) => !isRuntimeProviderId(id)),
+    ...usable.map((status) => runtimeProviderId(status.id)),
+  ]
+  return { catalog: nextCatalog, connectedProviders: nextConnected }
 }
 
 function mergeIntoCatalog(catalog: Catalog, custom: CatalogProvider[]): Catalog {
@@ -111,8 +148,36 @@ function connectedWithCustom(credentialProviders: string[], custom: CatalogProvi
   return [...new Set([...credentialProviders, ...withModels])]
 }
 
+/** When the runtimes were last read, by any caller: the watch below skips a read that would only repeat it. */
+let lastRuntimeRefresh = 0
+let watching = false
+const RUNTIME_WATCH_MS = 5 * 60_000
+const RUNTIME_MIN_GAP_MS = 30_000
+
+/**
+ * The agent CLIs change outside Orbit (an update, a sign-in, a plan that ran out), and the app can stay open
+ * for days. Read them again when the window comes back to the front and every few minutes, so the row never
+ * shows yesterday's error. The main process caches for a minute, so this costs one CLI start at most.
+ */
+function watchRuntimes(refresh: () => Promise<void>): void {
+  if (watching || typeof window === "undefined") return
+  watching = true
+  const run = () => {
+    if (Date.now() - lastRuntimeRefresh < RUNTIME_MIN_GAP_MS) return
+    void refresh()
+  }
+  window.addEventListener("focus", run)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") run()
+  })
+  window.setInterval(() => {
+    if (document.visibilityState === "visible") run()
+  }, RUNTIME_WATCH_MS)
+}
+
 export const useProviderStore = create<ProviderState>((set, get) => ({
   catalog: {},
+  runtimes: [],
   customProviders: [],
   connectedProviders: [],
   selectedModel: loadSelectedModel(),
@@ -128,14 +193,23 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
 
   initialize: async () => {
     try {
-      const [catalog, credentialProviders, customProviders] = await Promise.all([
+      const [catalog, credentialProviders, customProviders, runtimes] = await Promise.all([
         catalogApi.get(),
         authApi.list(),
         customProvidersApi.list(),
+        // A CLI that fails to answer must not take the providers screen down with it.
+        runtimesApi.list().catch(() => [] as RuntimeStatus[]),
       ])
-      const merged = mergeIntoCatalog(catalog, customProviders)
-      const connectedProviders = connectedWithCustom(credentialProviders, customProviders)
-      set({ catalog: merged, customProviders, connectedProviders, loading: false, error: null })
+      const withCli = withRuntimes(
+        mergeIntoCatalog(catalog, customProviders),
+        connectedWithCustom(credentialProviders, customProviders),
+        runtimes,
+      )
+      const merged = withCli.catalog
+      const connectedProviders = withCli.connectedProviders
+      set({ catalog: merged, runtimes, customProviders, connectedProviders, loading: false, error: null })
+      lastRuntimeRefresh = Date.now()
+      watchRuntimes(() => get().refreshRuntimes())
 
       const { workerModel, workerReasoning } = get()
       if (workerModel) {
@@ -331,10 +405,44 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
     }
   },
 
+  setRuntimeUsage: (id, usage) =>
+    set((state) => {
+      const runtimes = state.runtimes.map((r) => (r.id === id ? { ...r, usage } : r))
+      return { runtimes, ...withRuntimes(state.catalog, state.connectedProviders, runtimes) }
+    }),
+  refreshRuntimes: async (refresh = false) => {
+    lastRuntimeRefresh = Date.now()
+    try {
+      const runtimes = await runtimesApi.list(refresh)
+      set((state) => ({ runtimes, ...withRuntimes(state.catalog, state.connectedProviders, runtimes) }))
+    } catch (err) {
+      console.error("[provider-store] refreshRuntimes failed:", err)
+    }
+  },
+
+  signInRuntime: async (id) => {
+    const status = await runtimesApi.signIn(id)
+    if (status) {
+      set((state) => {
+        const known = state.runtimes.some((r) => r.id === id)
+        const runtimes = known ? state.runtimes.map((r) => (r.id === id ? status : r)) : [...state.runtimes, status]
+        return { runtimes, ...withRuntimes(state.catalog, state.connectedProviders, runtimes) }
+      })
+    } else {
+      await get().refreshRuntimes(true)
+    }
+  },
+
+  cancelRuntimeSignIn: async (id) => {
+    await runtimesApi.cancelSignIn(id)
+  },
+
   reloadCatalog: async () => {
     try {
       const catalog = await catalogApi.get()
-      set((state) => ({ catalog: mergeIntoCatalog(catalog, state.customProviders) }))
+      set((state) => ({
+        catalog: withRuntimes(mergeIntoCatalog(catalog, state.customProviders), state.connectedProviders, state.runtimes).catalog,
+      }))
     } catch (err) {
       console.error("[provider-store] reloadCatalog failed:", err)
     }
@@ -382,3 +490,6 @@ export function useNoProviderConnected(): boolean {
 export function useProvidersLoading(): boolean {
   return useProviderStore((s) => s.loading)
 }
+
+// A turn of an agent CLI reports plan limits and context windows: keep the picker and the meter current.
+runtimesApi.onUsage((id, usage) => useProviderStore.getState().setRuntimeUsage(id, usage))

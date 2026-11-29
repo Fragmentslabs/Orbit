@@ -989,6 +989,18 @@
     "citationLineRange": "p. {{page}}, lines {{from}}-{{to}}"
   },
   "usage": {
+    "plan": {
+      "title": "{{name}} plan",
+      "used": "Used up",
+      "resets": "Resets in {{time}}",
+      "windows": {
+        "monthly": "Month",
+        "fiveHour": "5 hours",
+        "sevenDay": "Week",
+        "sevenDayOpus": "Week · Opus",
+        "sevenDaySonnet": "Week · Sonnet"
+      }
+    },
     "inputIn": "{{count}} in",
     "outputOut": "{{count}} out",
     "inputLine": "Input: {{count}} tokens",
@@ -2391,6 +2403,57 @@
     }
   },
   "providers": {
+    "kind": { "plan": "Plan", "api": "API", "local": "Local" },
+    "home": {
+      "description": "Where the models that Orbit uses come from.",
+      "connected": "Connected · {{count}}",
+      "add": "Add a provider",
+      "ready": "Ready",
+      "attention": "Needs attention",
+      "models_one": "{{count}} model",
+      "models_other": "{{count}} models",
+      "plan": { "title": "Use my subscription", "description": "Claude, Codex, Gemini, Grok and OpenCode. No extra cost per token.", "action": "Choose" },
+      "api": { "title": "Paste an API key", "description": "OpenAI, Anthropic, OpenRouter and more than 100 others. You pay for what you use.", "action": "Search" },
+      "local": { "title": "Run on my computer", "description": "Ollama, LM Studio and compatible servers. Free and private.", "action": "Detect" }
+    },
+    "firstRun": {
+      "title": "How do you want to use models?",
+      "description": "Pick a way to start. You can add the others later.",
+      "plan": { "title": "I already pay for a plan", "description": "Use your Claude, ChatGPT, Gemini or Grok subscription. No extra cost per token." },
+      "api": { "title": "I have an API key", "description": "Paste the key from OpenAI, Anthropic, OpenRouter or another. You pay for what you use." },
+      "local": { "title": "I want to run on my computer", "description": "Ollama or LM Studio. Free and private, but it depends on your machine." }
+    },
+    "add": {
+      "plan": { "title": "Use my subscription", "description": "Orbit uses each service's official program with your own sign-in. It never reads or stores your credential." },
+      "api": {
+        "title": "Paste an API key",
+        "description": "Pick the provider and paste your key. It stays on this computer.",
+        "search": "Search {{count}} providers",
+        "popular": "Most used",
+        "notListed": "Not in the list? Add your own endpoint."
+      },
+      "local": { "title": "Run on my computer", "description": "Orbit looks for the usual servers on this computer, or you add one by hand." }
+    },
+    "detail": {
+      "nativeTools": {
+        "label": "Agent tools",
+        "removed": "Only Orbit tools",
+        "gated": "Orbit tools only. The agent's own commands and edits are refused."
+      },
+      "models_one": "{{count}} model",
+      "models_other": "{{count}} models",
+      "context": "{{size}} context",
+      "priceHint": "Price per million tokens: input / output",
+      "images": "Images",
+      "reasoning": "Reasoning",
+      "tools": "Tools",
+      "levels": "Levels",
+      "check": "Check again",
+      "planNote": "Included in your plan. What shows here is what the program itself reports.",
+      "technical": "Technical details",
+      "version": "Version",
+      "path": "Location"
+    },
     "title": "AI Providers",
     "description": "Add API keys to enable providers. Keys are only saved on this computer.",
     "connected": "Connected",
@@ -2466,7 +2529,41 @@
       "thinkingNone": "Never resend",
       "add": "Add provider"
     },
-    "loadError": "Failed to load providers. Check your connection and try again."
+    "loadError": "Failed to load providers. Check your connection and try again.",
+    "runtime": {
+      "codeHint": "After you sign in, the Google page shows a code. Paste it here, or the whole address of that page.",
+      "codeSent": "Code sent. Waiting for the sign-in to finish...",
+      "codePlaceholder": "Authorization code",
+      "codeSend": "Send",
+      "confirmCode": "Confirm this code on the page that opened. If it did not open, use the button below.",
+      "openPage": "Open this page to sign in.",
+      "openPageButton": "Open the page",
+      "problem": "Not working",
+      "viewModels": "View models",
+      "termsLabel": "Plan terms of use",
+      "title": "Subscriptions (CLI)",
+      "description": "Use a plan you already have, through its official CLI. Orbit starts the CLI on this computer and never reads or keeps your token.",
+      "none": "No subscription CLI matches your search.",
+      "notFound": "{{name}} was not found on this computer.",
+      "version": "Version {{version}}",
+      "models": "{{count}} models",
+      "freeModels": "{{count}} free models, no sign-in",
+      "ready": "Ready",
+      "signInNeeded": "Sign in needed",
+      "updateRequired": "Update required",
+      "notInstalled": "Not installed",
+      "signIn": "Sign in",
+      "waitingBrowser": "Waiting for the browser…",
+      "recheck": "Check again",
+      "installWith": "Install it, then check again:",
+      "copy": "Copy",
+      "copied": "Copied",
+      "updateHint": "The installed {{name}} is too old. Orbit needs version {{minVersion}} or newer. Update the CLI, then check again.",
+      "signInHint": "A browser page opens to sign in. The CLI keeps your sign-in; Orbit never sees it.",
+      "signInOutside": "Sign in to {{name}} in a terminal, then check again.",
+      "signInFailed": "The sign-in did not finish: {{message}}",
+      "claudeTerms": "Anthropic allows a Claude plan in its own CLI for your personal use. To serve other people, use an API key instead."
+    }
   },
   "media": {
     "searchPlaceholder": "Search by name or task",

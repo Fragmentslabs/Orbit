@@ -989,6 +989,18 @@
     "citationLineRange": "p. {{page}}, linhas {{from}}-{{to}}"
   },
   "usage": {
+    "plan": {
+      "title": "Plano {{name}}",
+      "used": "Esgotado",
+      "resets": "Renova em {{time}}",
+      "windows": {
+        "monthly": "Mês",
+        "fiveHour": "5 horas",
+        "sevenDay": "Semana",
+        "sevenDayOpus": "Semana · Opus",
+        "sevenDaySonnet": "Semana · Sonnet"
+      }
+    },
     "inputIn": "{{count}} de entrada",
     "outputOut": "{{count}} de saída",
     "inputLine": "Entrada: {{count}} tokens",
@@ -2391,6 +2403,57 @@
     }
   },
   "providers": {
+    "kind": { "plan": "Plano", "api": "API", "local": "Local" },
+    "home": {
+      "description": "De onde vêm os modelos que o Orbit usa.",
+      "connected": "Conectados · {{count}}",
+      "add": "Adicionar provedor",
+      "ready": "Pronto",
+      "attention": "Precisa de atenção",
+      "models_one": "{{count}} modelo",
+      "models_other": "{{count}} modelos",
+      "plan": { "title": "Usar minha assinatura", "description": "Claude, Codex, Gemini, Grok e OpenCode. Sem custo extra por token.", "action": "Escolher" },
+      "api": { "title": "Colar uma chave de API", "description": "OpenAI, Anthropic, OpenRouter e mais de 100 outros. Você paga pelo uso.", "action": "Buscar" },
+      "local": { "title": "Rodar no meu computador", "description": "Ollama, LM Studio e servidores compatíveis. Grátis e privado.", "action": "Detectar" }
+    },
+    "firstRun": {
+      "title": "Como você quer usar os modelos?",
+      "description": "Escolha um caminho para começar. Você pode adicionar os outros depois.",
+      "plan": { "title": "Já pago um plano", "description": "Use sua assinatura do Claude, ChatGPT, Gemini ou Grok. Sem custo extra por token." },
+      "api": { "title": "Tenho uma chave de API", "description": "Cole a chave da OpenAI, Anthropic, OpenRouter ou outro. Você paga pelo uso." },
+      "local": { "title": "Quero rodar no meu computador", "description": "Ollama ou LM Studio. Grátis e privado, mas depende da sua máquina." }
+    },
+    "add": {
+      "plan": { "title": "Usar minha assinatura", "description": "O Orbit usa o programa oficial de cada serviço, com o seu login. Ele nunca lê nem guarda a sua credencial." },
+      "api": {
+        "title": "Colar uma chave de API",
+        "description": "Escolha o provedor e cole a sua chave. Ela fica neste computador.",
+        "search": "Buscar entre {{count}} provedores",
+        "popular": "Mais usados",
+        "notListed": "Não está na lista? Adicione o seu próprio endpoint."
+      },
+      "local": { "title": "Rodar no meu computador", "description": "O Orbit procura os servidores mais comuns neste computador, ou você adiciona um à mão." }
+    },
+    "detail": {
+      "nativeTools": {
+        "label": "Ferramentas do agente",
+        "removed": "Só as ferramentas do Orbit",
+        "gated": "Só as ferramentas do Orbit. Comandos e edições do próprio agente são recusados."
+      },
+      "models_one": "{{count}} modelo",
+      "models_other": "{{count}} modelos",
+      "context": "{{size}} de contexto",
+      "priceHint": "Preço por milhão de tokens: entrada / saída",
+      "images": "Imagens",
+      "reasoning": "Raciocínio",
+      "tools": "Ferramentas",
+      "levels": "Níveis",
+      "check": "Verificar de novo",
+      "planNote": "Incluído no seu plano. O que aparece aqui é o que o próprio programa informa.",
+      "technical": "Detalhes técnicos",
+      "version": "Versão",
+      "path": "Local"
+    },
     "title": "Provedores de IA",
     "description": "Adicione chaves de API para habilitar provedores. As chaves ficam salvas apenas neste computador.",
     "connected": "Conectado",
@@ -2466,7 +2529,41 @@
       "thinkingNone": "Nunca reenviar",
       "add": "Adicionar provedor"
     },
-    "loadError": "Falha ao carregar provedores. Verifique sua conexão e tente novamente."
+    "loadError": "Falha ao carregar provedores. Verifique sua conexão e tente novamente.",
+    "runtime": {
+      "codeHint": "Depois de entrar, a página do Google mostra um código. Cole aqui o código, ou o endereço inteiro da página.",
+      "codeSent": "Código enviado. Esperando o login terminar...",
+      "codePlaceholder": "Código de autorização",
+      "codeSend": "Enviar",
+      "confirmCode": "Confirme este código na página que abriu. Se ela não abriu, use o botão abaixo.",
+      "openPage": "Abra esta página para entrar.",
+      "openPageButton": "Abrir a página",
+      "problem": "Não funciona",
+      "viewModels": "Ver modelos",
+      "termsLabel": "Termos de uso do plano",
+      "title": "Assinaturas (CLI)",
+      "description": "Use um plano que você já tem, pelo CLI oficial. O Orbit abre o CLI neste computador e nunca lê nem guarda o seu token.",
+      "none": "Nenhum CLI de assinatura corresponde à busca.",
+      "notFound": "O {{name}} não foi encontrado neste computador.",
+      "version": "Versão {{version}}",
+      "models": "{{count}} modelos",
+      "freeModels": "{{count}} modelos gratuitos, sem login",
+      "ready": "Pronto",
+      "signInNeeded": "Falta entrar",
+      "updateRequired": "Atualização necessária",
+      "notInstalled": "Não instalado",
+      "signIn": "Entrar",
+      "waitingBrowser": "Aguardando o navegador…",
+      "recheck": "Verificar de novo",
+      "installWith": "Instale e depois verifique de novo:",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "updateHint": "O {{name}} instalado é antigo demais. O Orbit precisa da versão {{minVersion}} ou mais nova. Atualize o CLI e verifique de novo.",
+      "signInHint": "Uma página do navegador abre para você entrar. O CLI guarda o login; o Orbit nunca o vê.",
+      "signInOutside": "Entre no {{name}} em um terminal e verifique de novo.",
+      "signInFailed": "O login não terminou: {{message}}",
+      "claudeTerms": "A Anthropic permite um plano Claude no próprio CLI para o seu uso pessoal. Para atender outras pessoas, use uma chave de API."
+    }
   },
   "media": {
     "searchPlaceholder": "Buscar por nome ou tarefa",

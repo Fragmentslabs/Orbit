@@ -10,6 +10,8 @@ import { chatApi } from "@/src/lib/ipc"
 import { Button } from "@/components/ui/button"
 import type { ChatMessage, TokenUsage } from "@shared/chat"
 import type { LiveContext } from "@/src/stores/session-store"
+import { runtimeIdOf, type RuntimeUsage } from "@shared/agent-runtimes"
+import { PlanLimits } from "@/src/components/plan-limits"
 
 // Uses the usage of the last step (most recent real call) when available —
 // it is the real size of the current context. `input`/`output` at the top of TokenUsage
@@ -35,11 +37,14 @@ export function ContextMeter({ sessionId }: { sessionId?: string }) {
   const live = useSessionStore((s) => (sessionId ? s.liveContext[sessionId] : undefined))
   const selected = useSessionModel(sessionId)
   const limit = useProviderStore((s) => (selected ? s.catalog[selected.providerId]?.models[selected.modelId]?.limit?.context : undefined))
+  const runtimeId = runtimeIdOf(selected?.providerId)
+  const plan = useProviderStore((s) => (runtimeId ? s.runtimes.find((r) => r.id === runtimeId) : undefined))
   return (
     <ContextMeterView
       messages={messages}
       live={live}
       limit={limit}
+      plan={plan ? { label: plan.label, usage: plan.usage } : undefined}
       turnRunning={turnRunning}
       onCompact={sessionId ? () => chatApi.compact(sessionId) : undefined}
     />
@@ -50,11 +55,13 @@ export function ContextMeter({ sessionId }: { sessionId?: string }) {
  * The meter itself. It takes the numbers instead of reading them, so the chat of another
  * desktop feeds it from its own copy; without `onCompact` the button is not offered.
  */
-export function ContextMeterView({ messages, live, limit, turnRunning, onCompact }: {
+export function ContextMeterView({ messages, live, limit, plan, turnRunning, onCompact }: {
   messages: ChatMessage[]
   live?: LiveContext
   /** Context window of the model, when it is known. */
   limit?: number
+  /** The subscription behind the model, when it runs through an agent CLI. */
+  plan?: { label: string; usage?: RuntimeUsage }
   turnRunning: boolean
   onCompact?: () => void
 }) {
@@ -74,7 +81,8 @@ export function ContextMeterView({ messages, live, limit, turnRunning, onCompact
   // reply — that one only arrives at the end and left the meter stuck in a long
   // turn, showing 23% while the real request went past 900k.
   const used = live ? live.input + live.output : lastTokens ? sumTokens(lastTokens) : 0
-  if (used === 0 && !limit) return null
+  const hasPlanWindows = (plan?.usage?.windows.length ?? 0) > 0
+  if (used === 0 && !limit && !hasPlanWindows) return null
 
   // Same for sumTokens: it prioritizes the last step (real current context) over the
   // total do turno.
@@ -115,7 +123,9 @@ export function ContextMeterView({ messages, live, limit, turnRunning, onCompact
   )
 
   const pct = limit ? Math.min(used / limit, 1) : 0
-  const atLimit = pct >= 1
+  const planBlocked = plan?.usage?.windows.some((w) => w.rejected) ?? false
+  const atLimit = pct >= 1 || planBlocked
+  const planBlock = plan && <PlanLimits label={plan.label} usage={plan.usage} />
 
   return (
     <Tooltip>
@@ -144,8 +154,10 @@ export function ContextMeterView({ messages, live, limit, turnRunning, onCompact
                 </svg>
                 <span className="tabular-nums">{Math.round(pct * 100)}%</span>
               </>
-            ) : (
+            ) : used > 0 ? (
               <span className="tabular-nums">{formatTokens(used)}</span>
+            ) : (
+              <span className="tabular-nums">{plan?.label}</span>
             )}
           </button>
         }
@@ -177,6 +189,7 @@ export function ContextMeterView({ messages, live, limit, turnRunning, onCompact
               {!compacted && atLimit && (
                 <p className="text-[10px] text-destructive">{t("usage.atLimit")}</p>
               )}
+              {planBlock}
               {onCompact && (
                 <>
                   <div className="pt-1 border-t border-border" />
@@ -196,6 +209,7 @@ export function ContextMeterView({ messages, live, limit, turnRunning, onCompact
               </div>
               {liveNote}
               {showBreakdown && breakdown}
+              {planBlock}
               {onCompact && (
                 <>
                   <div className="pt-1 border-t border-border" />
