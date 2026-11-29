@@ -1,6 +1,8 @@
 "use client"
 
 import { useTranslation } from "react-i18next"
+import { Terminal } from "lucide-react"
+import { isRuntimeProviderId, runtimeLogoId } from "@shared/agent-runtimes"
 import type { ComponentProps, ReactNode } from "react"
 import {
   Command,
@@ -30,12 +32,15 @@ export const ModelSelectorTrigger = (props: ModelSelectorTriggerProps) => (
 
 export type ModelSelectorContentProps = ComponentProps<typeof DialogContent> & {
   title?: ReactNode
+  /** The score of an item for the search (higher ranks first; 0 hides it). The default is cmdk's own. */
+  filter?: (value: string, search: string) => number
 }
 
 export const ModelSelectorContent = ({
   className,
   children,
   title,
+  filter,
   ...props
 }: ModelSelectorContentProps) => {
   const { t } = useTranslation()
@@ -60,7 +65,9 @@ export const ModelSelectorContent = ({
       {...props}
     >
       <DialogTitle className="sr-only">{title ?? t("modelPicker.title")}</DialogTitle>
-      <Command className="**:data-[slot=command-input-wrapper]:h-auto">{children}</Command>
+      <Command className="**:data-[slot=command-input-wrapper]:h-auto" filter={filter}>
+        {children}
+      </Command>
     </DialogContent>
   )
 }
@@ -172,16 +179,24 @@ export type ModelSelectorLogoProps = Omit<ComponentProps<"img">, "src" | "alt"> 
     | (string & Record<never, never>)
 }
 
-export const ModelSelectorLogo = ({ provider, className, ...props }: ModelSelectorLogoProps) => (
-  <img
-    {...props}
-    alt={`${provider} logo`}
-    className={cn("size-3 dark:invert", className)}
-    height={12}
-    src={`https://models.dev/logos/${provider}.svg`}
-    width={12}
-  />
-)
+export const ModelSelectorLogo = ({ provider, className, ...props }: ModelSelectorLogoProps) => {
+  // An agent CLI (`cli:codex`) shows the logo of the company behind the plan; one with no logo shows a terminal.
+  if (isRuntimeProviderId(provider)) {
+    const logo = runtimeLogoId(provider)
+    if (!logo) return <Terminal aria-hidden="true" className={cn("size-3 text-muted-foreground", className)} />
+    provider = logo
+  }
+  return (
+    <img
+      {...props}
+      alt={`${provider} logo`}
+      className={cn("size-3 dark:invert", className)}
+      height={12}
+      src={`https://models.dev/logos/${provider}.svg`}
+      width={12}
+    />
+  )
+}
 
 export type ModelSelectorLogoGroupProps = ComponentProps<"div">
 
