@@ -12,6 +12,7 @@ import {
   toggleOverlay,
   watchOverlaySettings,
 } from './lib/overlay/window'
+import { registerRuntimesIpc, shutdownRuntimes } from './lib/agent-runtimes'
 import { audioIdFrom, readAudio, registerAudioProtocol } from './lib/audio-store'
 import { registerVideoProtocol } from './lib/video/store'
 import {
@@ -1518,6 +1519,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('auth:set', (_event, providerId: string, key: string) => setCredential(providerId, key))
   ipcMain.handle('auth:remove', (_event, providerId: string) => removeCredential(providerId))
   ipcMain.handle('auth:list', () => listCredentialProviders())
+  // Agent CLIs (Claude Code, OpenCode): status, sign-in and the models they offer.
+  registerRuntimesIpc(ipcMain)
 
   // Chat
   ipcMain.handle('chat:send', async (_event, input: SendMessageInput) => {
@@ -2856,6 +2859,8 @@ app.whenReady().then(async () => {
     void disposeComputerUse()
     destroyTray()
     killAllProcesses()
+    // Agent CLIs (cli:*): each process ends; the session bindings stay for the next start.
+    void shutdownRuntimes()
     stopWatchingNodaraBridge()
     stopWatchingFractaSettings()
     // Pipeline mode runs outside any session: without this, a phase in flight
