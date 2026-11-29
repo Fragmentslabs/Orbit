@@ -199,6 +199,19 @@ describe('removeWorktree and cleanOrphans', () => {
     expect(fs.existsSync(orphan.path)).toBe(false)
   })
 
+  it('deletes an orphan whose node_modules is a symlink, which a "node_modules/" ignore rule does not cover', async () => {
+    // Where the filesystem has no copy-on-write (a CI runner), the dependencies are linked, not cloned.
+    const orphan = await createWorktree({ mainFolder: repo, projectId: 'proj_1', task: { ...task, id: 'task_linked0000' } })
+    fs.rmSync(path.join(orphan.path, 'node_modules'), { recursive: true, force: true })
+    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(orphan.path, 'node_modules'), 'dir')
+    expect(git(orphan.path, 'status', '--porcelain')).toContain('node_modules')
+
+    await cleanOrphans([{ id: 'proj_1', folders: [repo] }], new Map())
+
+    expect(fs.existsSync(orphan.path)).toBe(false)
+    expect(fs.existsSync(path.join(repo, 'node_modules/lib/index.js'))).toBe(true)
+  })
+
   it('a worktree without a task but with uncommitted changes is not deleted', async () => {
     const orphan = await createWorktree({ mainFolder: repo, projectId: 'proj_1', task: { ...task, id: 'task_dirty0000' } })
     fs.writeFileSync(path.join(orphan.path, 'work.txt'), 'not committed')

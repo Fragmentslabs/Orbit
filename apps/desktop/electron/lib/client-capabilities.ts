@@ -16,7 +16,7 @@ import type { PeerGrants } from '@shared/peers'
 export type SyncChannel = 'work' | 'memory' | 'sync' | 'notify'
 
 export interface ClientCapabilityTarget {
-  kind: 'phone' | 'desktop' | (string & {})
+  kind: 'phone' | 'desktop' | (string & Record<never, never>)
   grants?: Pick<PeerGrants, 'control'> | { control?: boolean }
 }
 

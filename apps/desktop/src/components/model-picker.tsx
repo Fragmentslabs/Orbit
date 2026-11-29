@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { BrainIcon, ChevronDownIcon, ListRestartIcon, Plug, SettingsIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,10 @@ import {
 } from "@/src/components/ai/model-selector"
 import { ModalityIcons } from "@/src/components/ai/modality-icons"
 import type { CatalogModel, CatalogProvider } from "@shared/chat"
+import { isRuntimeProviderId } from "@shared/agent-runtimes"
+import { KIND_TEXT, KindBadge } from "@/src/components/providers/parts"
+import type { ProviderKind } from "@/src/components/providers/connected"
+import { isLocalEndpoint } from "@/src/lib/provider-endpoint"
 import { useProviderStore, useNoProviderConnected, type SelectedModel } from "@/src/stores/provider-store"
 import { useEnvProviders } from "@/src/hooks/use-env-providers"
 import { useSettingsUi } from "@/src/stores/settings-ui"
@@ -24,6 +28,7 @@ import { useModelRotationStore, ROTATION_DRAFT_KEY } from "@/src/stores/model-ro
 import { useRotationUi } from "@/src/stores/rotation-ui"
 import { cn } from "@/lib/utils"
 import { isKnownModel } from "@/src/lib/model-migration"
+import { RECENT_MARK, scoreModelSearch, SEARCH_SEPARATOR } from "@/src/lib/model-search"
 import { Hint } from "@/components/ui/hint"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -87,6 +92,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
   const removeRecent = useSessionModelPrefs((s) => s.removeRecent)
   const loading = providersLoading
   const error = useProviderStore((s) => s.error)
+  const refreshRuntimes = useProviderStore((s) => s.refreshRuntimes)
   // No provider configured (first run): the trigger adopts the same
   // visual language of the ProviderHintCard (Plug icon in primary + background
   // tint) and points to the selector footer ("Configure a provider")
@@ -143,6 +149,11 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
     }
     onOpenChange(false)
   }
+
+  // The agent CLIs change outside Orbit: opening the picker reads them again (the main process answers from its cache within a minute).
+  useEffect(() => {
+    if (open) void refreshRuntimes()
+  }, [open, refreshRuntimes])
 
   return (
     <>
@@ -203,7 +214,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
             <ChevronDownIcon className="size-3 text-muted-foreground" />
           </ModelSelectorTrigger>
         )}
-        <ModelSelectorContent finalFocus={skipFinalFocus ? false : undefined}>
+        <ModelSelectorContent finalFocus={skipFinalFocus ? false : undefined} filter={scoreModelSearch}>
           <ModelSelectorInput placeholder={t("preferences.searchModels")} />
           <ModelSelectorList>
             <ModelSelectorEmpty>{t("preferences.noModelsFound")}</ModelSelectorEmpty>
@@ -261,7 +272,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
                   <ModelSelectorItem
                     key={`recent-${recent.providerId}/${recent.modelId}`}
                     onSelect={() => pick(recent.providerId, recent.modelId)}
-                    value={`${provider.name} ${model.name} ${model.id} ${t("modelPicker.recent")}`}
+                    value={[provider.name, model.name, model.id, RECENT_MARK].join(SEARCH_SEPARATOR)}
                     className={
                       selected?.providerId === recent.providerId && selected.modelId === recent.modelId
                         ? "bg-primary/10"
@@ -271,12 +282,19 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
                     <ModelSelectorLogo provider={recent.providerId} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <ModelSelectorName className="w-full">{model.name}</ModelSelectorName>
-                      
-                        <Truncate>
-                            <span className="w-full truncate text-[10px] leading-tight text-muted-foreground">
-                            {provider.name}
-                          </span>
-                        </Truncate>
+                      <Truncate>
+                        <span className="w-full truncate text-[10px] leading-tight text-muted-foreground">
+                          {provider.name}
+                          {kindOf(provider) && (
+                            <>
+                              {" · "}
+                              <span className={cn("font-medium", KIND_TEXT[kindOf(provider) as ProviderKind])}>
+                                {t(`providers.kind.${kindOf(provider)}`)}
+                              </span>
+                            </>
+                          )}
+                        </span>
+                      </Truncate>
                     </span>
                     <ModalityIcons
                       modalities={model.modalities?.input}
@@ -307,12 +325,24 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
               </ModelSelectorGroup>
             )}
             {groups.map(({ provider, models }) => (
-              <ModelSelectorGroup heading={provider.name} key={provider.id}>
+              <ModelSelectorGroup
+                heading={
+                  kindOf(provider) ? (
+                    <span className="flex items-center gap-1.5">
+                      {provider.name}
+                      <KindBadge kind={kindOf(provider) as ProviderKind} />
+                    </span>
+                  ) : (
+                    provider.name
+                  )
+                }
+                key={provider.id}
+              >
                 {models.map((model) => (
                   <ModelSelectorItem
                     key={`${provider.id}/${model.id}`}
                     onSelect={() => pick(provider.id, model.id)}
-                    value={`${provider.name} ${model.name} ${model.id}`}
+                    value={[provider.name, model.name, model.id].join(SEARCH_SEPARATOR)}
                     className={
                       selected?.providerId === provider.id && selected.modelId === model.id
                         ? "bg-primary/10"
@@ -369,4 +399,10 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
       </ModelSelector>
     </>
   )
+}
+
+/** How a provider is paid for, when the picker should say so: a plan or a local server. An API key says nothing. */
+function kindOf(provider: CatalogProvider): "plan" | "local" | null {
+  if (isRuntimeProviderId(provider.id)) return "plan"
+  return provider.id.startsWith("custom:") && isLocalEndpoint(provider.api) ? "local" : null
 }

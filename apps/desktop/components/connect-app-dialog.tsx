@@ -299,7 +299,6 @@ function ComputerPane() {
       clearTimeout(searchTimer.current)
       void peersApi.browse(false)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** Clears what the beacon saw and listens again. */

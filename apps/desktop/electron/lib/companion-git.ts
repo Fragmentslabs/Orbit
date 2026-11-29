@@ -30,6 +30,8 @@ export const MAX_PATCH_CHARS = 1_500_000
 /** Rejects names git itself would refuse, and anything that could be read as an option. */
 export function isValidBranchName(name: string): boolean {
   if (!name || name.startsWith('-') || name.length > 200) return false
+  // The control characters are the point of this rule: git refuses them in a ref name.
+  // eslint-disable-next-line no-control-regex
   if (/[\s~^:?*[\\\x00-\x1f\x7f]/.test(name)) return false
   if (name.includes('..') || name.includes('@{') || name.includes('//')) return false
   if (name.startsWith('/') || name.endsWith('/') || name.endsWith('.') || name.endsWith('.lock')) return false

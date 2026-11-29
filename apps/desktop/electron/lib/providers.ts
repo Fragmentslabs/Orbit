@@ -20,6 +20,8 @@ import {
   providerFetch,
 } from './provider-fetch'
 import { currentProviderSession } from './provider-session'
+import { runtimeIdOf } from '@shared/agent-runtimes'
+import { createRuntimeModel } from './agent-runtimes'
 
 /**
  * Model resolution in the opencode style: the models.dev catalog tells
@@ -126,6 +128,8 @@ export interface ResolveModelOptions {
   sessionId?: string
   /** Headers already defined for the request — preserved as they are. */
   headers?: Record<string, string>
+  /** Reasoning effort for an agent CLI (`cli:*`); an API model reads it from the provider options. */
+  effort?: string
 }
 
 /**
@@ -153,6 +157,10 @@ export async function resolveModel(
   modelId: string,
   opts?: ResolveModelOptions,
 ): Promise<LanguageModel> {
+  // An agent CLI (cli:claude-code, cli:opencode): the person's own sign-in runs the
+  // turn, so there is no key or base URL to resolve (see agent-runtimes/).
+  const runtime = runtimeIdOf(providerId)
+  if (runtime) return createRuntimeModel(runtime, modelId, opts?.effort)
   const provider = await getProvider(providerId)
   if (!provider) {
     // Messages from here are DIAGNOSTIC (they stay in ChatMessage.error and show up
