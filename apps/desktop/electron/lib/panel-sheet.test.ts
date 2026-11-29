@@ -142,7 +142,8 @@ function makeVideo(o: { id?: string; area?: [number, number]; duration?: number;
       log.push('play')
     },
     addEventListener(type: string, fn: () => void) {
-      ;(listeners[type] ??= []).push(fn)
+      const list = (listeners[type] ??= [])
+      list.push(fn)
     },
     removeEventListener(type: string, fn: () => void) {
       listeners[type] = (listeners[type] ?? []).filter((f) => f !== fn)

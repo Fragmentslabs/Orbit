@@ -279,6 +279,7 @@ function textLayoutDoc() {
 }
 
 describe('orbitMotion.measureText / fitText in the page', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the helpers are evaluated from a script: their shape is dynamic
   const api = () => makePage({ meta: 'fps=30,duration=2', doc: textLayoutDoc() }).api as unknown as Record<string, (...a: unknown[]) => any>
 
   it('measures a single line and a wrapped block', () => {
@@ -316,6 +317,7 @@ describe('orbitMotion.measureText / fitText in the page', () => {
 })
 
 describe('orbitMotion.scenes in the page', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the helpers are evaluated from a script: their shape is dynamic
   const scenes = (api: unknown) => (api as { scenes: (l: unknown[], o?: unknown) => any }).scenes
 
   it('sets the length of the piece when the meta does not pin one (duration=auto)', () => {
@@ -363,6 +365,7 @@ describe('orbitMotion.audio.words in the page', () => {
     }
     try {
       const { api } = makePage({ meta: 'fps=30,duration=20' })
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the helpers are evaluated from a script: their shape is dynamic
       const audio = (api as unknown as { audio: Record<string, (...a: unknown[]) => any> }).audio
       expect(audio.words()).toEqual([]) // the first call only starts the load…
       await tick(10)

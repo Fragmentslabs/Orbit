@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MOTION_HELPERS_SCRIPT } from './motion-helpers'
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the helpers are evaluated from a script: their shape is dynamic
 type Easing = Record<string, any>
 const h = new Function(
   `${MOTION_HELPERS_SCRIPT}; return { interpolate: orbitInterpolate, spring: orbitSpring, Easing: orbitEasing, sequence: orbitSequence, analyze: orbitAnalyzeAudio, bands: orbitReadBands, mix: orbitMixTracks, gain: orbitTrackGain, trackWords: orbitTrackWords, wordLines: orbitWordLines, wordAt: orbitWordAt, findWord: orbitFindWord, normWord: orbitNormWord, scenes: orbitScenes, random: orbitRandom, fitSize: orbitFitSize, camProgress: orbitCameraProgress, camPlan: orbitCameraPlan, camState: orbitCameraState, camShake: orbitCameraShake, camMatrix: orbitCameraMatrix, camFit: orbitCameraFit, words: orbitWords, textStarts: orbitTextStarts, textState: orbitTextState }`,
