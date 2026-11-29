@@ -28,6 +28,8 @@ const { buildPlan } = await import('./plan')
 const source = path.join(work, 'source.mp4')
 
 beforeAll(async () => {
+  // The suites below skip without the binary; the setup must skip with them, or it fails the whole file.
+  if (!hasFfmpeg) return
   await fsp.mkdir(work, { recursive: true })
   // 6 s, 640x360, with audio and a high bitrate on purpose: it leaves room to
   // compress for real and measure the before/after.
