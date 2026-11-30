@@ -151,8 +151,13 @@ export function OverlayApp() {
         // cu_* tools.
         options: {
           overlay: true,
-          computer: true,
+          computer: look.modes.computer,
           voiceCall: spoken || undefined,
+          // Modes of the panel (Preferences → Overlay): its own, never the chats'.
+          research: look.modes.web,
+          browser: look.modes.web,
+          brain: look.modes.memory,
+          brainContext: look.modes.memory,
           // Thinking level of the overlay chat (or the model's, in
           // Preferences) — the same per-chat map the chat input uses.
           reasoning: {
@@ -168,7 +173,7 @@ export function OverlayApp() {
       })
       return true
     },
-    [sessionId, model, look.vision, t],
+    [sessionId, model, look.vision, look.modes, t],
   )
   const submitRef = useRef(submit)
   submitRef.current = submit
@@ -329,11 +334,7 @@ export function OverlayApp() {
         {/* Header: persona + question OR live listening */}
         <div className="flex items-center gap-2.5 px-3 py-2.5">
           <div className="flex size-9 shrink-0 items-center justify-center">
-            {look.persona ? (
-              <Persona state={personaState} className="size-9" />
-            ) : (
-              <span aria-hidden className="size-4 rounded-full border-[1.5px] border-primary/80" />
-            )}
+            <Persona state={personaState} className="size-9" />
           </div>
 
           <div className="min-w-0 flex-1">

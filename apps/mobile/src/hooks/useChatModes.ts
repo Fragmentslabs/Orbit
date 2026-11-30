@@ -19,6 +19,7 @@ import { useSettingsStore } from '~/stores/settings-store'
  */
 
 export type ChatModeId =
+  | 'web'
   | 'search'
   | 'browser'
   | 'plan'
@@ -84,6 +85,11 @@ export function useChatModes(sessionId: string | undefined, gates: ChatModeGates
   const setActive = useCallback(
     (id: ChatModeId, next: boolean) => {
       switch (id) {
+        case 'web':
+          // Chat: search and browser are ONE toggle, the stored flags stay separate (desktop contract).
+          setModeActive('search', sessionId, next)
+          setModeActive('browser', sessionId, next)
+          return
         case 'search':
         case 'browser':
         case 'plan':
@@ -117,6 +123,7 @@ export function useChatModes(sessionId: string | undefined, gates: ChatModeGates
   )
 
   const states: Record<ChatModeId, boolean> = {
+    web: search || browser,
     search,
     browser,
     plan,
@@ -128,14 +135,17 @@ export function useChatModes(sessionId: string | undefined, gates: ChatModeGates
     vision,
   }
 
-  // Same order as the desktop input (search, plan, simple, brain, subagents,
+  // Same order as the desktop input (web/search, plan, simple, brain, subagents,
   // orchestra, loop, vision). Browser only exists in chat mode: in code mode it is not
   // even on the desktop (the browser of the right panel is another thing).
   const defs: ModeDef[] = [
-    { id: 'search', icon: Search, label: t('promptInput.modes.research') },
+    // Chat: ONE "Web" toggle (search + browser), like the desktop. Code only has search.
     ...(isCode
-      ? [{ id: 'plan' as const, icon: FileText, label: t('promptInput.modes.plan') }]
-      : [{ id: 'browser' as const, icon: Globe, label: t('promptInput.modes.browser') }]),
+      ? [
+          { id: 'search' as const, icon: Search, label: t('promptInput.modes.research') },
+          { id: 'plan' as const, icon: FileText, label: t('promptInput.modes.plan') },
+        ]
+      : [{ id: 'web' as const, icon: Globe, label: t('promptInput.modes.web') }]),
     { id: 'simple', icon: AlignLeft, label: t('promptInput.modes.simple') },
     { id: 'brain', icon: BrainCircuit, label: t('promptInput.modes.brain') },
     { id: 'subagents', icon: Bot, label: t('promptInput.modes.subagents') },

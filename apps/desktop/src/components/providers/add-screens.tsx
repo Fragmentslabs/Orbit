@@ -19,7 +19,7 @@ const POPULAR_API = ["anthropic", "openai", "google", "openrouter", "groq", "dee
 function Frame({ title, description, onBack, children }: { title: string; description: string; onBack: () => void; children: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto pr-1">
+    <div className="flex h-full flex-col gap-4 overflow-y-auto pb-6 pr-1">
       <button type="button" onClick={onBack} className="inline-flex w-fit items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden="true" />
         {t("providers.title")}

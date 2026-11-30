@@ -63,7 +63,7 @@
       "simple": "Simples",
       "brain": "Memória",
       "thinking": "Thinking",
-      "search": "Pesquisa",
+      "search": "Web",
       "vision": "Visão",
       "browser": "Browser",
       "plan": "Modo Plano",
@@ -93,7 +93,10 @@
     "fraglab": "A Fragments Labs é um laboratório independente de software que cria ferramentas práticas para desenvolvedores, criadores e pequenas equipes. Entre seus projetos estão ferramentas como o Orbit, o Nodara e o Fracta, cada uma criada para tornar o trabalho técnico mais acessível, automatizado e eficiente.",
     "support": "Apoie o desenvolvimento do Orbit",
     "website": "fragmentslabs.com",
-    "github": "GitHub"
+    "github": "GitHub",
+    "developedBy": "Desenvolvido por",
+    "site": "Site do Orbit",
+    "githubHint": "Fonte e problemas"
   },
   "sidebar": {
     "modeChat": "Chat",
@@ -254,7 +257,8 @@
       "call_hangUp": "Encerrar"
     },
     "modes": {
-      "research": "Pesquisa",
+      "web": "Web",
+      "research": "Web",
       "browser": "Browser",
       "simple": "Simples",
       "brain": "Memória",

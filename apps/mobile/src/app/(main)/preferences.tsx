@@ -202,13 +202,15 @@ function ActiveModesSection({
   const { t } = useTranslation()
   const tokens = getThemeTokens(useThemeStore((s) => s.resolved))
 
-  const items: { key: keyof ActiveModeDefaults; label: string; icon: typeof Search }[] = [
+  const items: { key: keyof ActiveModeDefaults | 'web'; label: string; icon: typeof Search }[] = [
     { key: 'simple', label: t('preferencesScreen.modes.simple'), icon: AlignLeft },
     { key: 'brain', label: t('preferencesScreen.modes.brain'), icon: BrainCircuit },
     { key: 'thinking', label: t('preferencesScreen.modes.thinking'), icon: Sparkles },
-    { key: 'search', label: t('preferencesScreen.modes.search'), icon: Search },
+    // Chat: ONE "Web" chip (search + browser, like the desktop); code only has search.
+    ...(isCode
+      ? [{ key: 'search' as const, label: t('preferencesScreen.modes.search'), icon: Search }]
+      : [{ key: 'web' as const, label: t('promptInput.modes.web'), icon: Globe }]),
     { key: 'vision', label: t('preferencesScreen.modes.vision'), icon: Eye },
-    ...(isCode ? [] : [{ key: 'browser' as const, label: t('preferencesScreen.modes.browser'), icon: Globe }]),
     ...(isCode ? [{ key: 'plan' as const, label: t('preferencesScreen.modes.plan'), icon: FileText }] : []),
     { key: 'subagents', label: t('preferencesScreen.modes.subagents'), icon: Bot },
     ...(isCode ? [{ key: 'orchestra' as const, label: t('preferencesScreen.modes.orchestra'), icon: Network }] : []),
@@ -221,11 +223,16 @@ function ActiveModesSection({
       </Text>
       <View style={s.chipsWrap}>
         {items.map(({ key, label, icon: Icon }) => {
-          const active = modes[key]
+          const active = key === 'web' ? modes.search || modes.browser : modes[key]
           return (
             <Pressable
               key={key}
-              onPress={() => onChange(key, !active)}
+              onPress={() => {
+                if (key === 'web') {
+                  onChange('search', !active)
+                  onChange('browser', !active)
+                } else onChange(key, !active)
+              }}
               style={[
                 s.chip,
                 { borderColor: tokens.border },

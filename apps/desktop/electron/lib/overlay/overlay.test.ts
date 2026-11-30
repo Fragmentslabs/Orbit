@@ -38,11 +38,10 @@ function turn(options: SendMessageInput['options']): SendMessageInput {
 }
 
 describe('overlay preferences', () => {
-  it('with nothing saved, it opens talking, with persona and an almost solid background', () => {
+  it('with nothing saved, it opens talking, with an almost solid background', () => {
     const overlay = normalizeOverlaySettings(undefined)
     expect(overlay).toEqual(OVERLAY_DEFAULTS)
     expect(overlay.openInCall).toBe(true)
-    expect(overlay.persona).toBe(true)
   })
 
   it('transparency outside the domain goes back to the floor, not to zero', () => {

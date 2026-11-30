@@ -1,8 +1,8 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Download, Upload, AlertTriangle, CheckCircle2, Loader2 } from "lucide-react"
+import { Download, KeyRound, Loader2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { SettingNotice, SettingRow, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { dataApi } from "@/src/lib/ipc"
 
 const LOCALSTORAGE_PREFIXES = ["orbit-", "theme", "sidebar", "panel-", "settings-", "preference"]
@@ -68,78 +68,30 @@ export function DataPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto pr-1">
-      <div>
-        <p className="text-sm font-semibold">{t("data.export.title")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {t("data.export.description")}
-        </p>
-      </div>
+    <SettingsPage>
+      <SettingsSection title={t("data.export.title")}>
+        <SettingRow icon={Download} title={t("data.export.button")} description={t("data.export.description")}>
+          <Button size="sm" disabled={exporting} onClick={() => void handleExport()}>
+            {exporting && <Loader2 className="size-3.5 animate-spin" />}
+            {t("data.export.button")}
+          </Button>
+        </SettingRow>
+        <SettingRow icon={KeyRound} title={t("data.apiKeys.title")} description={t("data.apiKeys.description")}>
+          <SettingSwitch checked={includeAuth} onChange={setIncludeAuth} label={t("data.apiKeys.title")} />
+        </SettingRow>
+      </SettingsSection>
 
-      <div className="flex items-center justify-between rounded-lg border p-3">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-sm font-medium">{t("data.apiKeys.title")}</span>
-          <span className="text-xs text-muted-foreground">{t("data.apiKeys.description")}</span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={includeAuth}
-          aria-label={t("data.apiKeys.title")}
-          onClick={() => setIncludeAuth(!includeAuth)}
-          className={cn(
-            "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            includeAuth ? "bg-primary" : "bg-input",
-          )}
-        >
-          <span
-            className={cn(
-              "pointer-events-none block size-4 rounded-full bg-background shadow-lg ring-0 transition-transform",
-              includeAuth ? "translate-x-4" : "translate-x-0",
-            )}
-          />
-        </button>
-      </div>
+      <SettingsSection title={t("data.import.title")}>
+        <SettingRow icon={Upload} title={t("data.import.button")} description={t("data.import.description")}>
+          <Button variant="outline" size="sm" disabled={importing} onClick={() => void handleImport()}>
+            {importing && <Loader2 className="size-3.5 animate-spin" />}
+            {t("data.import.button")}
+          </Button>
+        </SettingRow>
+        <SettingNotice tone="warning">{t("data.import.confirm")}</SettingNotice>
+      </SettingsSection>
 
-      <Button disabled={exporting} onClick={() => void handleExport()} className="gap-2 self-start">
-        {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-        {t("data.export.button")}
-      </Button>
-
-      <div className="mt-4 border-t pt-4">
-        <p className="text-sm font-semibold">{t("data.import.title")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {t("data.import.description")}
-        </p>
-      </div>
-
-      <Button
-        disabled={importing}
-        onClick={() => void handleImport()}
-        variant="secondary"
-        className="gap-2 self-start"
-      >
-        {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-        {t("data.import.button")}
-      </Button>
-
-      {message && (
-        <div
-          className={`flex items-start gap-2 rounded-md border p-3 text-xs ${
-            message.type === "success"
-              ? "border-green-500/30 bg-green-500/10 text-green-600"
-              : "border-red-500/30 bg-red-500/10 text-red-600"
-          }`}
-        >
-          {message.type === "success" ? (
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-          ) : (
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          )}
-          <span>{message.text}</span>
-        </div>
-      )}
-    </div>
+      {message && <SettingNotice tone={message.type === "success" ? "success" : "error"}>{message.text}</SettingNotice>}
+    </SettingsPage>
   )
 }
