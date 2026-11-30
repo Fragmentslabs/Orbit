@@ -2186,17 +2186,6 @@
     "noModelsFound": "No models found.",
     "configureProvider": "Configure a provider",
     "manageProviders": "Manage providers",
-    "modes": {
-      "simple": "Simple",
-      "brain": "Memory",
-      "thinking": "Thinking",
-      "search": "Research",
-      "vision": "Vision",
-      "browser": "Browser",
-      "plan": "Plan Mode",
-      "subagents": "Subagents",
-      "orchestra": "Orchestra"
-    },
     "context": {
       "title": "Context injection",
       "off": {

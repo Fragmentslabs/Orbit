@@ -2186,17 +2186,6 @@
     "noModelsFound": "Nenhum modelo encontrado.",
     "configureProvider": "Configurar um provedor",
     "manageProviders": "Gerenciar provedores",
-    "modes": {
-      "simple": "Simples",
-      "brain": "Memória",
-      "thinking": "Thinking",
-      "search": "Pesquisa",
-      "vision": "Visão",
-      "browser": "Browser",
-      "plan": "Modo Plano",
-      "subagents": "Subagentes",
-      "orchestra": "Orquestra"
-    },
     "context": {
       "title": "Injeção de contexto",
       "off": {
