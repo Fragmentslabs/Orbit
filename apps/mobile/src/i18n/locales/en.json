@@ -55,7 +55,7 @@
       "full": "Full"
     },
     "autoFolders": "Automatic folders",
-    "autoFoldersDescription": "Groups new code chats into folders by directory name",
+    "autoFoldersDescription": "Groups new code chats into folders by directory name"
   },
   "notificationsScreen": {
     "title": "Notifications",

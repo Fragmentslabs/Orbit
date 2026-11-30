@@ -55,18 +55,7 @@
       "full": "Total"
     },
     "autoFolders": "Pastas automáticas",
-    "autoFoldersDescription": "Agrupa novos chats de código em pastas pelo nome do diretório",
-    "modes": {
-      "simple": "Simples",
-      "brain": "Memória",
-      "thinking": "Thinking",
-      "search": "Web",
-      "vision": "Visão",
-      "browser": "Browser",
-      "plan": "Modo Plano",
-      "subagents": "Subagentes",
-      "orchestra": "Orquestra"
-    }
+    "autoFoldersDescription": "Agrupa novos chats de código em pastas pelo nome do diretório"
   },
   "notificationsScreen": {
     "title": "Notificações",
