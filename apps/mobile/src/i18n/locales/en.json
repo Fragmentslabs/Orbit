@@ -56,17 +56,6 @@
     },
     "autoFolders": "Automatic folders",
     "autoFoldersDescription": "Groups new code chats into folders by directory name",
-    "modes": {
-      "simple": "Simple",
-      "brain": "Memory",
-      "thinking": "Thinking",
-      "search": "Web",
-      "vision": "Vision",
-      "browser": "Browser",
-      "plan": "Plan mode",
-      "subagents": "Subagents",
-      "orchestra": "Orchestration"
-    }
   },
   "notificationsScreen": {
     "title": "Notifications",
