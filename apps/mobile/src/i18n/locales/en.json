@@ -56,9 +56,6 @@
     },
     "autoFolders": "Automatic folders",
     "autoFoldersDescription": "Groups new code chats into folders by directory name",
-    "activeModes": "Active modes by default",
-    "chatDefaults": "Chat",
-    "codeDefaults": "Code",
     "modes": {
       "simple": "Simple",
       "brain": "Memory",
@@ -90,7 +87,6 @@
     "title": "About Orbit",
     "version": "Version {{version}}",
     "intro": "Orbit is a workspace for AI agents, created to turn ideas into executable work. Chat, write code, research, test applications, and follow long-running tasks in one place. With memory, an integrated Browser, tools, Skills, and Workflows, Orbit helps you delegate complex work without losing control of the process.",
-    "fraglab": "Fragments Labs is an independent software lab building practical tools for developers, creators, and small teams. Its projects include tools like Orbit, Nodara and Fracta, each created to make technical work more accessible, automated, and efficient.",
     "support": "Support Orbit's development",
     "website": "fragmentslabs.com",
     "github": "GitHub",

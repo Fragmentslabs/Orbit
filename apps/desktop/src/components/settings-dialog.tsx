@@ -122,7 +122,7 @@ export function SettingsDialog({ open, onOpenChange, initialTab = "providers" }:
                                <Icon className="size-3.5 shrink-0" />
                     {label}
                     {beta && (
-                      <Badge variant="outline" className="ml-auto h-4 px-1 text-[9px] font-medium uppercase">
+                      <Badge variant="outline" className="ml-auto h-4 px-1 text-[9px] font-medium">
                         {t("settings.beta")}
                       </Badge>
                     )}
@@ -142,7 +142,7 @@ export function SettingsDialog({ open, onOpenChange, initialTab = "providers" }:
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-semibold leading-tight">{active.label}</h2>
                   {active.beta && (
-                    <Badge variant="outline" className="h-4 px-1 text-[9px] font-medium uppercase">
+                    <Badge variant="outline" className="h-4 px-1 text-[9px] font-medium">
                       {t("settings.beta")}
                     </Badge>
                   )}
