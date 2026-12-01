@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { ChevronLeft, ChevronRight, ShieldCheck, ShieldQuestion, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Hint } from "@/components/ui/hint"
+import { SettingRow } from "@/src/components/settings-row"
 import { permissionsApi, type LearnedRule, type TrustedRule } from "@/src/lib/ipc"
 
 /**
@@ -43,23 +44,16 @@ export function PermissionRulesRow({ onOpen }: { onOpen: () => void }) {
   const { trusted } = usePermissionRules()
 
   return (
-    <div className="border-t pt-4">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full items-center justify-between rounded-lg border border-input bg-background px-3 py-2 text-sm transition-colors hover:bg-accent/50 hover:text-foreground"
-      >
-        <span className="min-w-0 truncate">{t("preferences.rules.row")}</span>
-        <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-          {trusted.length > 0 && (
-            <span className="text-[11px] tabular-nums text-muted-foreground/70">
-              {t("preferences.rules.allowed", { count: trusted.length })}
-            </span>
-          )}
-          <ChevronRight className="size-4" />
-        </span>
-      </button>
-    </div>
+    <button type="button" onClick={onOpen} className="w-full text-left">
+      <SettingRow icon={ShieldCheck} title={t("preferences.rules.row")}>
+        {trusted.length > 0 && (
+          <span className="text-[11px] tabular-nums text-muted-foreground">
+            {t("preferences.rules.allowed", { count: trusted.length })}
+          </span>
+        )}
+        <ChevronRight className="size-4 text-muted-foreground" />
+      </SettingRow>
+    </button>
   )
 }
 
@@ -89,7 +83,7 @@ export function PermissionRulesPanel({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto pr-1">
+    <div className="flex h-full flex-col gap-6 overflow-y-auto pb-6 pr-1">
       <button
         type="button"
         onClick={onBack}

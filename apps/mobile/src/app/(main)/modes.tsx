@@ -10,17 +10,18 @@ import { SafeScreen } from '~/components/layout/SafeScreen'
 
 /** Grouping of the modes by usage context in the inputs — mirror of the appearance
  *  panel of the desktop. */
-const MODE_GROUPS: { key: 'both' | 'chat' | 'code'; ids: ModeId[] }[] = [
-  { key: 'both', ids: ['search', 'plan', 'simple', 'brain', 'vision'] },
-  { key: 'code', ids: ['subagents', 'orchestra', 'loop'] },
-  { key: 'chat', ids: ['browser'] },
+const MODE_GROUPS: { key: 'both' | 'chat' | 'code'; ids: (ModeId | 'web')[] }[] = [
+  { key: 'both', ids: ['plan', 'simple', 'brain', 'vision'] },
+  // In the chat, search and browser are ONE button ("Web"); the code input keeps only search.
+  { key: 'chat', ids: ['web'] },
+  { key: 'code', ids: ['search', 'subagents', 'orchestra', 'loop'] },
 ]
 
-function useModeOptions(): { id: ModeId; label: string; icon: typeof Search }[] {
+function useModeOptions(): { id: ModeId | 'web'; label: string; icon: typeof Search }[] {
   const { t } = useTranslation()
   return [
+    { id: 'web', label: t('promptInput.modes.web'), icon: Globe },
     { id: 'search', label: t('promptInput.modes.research'), icon: Search },
-    { id: 'browser', label: t('promptInput.modes.browser'), icon: Globe },
     { id: 'plan', label: t('promptInput.modes.plan'), icon: FileText },
     { id: 'simple', label: t('promptInput.modes.simple'), icon: AlignLeft },
     { id: 'brain', label: t('promptInput.modes.brain'), icon: BrainCircuit },
@@ -39,7 +40,14 @@ export default function ModesScreen() {
   const tokens = getThemeTokens(useThemeStore((s) => s.resolved))
   const modeOptions = useModeOptions()
 
-  const toggleMode = (id: ModeId) => {
+  // "Web" is search + browser together: either stored flag counts as on, and switching sets both.
+  const webOn = modesInRow.includes('search') || modesInRow.includes('browser')
+  const toggleMode = (id: ModeId | 'web') => {
+    if (id === 'web') {
+      const rest = modesInRow.filter((m) => m !== 'search' && m !== 'browser')
+      setModesInRow(webOn ? rest : [...rest, 'search', 'browser'])
+      return
+    }
     setModesInRow(modesInRow.includes(id) ? modesInRow.filter((m) => m !== id) : [...modesInRow, id])
   }
 
@@ -68,7 +76,7 @@ export default function ModesScreen() {
                 const option = modeOptions.find((o) => o.id === id)
                 if (!option) return null
                 const Icon = option.icon
-                const checked = modesInRow.includes(id)
+                const checked = id === 'web' ? webOn : modesInRow.includes(id)
                 return (
                   <View key={id}>
                     {index > 0 && <View style={[s.divider, { backgroundColor: tokens.border }]} />}

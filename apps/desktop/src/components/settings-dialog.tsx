@@ -33,23 +33,26 @@ interface TabDef {
 
 function useTabs(): TabDef[] {
   const { t } = useTranslation()
+  // Order of the list: what people reach for most comes first (providers, preferences,
+  // appearance, notifications), then the features they turn on, and the rarely visited
+  // pages (data, system, help, about) come last.
   const tabs: TabDef[] = [
     { id: "providers", label: t(SETTINGS_TAB_LABEL_KEY.providers), icon: KeyRound, description: t("settings.tabs.providers.description") },
     { id: "autonomy", label: t(SETTINGS_TAB_LABEL_KEY.autonomy), icon: Shield, description: t("settings.tabs.autonomy.description") },
-    { id: "howto", label: t(SETTINGS_TAB_LABEL_KEY.howto), icon: BookOpen, description: t("settings.tabs.howto.description") },
     { id: "appearance", label: t(SETTINGS_TAB_LABEL_KEY.appearance), icon: Palette, description: t("settings.tabs.appearance.description") },
     { id: "notifications", label: t(SETTINGS_TAB_LABEL_KEY.notifications), icon: Bell, description: t("settings.tabs.notifications.description") },
+    { id: "browser", label: t(SETTINGS_TAB_LABEL_KEY.browser), icon: Globe, description: t("settings.tabs.browser.description") },
+    // Computer: v1 only has a driver on macOS — on the other platforms the tab does not appear.
+    { id: "computer", label: t(SETTINGS_TAB_LABEL_KEY.computer), icon: Monitor, description: t("settings.tabs.computer.description"), beta: true },
     { id: "voice", label: t(SETTINGS_TAB_LABEL_KEY.voice), icon: Volume2, description: t("settings.tabs.voice.description"), beta: true },
     // Overlay: the global shortcut panel (⇧⌘space). It sits next to voice because
     // "open in call mode" depends on it.
     { id: "overlay", label: t(SETTINGS_TAB_LABEL_KEY.overlay), icon: AppWindow, description: t("overlaySettings.description"), beta: true },
-    { id: "browser", label: t(SETTINGS_TAB_LABEL_KEY.browser), icon: Globe, description: t("settings.tabs.browser.description") },
-    // Computer: v1 only has a driver on macOS — on the other platforms the tab does not appear.
-    { id: "computer", label: t(SETTINGS_TAB_LABEL_KEY.computer), icon: Monitor, description: t("settings.tabs.computer.description"), beta: true },
-    // System only has the Explorer's "Open with Orbit", which is exclusive to
-    // Windows: on macOS/Linux the tab does not even appear (see `visibleTabs` below).
-    { id: "system", label: t(SETTINGS_TAB_LABEL_KEY.system), icon: Settings2, description: t("settings.tabs.system.description") },
     { id: "data", label: t(SETTINGS_TAB_LABEL_KEY.data), icon: Database, description: t("settings.tabs.data.description") },
+    // System only has the Explorer's "Open with Orbit", which is exclusive to
+    // Windows: on macOS/Linux the tab does not even appear (see the filter below).
+    { id: "system", label: t(SETTINGS_TAB_LABEL_KEY.system), icon: Settings2, description: t("settings.tabs.system.description") },
+    { id: "howto", label: t(SETTINGS_TAB_LABEL_KEY.howto), icon: BookOpen, description: t("settings.tabs.howto.description") },
     { id: "about", label: t(SETTINGS_TAB_LABEL_KEY.about), icon: Info, description: t("settings.tabs.about.description") },
   ]
   return tabs.filter(
@@ -111,15 +114,15 @@ export function SettingsDialog({ open, onOpenChange, initialTab = "providers" }:
                       className={cn(
                         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors",
                         tab === id
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                          ? "bg-muted text-foreground"
+                          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                       )}
                     >
        
                                <Icon className="size-3.5 shrink-0" />
                     {label}
                     {beta && (
-                      <Badge variant="outline" className="ml-auto h-4 px-1 text-[9px] font-medium uppercase">
+                      <Badge variant="outline" className="ml-auto h-4 px-1 text-[9px] font-medium">
                         {t("settings.beta")}
                       </Badge>
                     )}
@@ -131,15 +134,21 @@ export function SettingsDialog({ open, onOpenChange, initialTab = "providers" }:
           </nav>
 
           <div className="flex-1 min-w-0 p-4">
-            <div className="mb-3 flex items-center gap-2 border-b pb-2">
-              <active.icon className="size-4 text-muted-foreground" />
-              <p className="text-sm font-medium">{active.label}</p>
-              {active.beta && (
-                <Badge variant="outline" className="h-4 px-1 text-[9px] font-medium uppercase">
-                  {t("settings.beta")}
-                </Badge>
-              )}
-              <p className="text-[11px] text-muted-foreground">{active.description}</p>
+            <div className="mb-3 flex items-center gap-3 border-b pb-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                <active.icon className="size-4.5 text-muted-foreground" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold leading-tight">{active.label}</h2>
+                  {active.beta && (
+                    <Badge variant="outline" className="h-4 px-1 text-[9px] font-medium">
+                      {t("settings.beta")}
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-[11px] leading-tight text-muted-foreground">{active.description}</p>
+              </div>
             </div>
             <div className="h-[520px] min-w-0">
               {active.id === "providers" ? <ProvidersScreen searchInputRef={providerSearchRef} /> : active.id === "autonomy" ? <PreferencesPanel /> : active.id === "appearance" ? <AppearancePanel /> : active.id === "notifications" ? <NotificationsPanel /> : active.id === "voice" ? <VoicePanel /> : active.id === "system" ? <SystemPanel /> : active.id === "browser" ? <BrowserPanel /> : active.id === "computer" ? <ComputerPanel /> : active.id === "overlay" ? <OverlayPanel /> : active.id === "howto" ? <HowToPanel /> : active.id === "about" ? <AboutPanel /> : <DataPanel />}

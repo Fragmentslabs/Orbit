@@ -29,7 +29,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
-import { SettingRow, SettingSelect, SettingSwitch } from "@/src/components/settings-row"
+import { SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { VoicePreviewButton } from "@/src/components/voice-preview-button"
 import {
   VoiceModelsSection,
@@ -329,12 +329,7 @@ export function VoicePanel() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-y-auto pr-1">
-      <div>
-        <p className="text-sm font-semibold">{t("settings.tabs.voice.label")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t("settings.tabs.voice.description")}</p>
-      </div>
-
+    <SettingsPage>
       {/* Unreadable state (missing channel, old main process, invalid response): a
           card with the reason and the try again button — never an empty screen. */}
       {loadError && (
@@ -354,11 +349,7 @@ export function VoicePanel() {
       )}
 
       {/* ── Text into speech ──────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-2">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">{t("voice.settings.sections.tts")}</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground/70">{t("voice.settings.sections.ttsHint")}</p>
-        </div>
+      <SettingsSection title={t("voice.settings.sections.tts")} description={t("voice.settings.sections.ttsHint")}>
 
         <SettingRow
           icon={Volume2}
@@ -460,14 +451,10 @@ export function VoicePanel() {
             {t("voice.settings.tts.engineModelFallback", { reason: modelTts?.reason ?? "" })}
           </p>
         )}
-      </div>
+      </SettingsSection>
 
       {/* ── Speech into text ──────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-2 border-t pt-4">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">{t("voice.settings.sections.stt")}</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground/70">{t("voice.settings.sections.sttHint")}</p>
-        </div>
+      <SettingsSection title={t("voice.settings.sections.stt")} description={t("voice.settings.sections.sttHint")}>
 
         <SettingRow
           icon={Mic}
@@ -799,14 +786,10 @@ export function VoicePanel() {
             })}
           </p>
         )}
-      </div>
+      </SettingsSection>
 
       {/* ── Call mode ─────────────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-2 border-t pt-4">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">{t("voice.settings.sections.call")}</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground/70">{t("voice.settings.sections.callHint")}</p>
-        </div>
+      <SettingsSection title={t("voice.settings.sections.call")} description={t("voice.settings.sections.callHint")}>
 
         <SettingRow
           icon={Phone}
@@ -836,18 +819,14 @@ export function VoicePanel() {
         </SettingRow>
 
         <p className="px-1 text-[11px] text-muted-foreground/70">{t("voice.settings.call.needs")}</p>
-      </div>
+      </SettingsSection>
 
       {/* ── Models ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-2 border-t pt-4">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">{t("voice.settings.sections.models")}</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground/70">{t("voice.settings.sections.modelsHint")}</p>
-        </div>
+      <SettingsSection title={t("voice.settings.sections.models")} description={t("voice.settings.sections.modelsHint")}>
         {/* With no readable catalog there is no list to show — the error card at the
             top already explains why (better than "no model available"). */}
         {!loadError && <VoiceModelsSection models={models} status={status} onChanged={refresh} />}
-      </div>
-    </div>
+      </SettingsSection>
+    </SettingsPage>
   )
 }

@@ -93,7 +93,7 @@ export function Home({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="flex h-full flex-col gap-5 overflow-y-auto pr-1">
+    <div className="flex h-full flex-col gap-5 overflow-y-auto pb-6 pr-1">
       <div>
         <h2 className="text-sm font-semibold">{t("providers.title")}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{t("providers.home.description")}</p>

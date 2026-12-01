@@ -11,7 +11,7 @@
  * happens in the conversation, without recording anything.
  */
 
-/** Styles offered. `default` = no style instruction (the usual tone). */
+/** Styles offered. `default` = plain language, proactive (made for people who do not code). */
 export type PersonaStyle = 'default' | 'direct' | 'mentor' | 'technical'
 
 /**
@@ -25,7 +25,11 @@ export const PERSONA_NOTE_MAX = 400
  * Text of each style (in English, like the rest of the prompt). The description the
  * user reads on the screen is another one, translated — this one is what the model receives.
  */
-export const PERSONA_STYLE_PROMPTS: Record<Exclude<PersonaStyle, 'default'>, string> = {
+export const PERSONA_STYLE_PROMPTS: Record<PersonaStyle, string> = {
+  default:
+    'Assume the user may not be technical. Use plain words; when a technical term is unavoidable, ' +
+    'explain it in one short sentence. Say what you did and what you suggest next, and warn before ' +
+    'anything risky or hard to undo. Lead with the result, not the process.',
   direct:
     'Be terse: answer first, explanation only when it changes what the user does with it. ' +
     'No "sure", no "happy to help", no closing summary of what you just said.',
@@ -48,8 +52,8 @@ export const PERSONA_MIRROR =
   'only concision and directness. Mirror form, never opinions — agreeing is not style.'
 
 /**
- * Lines injected into the system prompt. Empty when there is neither style nor adjustment:
- * without a user choice, the prompt stays exactly as it was before.
+ * Lines injected into the system prompt: the style (the default one included) and, when
+ * written, the user's adjustment.
  */
 export function personaPromptLines(
   style: PersonaStyle,
@@ -57,7 +61,7 @@ export function personaPromptLines(
   mode: 'chat' | 'code',
 ): string[] {
   const lines: string[] = []
-  if (style !== 'default') lines.push(PERSONA_STYLE_PROMPTS[style])
+  lines.push(PERSONA_STYLE_PROMPTS[style])
   const trimmed = note.trim()
   if (trimmed) {
     // The order matters: what the user wrote beats the box he ticked.
@@ -65,7 +69,6 @@ export function personaPromptLines(
       `The user wrote this about how you should talk — it takes precedence over the style above: ${trimmed}`,
     )
   }
-  if (!lines.length) return []
   // In code the register stays professional: the style yields concision and
   // directness, not colloquialism.
   if (mode === 'code') {

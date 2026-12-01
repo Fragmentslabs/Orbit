@@ -39,7 +39,7 @@ export function SegmentedControl<T extends string>({
               type="button"
               onClick={() => onChange(opt.value)}
               className={cn(
-                "flex-1 rounded-[5px] font-medium transition-colors",
+                "flex-1 whitespace-nowrap rounded-[5px] font-medium transition-colors",
                 size === "xs" ? "px-1 py-px text-[9px] leading-tight"
                 : size === "sm" ? "px-1.5 py-0.5 text-[10px]"
                 : "px-2.5 py-1 text-xs",

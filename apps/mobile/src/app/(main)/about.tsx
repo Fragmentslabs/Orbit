@@ -1,7 +1,7 @@
 import { View, Text, ScrollView, Pressable, StyleSheet, Linking } from 'react-native'
 import { useRouter } from 'expo-router'
 import Constants from 'expo-constants'
-import { ArrowLeft, Globe, Heart, Star } from 'lucide-react-native'
+import { ArrowLeft, ChevronRight, Globe, Heart, Star } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import { getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
@@ -9,7 +9,8 @@ import { SafeScreen } from '~/components/layout/SafeScreen'
 
 const KO_FI_URL = 'https://ko-fi.com/fragmentslabs'
 const WEBSITE_URL = 'https://fragmentslabs.com'
-const GITHUB_URL = 'https://github.com/fragmentslabs'
+const ORBIT_SITE_URL = 'https://orbit.fragmentslabs.com'
+const ORBIT_GITHUB_URL = 'https://github.com/Fragmentslabs/Orbit'
 
 /** Mirrors the desktop About panel (same texts and links). The version comes from
  *  the expo config, which the release chore bumps together with the package.json —
@@ -46,29 +47,46 @@ export default function AboutScreen() {
 
         <Text style={[s.intro, { color: tokens.mutedForeground }]}>{t('aboutScreen.intro')}</Text>
 
+        <Pressable onPress={() => open(WEBSITE_URL)} style={s.byRow}>
+          <Text style={[s.byText, { color: tokens.mutedForeground }]}>
+            {t('aboutScreen.developedBy')} <Text style={{ color: tokens.foreground, textDecorationLine: 'underline' }}>Fragments Labs</Text>
+          </Text>
+        </Pressable>
+
         <View style={[s.card, { borderColor: tokens.border, backgroundColor: tokens.card }]}>
-          <Text style={[s.cardTitle, { color: tokens.foreground }]}>Fragments Labs</Text>
-          <Text style={[s.cardDesc, { color: tokens.mutedForeground }]}>{t('aboutScreen.fraglab')}</Text>
+          <Pressable onPress={() => open(ORBIT_SITE_URL)} style={s.linkRow}>
+            <View style={[s.iconBox, { backgroundColor: tokens.muted }]}>
+              <Globe size={16} color={tokens.mutedForeground} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.rowTitle, { color: tokens.foreground }]}>{t('aboutScreen.site')}</Text>
+              <Text style={[s.rowDesc, { color: tokens.mutedForeground }]}>orbit.fragmentslabs.com</Text>
+            </View>
+            <ChevronRight size={16} color={tokens.mutedForeground} />
+          </Pressable>
+          <View style={[s.divider, { backgroundColor: tokens.border }]} />
+          <Pressable onPress={() => open(ORBIT_GITHUB_URL)} style={s.linkRow}>
+            <View style={[s.iconBox, { backgroundColor: tokens.muted }]}>
+              <Star size={16} color={tokens.mutedForeground} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.rowTitle, { color: tokens.foreground }]}>{t('aboutScreen.github')}</Text>
+              <Text style={[s.rowDesc, { color: tokens.mutedForeground }]}>{t('aboutScreen.githubHint')}</Text>
+            </View>
+            <ChevronRight size={16} color={tokens.mutedForeground} />
+          </Pressable>
         </View>
 
         <Pressable
           onPress={() => open(KO_FI_URL)}
-          style={[s.supportBtn, { backgroundColor: tokens.primary }]}
+          style={[s.supportCard, { borderColor: tokens.border, backgroundColor: tokens.card }]}
         >
-          <Heart size={15} color={tokens.primaryForeground} />
-          <Text style={[s.supportText, { color: tokens.primaryForeground }]}>{t('aboutScreen.support')}</Text>
+          <View style={[s.iconBox, { backgroundColor: tokens.muted }]}>
+            <Heart size={16} color={tokens.mutedForeground} />
+          </View>
+          <Text style={[s.rowTitle, { flex: 1, color: tokens.foreground }]}>{t('aboutScreen.support')}</Text>
+          <ChevronRight size={16} color={tokens.mutedForeground} />
         </Pressable>
-
-        <View style={s.links}>
-          <Pressable onPress={() => open(WEBSITE_URL)} style={s.link}>
-            <Globe size={13} color={tokens.mutedForeground} />
-            <Text style={[s.linkText, { color: tokens.mutedForeground }]}>{t('aboutScreen.website')}</Text>
-          </Pressable>
-          <Pressable onPress={() => open(GITHUB_URL)} style={s.link}>
-            <Star size={13} color={tokens.mutedForeground} />
-            <Text style={[s.linkText, { color: tokens.mutedForeground }]}>{t('aboutScreen.github')}</Text>
-          </Pressable>
-        </View>
       </ScrollView>
     </SafeScreen>
   )
@@ -98,27 +116,22 @@ const s = StyleSheet.create({
 
   intro: { fontSize: 13, lineHeight: 20 },
 
-  card: {
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 16,
-  },
-  cardTitle: { fontSize: 13, fontWeight: '600' },
-  cardDesc: { fontSize: 12, lineHeight: 18, marginTop: 6 },
+  byRow: { marginTop: 10, alignSelf: 'flex-start', paddingVertical: 4 },
+  byText: { fontSize: 12 },
 
-  supportBtn: {
+  card: { borderWidth: 1, borderRadius: 14, marginTop: 16, overflow: 'hidden' },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  divider: { height: 1 },
+  iconBox: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontSize: 13, fontWeight: '500' },
+  rowDesc: { fontSize: 11, marginTop: 1 },
+  supportCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 10,
-    paddingVertical: 12,
-    marginTop: 20,
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 12,
   },
-  supportText: { fontSize: 13, fontWeight: '600' },
-
-  links: { flexDirection: 'row', gap: 20, marginTop: 18, justifyContent: 'center' },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6 },
-  linkText: { fontSize: 12 },
 })

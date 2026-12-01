@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Archive, Brain, LayoutList, ScanSearch, Lightbulb, Minimize2, RotateCw, Rocket, StepForward, Trash2, UserRound } from "lucide-react"
+import { Archive, Brain, LayoutList, ScanSearch, Lightbulb, Minimize2, RotateCw, Rocket, StepForward, Trash2, UserRound, Zap } from "lucide-react"
 import { AUTO_ARCHIVE_DAY_OPTIONS, DELETE_ARCHIVED_DAY_OPTIONS, type ChatViewMode, type MemoryRoutineMode } from "@shared/app-settings"
 import { USER_NAME_MAX } from "@shared/user-name"
 import { ModelField } from "@/src/components/model-field"
@@ -65,11 +65,12 @@ export function GeneralSettings() {
   }))
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <UserNameField />
 
-      <div>
-        <ModelField
+      <ModelField
+          icon={Zap}
+          description={t("preferences.general.auxModelHint")}
           label={t("preferences.general.auxModel")}
           value={settings.auxModel}
           nullLabel={t("preferences.general.auxModelNone")}
@@ -78,8 +79,6 @@ export function GeneralSettings() {
           onChange={(auxModel) => update({ auxModel, auxReasoning: null })}
           action={<AuxThinkingMenu />}
         />
-        <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("preferences.general.auxModelHint")}</p>
-      </div>
 
       <SettingRow
         icon={Brain}

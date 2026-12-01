@@ -190,7 +190,8 @@ interface SessionState {
     },
   ) => Promise<void>
   /** Creates a new session on the desktop and returns it. */
-  createSession: (mode: SessionMode, title?: string) => Promise<SessionInfo | null>
+  /** `profile`: the agent picked for the new chat (see agents-store); absent = the general setup. */
+  createSession: (mode: SessionMode, title?: string, profile?: string) => Promise<SessionInfo | null>
   /** Aborts the streaming of a session. */
   abortChat: (sessionId: string) => void
   /** Renames a session. */
@@ -653,7 +654,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     }
   },
 
-  createSession: async (mode, title) => {
+  createSession: async (mode, title, profile) => {
     // The model the new chat is showing, captured BEFORE the session exists: after
     // the insert below, "last chat" is the one being born (with no override yet) and
     // the inherited model would be lost — the first message then went out with the
@@ -669,7 +670,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     // called gives the text back to the input) instead of waiting for the socket to return.
     if (connection.status !== 'connected') return null
     try {
-      const res = await wsClient.send({ type: 'sessions:create', mode, title })
+      const res = await wsClient.send({ type: 'sessions:create', mode, title, ...(profile ? { profile } : {}) })
       if (res.ok && res.data) {
         const session = res.data as SessionInfo
         set((state) => {

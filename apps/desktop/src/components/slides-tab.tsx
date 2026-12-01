@@ -15,7 +15,6 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { IconAction } from "@/src/components/ai/artifact-part"
-import { FloatingSidebar } from "@/src/components/fullscreen-dock"
 import { useSlidesDeck } from "@/src/components/slides/use-slides-deck"
 import { slidesApi } from "@/src/lib/ipc"
 import { TabHeader, TabHeaderSeparator } from "@/src/components/tab-header"
@@ -37,10 +36,9 @@ const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
  * The list changes place according to the space. In the narrow panel it is a strip
  * in the footer: a 208px column would eat precisely the width the 16:9
  * needs, and lying down the same information costs only height, only while open.
- * In FULLSCREEN, where there is room for both, it becomes the floating sidebar on the
- * right — the SAME component as the Design tab (FloatingSidebar): a panel with the
- * look of the app sidebar, a button next to it to toggle and opening by hover
- * on the edge when it is closed.
+ * In FULLSCREEN, where there is room for both, it becomes a docked sidebar on the
+ * right: only open or closed (no hover), toggled by the list button of the header.
+ * Open, it takes its own column and the stage adapts to the space left.
  */
 export function SlidesTab({
   slidesId,
@@ -55,11 +53,8 @@ export function SlidesTab({
   const { t } = useTranslation()
   const [showList, setShowList] = useState(true)
   /**
-   * The FULLSCREEN list has its own state, and is born closed: there the deck is
-   * being presented, and opening the sidebar over the stage (as the footer
-   * strip stays by default in the narrow panel) would cover precisely the slide.
-   * Closed, it opens on the edge hover or through the button next to it — the same
-   * behavior as the Design FloatingSidebar.
+   * The FULLSCREEN list has its own state, and is born closed: the deck is being
+   * presented, so the stage gets the whole width until the user opens the list.
    */
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [showNotes, setShowNotes] = useState(false)
@@ -193,16 +188,14 @@ export function SlidesTab({
       {/* Header: deck + file on the left; list, notes, reload and full
           screen on the right. Same breathing room as the motion header. */}
       <TabHeader icon={Presentation} iconClassName="text-amber-400" title={title} tag={baseName(entry)}>
-          {/* In fullscreen what opens and closes the list is the button of the floating
-              sidebar, next to it (same drawing as the Design tab). */}
-          {!fullscreen && (
-            <IconAction
-              icon={List}
-              label={t("slides.toggleList")}
-              active={showList}
-              onClick={() => setShowList((v) => !v)}
-            />
-          )}
+          {/* One button for the list in both layouts: the footer strip in the
+              panel, the docked sidebar in fullscreen. */}
+          <IconAction
+            icon={List}
+            label={t("slides.toggleList")}
+            active={fullscreen ? sidebarOpen : showList}
+            onClick={() => (fullscreen ? setSidebarOpen((v) => !v) : setShowList((v) => !v))}
+          />
           <IconAction
             icon={StickyNote}
             label={t("slides.toggleNotes")}
@@ -244,7 +237,8 @@ export function SlidesTab({
 
       {/* The stage. The iframe takes the whole area and the runtime handles the scale — the
           same image at any panel size. */}
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
         <iframe
           ref={iframeRef}
           // The URL changes on every reload (the file is rewritten in place), so
@@ -274,25 +268,19 @@ export function SlidesTab({
             </Button>
           </div>
         )}
+      </div>
 
-        {/* Fullscreen: the list floats on the right, over the stage, with the
-            look of the app sidebar. Closed, touching the edge opens it; the
-            button next to it toggles and stays clickable to reopen. */}
-        {fullscreen && (
-          <FloatingSidebar
-            side="right"
-            open={sidebarOpen}
-            onToggle={() => setSidebarOpen((value) => !value)}
-            openLabel={t("slides.showList")}
-            closeLabel={t("slides.hideList")}
-          >
-            <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border/60 px-3 text-[11px] font-medium">
-              <List className="size-3" />
-              {t("slides.toggleList")}
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-1">{slideRows(false)}</div>
-          </FloatingSidebar>
-        )}
+      {/* Fullscreen: the list is docked on the right, open or closed (no hover).
+          Open, it takes its own column and the stage shrinks to the space left. */}
+      {fullscreen && sidebarOpen && !!deck?.slides.length && (
+        <aside className="flex w-72 shrink-0 flex-col border-l border-border/60 bg-sidebar text-sidebar-foreground">
+          <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border/60 px-3 text-[11px] font-medium">
+            <List className="size-3" />
+            {t("slides.toggleList")}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-1">{slideRows(false)}</div>
+        </aside>
+      )}
       </div>
 
       {/* Presenter notes — what to SAY on this slide, off screen. */}

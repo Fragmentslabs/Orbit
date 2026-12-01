@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Bot, Cookie, ExternalLink, Trash2 } from "lucide-react"
 import type { CookieRetention, LinkTarget } from "@shared/app-settings"
 import { Button } from "@/components/ui/button"
-import { SettingRow, SettingSelect, SettingSwitch } from "@/src/components/settings-row"
+import { SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { appSettingsApi } from "@/src/lib/ipc"
 import { useAppSettings } from "@/src/stores/app-settings"
 
@@ -26,13 +26,8 @@ export function BrowserPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto pr-1">
-      <div>
-        <p className="text-sm font-semibold">{t("settings.tabs.browser.label")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t("settings.tabs.browser.description")}</p>
-      </div>
-
-      <div className="flex flex-col gap-2">
+    <SettingsPage>
+      <SettingsSection title={t("settings.sections.browsing")}>
         <SettingRow icon={Bot} title={t("browserSettings.agent.title")} description={t("browserSettings.agent.description")}>
           <SettingSwitch
             checked={browser.agentTools}
@@ -63,12 +58,15 @@ export function BrowserPanel() {
           />
         </SettingRow>
 
+      </SettingsSection>
+
+      <SettingsSection title={t("settings.sections.browserData")}>
         <SettingRow icon={Trash2} title={t("browserSettings.clear.title")} description={t("browserSettings.clear.description")}>
           <Button variant="outline" size="sm" disabled={clearing === "busy"} onClick={() => void clear()}>
             {clearing === "done" ? t("browserSettings.clear.done") : t("browserSettings.clear.button")}
           </Button>
         </SettingRow>
-      </div>
-    </div>
+      </SettingsSection>
+    </SettingsPage>
   )
 }

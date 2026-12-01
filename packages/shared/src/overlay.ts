@@ -33,8 +33,19 @@ export interface OverlaySettings {
   vision: boolean
   /** Opacity of the panel background (1 = solid). The text never becomes translucent. */
   opacity: number
-  /** The persona (Rive) in place of the brand. Without it, the panel shows the static halo. */
-  persona: boolean
+  /**
+   * Modes of the panel. They are its own: the overlay never reads what is on in the chats.
+   * `web` = web search and the browser together (one toggle, like the rest of the app), `memory` =
+   * Orbit's memory, `computer` = Computer Use (it still needs the switch in Preferences →
+   * Computer). Vision is `vision` above.
+   */
+  modes: OverlayModes
+}
+
+export interface OverlayModes {
+  web: boolean
+  memory: boolean
+  computer: boolean
 }
 
 /**
@@ -65,7 +76,9 @@ export const OVERLAY_DEFAULTS: OverlaySettings = {
   // agent, and it is instructed to say so instead of guessing.
   vision: true,
   opacity: 0.94,
-  persona: true,
+  // A quick question often needs the web and what Orbit already knows about the person.
+  // Computer Use counted before this switch existed: it stays on.
+  modes: { web: true, memory: true, computer: true },
 }
 
 /** Completes a partial/old block, discarding values outside the domain. */
@@ -81,6 +94,7 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
           modelId: (value.model as { modelId: string }).modelId,
         }
       : null
+  const modes = (value.modes && typeof value.modes === "object" ? value.modes : {}) as Partial<OverlayModes>
   const opacity =
     typeof value.opacity === "number" && Number.isFinite(value.opacity)
       ? Math.min(1, Math.max(OVERLAY_OPACITY_MIN, value.opacity))
@@ -91,7 +105,11 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
     model,
     vision: typeof value.vision === "boolean" ? value.vision : OVERLAY_DEFAULTS.vision,
     opacity,
-    persona: typeof value.persona === "boolean" ? value.persona : OVERLAY_DEFAULTS.persona,
+    modes: {
+      web: typeof modes.web === "boolean" ? modes.web : OVERLAY_DEFAULTS.modes.web,
+      memory: typeof modes.memory === "boolean" ? modes.memory : OVERLAY_DEFAULTS.modes.memory,
+      computer: typeof modes.computer === "boolean" ? modes.computer : OVERLAY_DEFAULTS.modes.computer,
+    },
   }
 }
 

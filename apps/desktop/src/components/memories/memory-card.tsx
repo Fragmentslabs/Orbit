@@ -220,7 +220,8 @@ function EditDialog({ memory, open, onOpenChange }: {
                 step={0.05}
                 value={draft.weight}
                 onChange={(e) => setDraft({ weight: Number(e.target.value) })}
-                className="flex-1"
+                style={{ "--range-fill": `${draft.weight * 100}%` } as React.CSSProperties}
+                className="flex-1 cursor-pointer"
                 aria-label={t("memories.weight")}
               />
               <span className="w-8 text-right text-xs tabular-nums text-muted-foreground">

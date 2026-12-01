@@ -33,8 +33,8 @@ import {
 import { chatApi, companionApi, docsApi, mediaApi, sessionApi, storage } from "@/src/lib/ipc"
 import { MEDIA_SCHEME } from "@shared/media"
 import { visibleMessageText } from "@/src/lib/message-utils"
-import { useBrainPrefs } from "@/src/stores/brain-prefs"
-import { useSimplePrefs } from "@/src/stores/simple-prefs"
+import { brainEnabledFor, useBrainPrefs } from "@/src/stores/brain-prefs"
+import { simpleModeFor, useSimplePrefs } from "@/src/stores/simple-prefs"
 import { modeActiveFor, useModeOverrides } from "@/src/stores/mode-overrides"
 import { useSessionTools } from "@/src/stores/session-tools"
 import { useDraftInput } from "@/src/stores/draft-input"
@@ -1471,6 +1471,27 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const visionPrefs = (session.mode ?? mode) === "code"
       ? useModelModePrefs.getState().codeActiveModes
       : useModelModePrefs.getState().chatActiveModes
+
+    // The "last used" rule: the modes of this chat are pinned to it (so that it does not follow
+    // the next chats) and become the start of the next new chat. There is no separate default
+    // in Preferences.
+    const lastModes = {
+      search: modeActiveFor("search", sessionId, visionPrefs.search),
+      browser: modeActiveFor("browser", sessionId, visionPrefs.browser),
+      plan: modeActiveFor("plan", sessionId, visionPrefs.plan),
+      subagents: modeActiveFor("subagents", sessionId, visionPrefs.subagents),
+      orchestra: modeActiveFor("orchestra", sessionId, visionPrefs.orchestra),
+      vision: modeActiveFor("vision", sessionId, visionPrefs.vision),
+      simple: simpleModeFor(sessionId, visionPrefs.simple),
+      brain: brainEnabledFor(sessionId, visionPrefs.brain),
+    }
+    const overrides = useModeOverrides.getState()
+    for (const key of ["search", "browser", "plan", "subagents", "orchestra", "vision"] as const) {
+      overrides.setMode(key, sessionId, lastModes[key])
+    }
+    useSimplePrefs.getState().setEnabled(sessionId, lastModes.simple)
+    useBrainPrefs.getState().setEnabled(sessionId, lastModes.brain)
+    useModelModePrefs.getState().rememberModes((session.mode ?? mode) === "code" ? "code" : "chat", lastModes)
 
     await chatApi.send({
       sessionId: sessionId!,
