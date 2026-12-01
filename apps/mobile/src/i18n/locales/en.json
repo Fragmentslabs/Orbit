@@ -1,4 +1,56 @@
 {
+  "agentForm": {
+    "newTitle": "New agent",
+    "editTitle": "Edit agent",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "name": "Name",
+    "namePlaceholder": "E.g. Contract reviewer",
+    "icon": "Icon",
+    "whenToUse": "When to use",
+    "whenToUsePlaceholder": "When I paste a contract or a clause and want to understand the risks.",
+    "prompt": "Instructions",
+    "promptPlaceholder": "How the agent should work. Empty = no extra instructions.",
+    "features": "Features",
+    "featuresNote": "All off in a new agent. Turning one on only allows it: the feature still follows your settings.",
+    "feature": {
+      "vision": { "name": "Vision", "description": "Read images and screens" },
+      "memories": { "name": "Memories", "description": "Use what Orbit already knows about you" },
+      "subagents": { "name": "Subagents", "description": "Split tasks across helpers" },
+      "orchestra": { "name": "Orchestra", "description": "Plan and delegate long jobs" },
+      "loop": { "name": "Loop", "description": "Repeat until the result is good" }
+    },
+    "pinnedSkills_one": "{{count}} pinned skill. Pick skills in Orbit on your computer.",
+    "pinnedSkills_other": "{{count}} pinned skills. Pick skills in Orbit on your computer.",
+    "delete": "Delete agent",
+    "deleteTitle": "Delete agent?",
+    "deleteBody": "“{{name}}” will be deleted. Chats that already use this agent go back to the general one.",
+    "nameRequiredTitle": "Name needed",
+    "nameRequiredBody": "Give the agent a name to save it.",
+    "errorTitle": "Couldn't save",
+    "error": {
+      "name": "Give the agent a name.",
+      "limit": "You reached the limit of agents. Delete one to make another.",
+      "missing": "This agent was deleted on the computer.",
+      "unreachable": "Couldn't reach Orbit on your computer."
+    }
+  },
+  "agent": {
+    "general": { "name": "General", "description": "Full prompt, memories and skills" },
+    "fragment": { "name": "Fragment", "description": "Lean, Orbit pages only" },
+    "motion": { "name": "Motion", "description": "Lean, animation only" },
+    "design": { "name": "Design", "description": "Lean, screens and layouts only" },
+    "custom": { "description": "Your agent" },
+    "group": { "builtin": "Built-in", "mine": "My agents" },
+    "strip": { "label": "Chatting with", "change": "Change", "changeLabel": "Change this chat's agent" },
+    "sheet": {
+      "title": "This chat's agent",
+      "subtitle": "Applies to the whole chat. You can't change it after the first message.",
+      "noneYet": "You haven't made any agents yet. Create one in Orbit on your computer and it shows up here."
+    },
+    "badge": "This chat's agent: {{name}}"
+  },
   "orbitUi": {
     "nav": {
       "open": "Open",
@@ -1001,6 +1053,13 @@
     ]
   },
   "toolsScreen": {
+    "tabAgents": "Agents",
+    "searchAgents": "Search agent",
+    "agentsN_one": "{{count}} agent",
+    "agentsN_other": "{{count}} agents",
+    "agentSkillsN_one": "{{count}} skill",
+    "agentSkillsN_other": "{{count}} skills",
+    "noAgentsYet": "No agents yet. Tap Add to make the first one.",
     "title": "Tools",
     "toolsCount_one": "{{count}} tool",
     "toolsCount_other": "{{count}} tools",

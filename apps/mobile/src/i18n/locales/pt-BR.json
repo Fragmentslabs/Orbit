@@ -1,4 +1,56 @@
 {
+  "agentForm": {
+    "newTitle": "Novo agente",
+    "editTitle": "Editar agente",
+    "save": "Salvar",
+    "saving": "Salvando…",
+    "cancel": "Cancelar",
+    "name": "Nome",
+    "namePlaceholder": "Ex.: Revisor de contrato",
+    "icon": "Ícone",
+    "whenToUse": "Quando usar",
+    "whenToUsePlaceholder": "Quando eu colar um contrato ou uma cláusula e quiser entender os riscos.",
+    "prompt": "Instruções",
+    "promptPlaceholder": "Como o agente deve trabalhar. Vazio = nenhuma instrução extra.",
+    "features": "Recursos",
+    "featuresNote": "Tudo desligado num agente novo. Ligar só libera: o recurso ainda segue as suas configurações.",
+    "feature": {
+      "vision": { "name": "Visão", "description": "Ler imagens e telas" },
+      "memories": { "name": "Memórias", "description": "Usar o que o Orbit já sabe de você" },
+      "subagents": { "name": "Subagentes", "description": "Dividir tarefas em ajudantes" },
+      "orchestra": { "name": "Orquestra", "description": "Planejar e delegar trabalhos longos" },
+      "loop": { "name": "Loop", "description": "Repetir até o resultado ficar bom" }
+    },
+    "pinnedSkills_one": "{{count}} skill fixada. Escolha as skills no Orbit do computador.",
+    "pinnedSkills_other": "{{count}} skills fixadas. Escolha as skills no Orbit do computador.",
+    "delete": "Excluir agente",
+    "deleteTitle": "Excluir agente?",
+    "deleteBody": "“{{name}}” será excluído. Os chats que já usam esse agente voltam a usar o geral.",
+    "nameRequiredTitle": "Falta o nome",
+    "nameRequiredBody": "Dê um nome ao agente para salvar.",
+    "errorTitle": "Não foi possível salvar",
+    "error": {
+      "name": "Dê um nome ao agente.",
+      "limit": "Você chegou ao limite de agentes. Exclua um para criar outro.",
+      "missing": "Este agente foi excluído no computador.",
+      "unreachable": "Não foi possível falar com o Orbit do computador."
+    }
+  },
+  "agent": {
+    "general": { "name": "Geral", "description": "Prompt completo, memórias e skills" },
+    "fragment": { "name": "Fragmento", "description": "Enxuto, só páginas do Orbit" },
+    "motion": { "name": "Motion", "description": "Enxuto, só animação" },
+    "design": { "name": "Design", "description": "Enxuto, só telas e layout" },
+    "custom": { "description": "Seu agente" },
+    "group": { "builtin": "Nativos", "mine": "Meus agentes" },
+    "strip": { "label": "Conversando com", "change": "Trocar", "changeLabel": "Trocar o agente deste chat" },
+    "sheet": {
+      "title": "Agente deste chat",
+      "subtitle": "Vale para o chat inteiro. Depois da primeira mensagem não dá para trocar.",
+      "noneYet": "Você ainda não criou agentes. Crie no Orbit do computador e eles aparecem aqui."
+    },
+    "badge": "Agente deste chat: {{name}}"
+  },
   "orbitUi": {
     "nav": {
       "open": "Abrir",
@@ -1001,6 +1053,13 @@
     ]
   },
   "toolsScreen": {
+    "tabAgents": "Agentes",
+    "searchAgents": "Buscar agente",
+    "agentsN_one": "{{count}} agente",
+    "agentsN_other": "{{count}} agentes",
+    "agentSkillsN_one": "{{count}} skill",
+    "agentSkillsN_other": "{{count}} skills",
+    "noAgentsYet": "Nenhum agente ainda. Toque em Adicionar para criar o primeiro.",
     "title": "Ferramentas",
     "toolsCount_one": "{{count}} tool",
     "toolsCount_other": "{{count}} tools",
