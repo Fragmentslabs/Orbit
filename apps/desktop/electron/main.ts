@@ -47,6 +47,7 @@ import {
 } from './lib/design/design-store'
 import { reopenDesign } from './lib/design/design-open'
 import { renderDesignBoards, renderDesignPdf } from './lib/design/design-export'
+import { renderDesignHtml } from './lib/design/design-export-html'
 import {
   getSlides,
   registerSlidesProtocol,
@@ -1842,11 +1843,32 @@ app.whenReady().then(async () => {
   // Export of the canvas requested by the design tab: PDF (one page per artboard)
   // or PNG (one image per artboard). Rendering is the main process's; canceling in
   // the dialog is not an error.
-  ipcMain.handle('design:export', async (_event, id: string, format: 'pdf' | 'png', suggestedName?: string, files?: string[]) => {
+  ipcMain.handle('design:export', async (_event, id: string, format: 'pdf' | 'png' | 'html', suggestedName?: string, files?: string[]) => {
     const only = Array.isArray(files) && files.length > 0 ? files.filter((f) => typeof f === 'string') : undefined
     const entry = await getDesign(id)
     if (!entry) return { ok: false as const, error: 'Design not found.' }
-    const base = (suggestedName ?? path.basename(entry.folder)).replace(/\.(pdf|png)$/i, '').trim() || 'design'
+    const base = (suggestedName ?? path.basename(entry.folder)).replace(/\.(pdf|png|html|zip)$/i, '').trim() || 'design'
+    if (format === 'html') {
+      // One screen = one self-contained .html. Several = a .zip with a folder of separate .html
+      // files (names kept, so the links between them — and the navigation — keep working).
+      const pages = await renderDesignHtml(id, only)
+      if (!pages) return { ok: false as const, error: 'Could not generate the HTML for this design.' }
+      if (pages.length === 1) {
+        const stem = pages[0].title.replace(/[\\/:*?"<>|\0]/g, '_').trim().slice(0, 80) || base
+        const target = await saveExport(null, { fileName: `${stem}.html`, filters: [{ name: 'HTML', extensions: ['html'] }] })
+        if (!target) return { ok: false as const, canceled: true as const }
+        await fs.writeFile(target, pages[0].html)
+        return { ok: true as const, path: target }
+      }
+      const folder = base.replace(/[\\/:*?"<>|\0]/g, '_')
+      const zip = new JSZip()
+      for (const page of pages) zip.file(`${folder}/${page.file}`, page.html)
+      const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+      const target = await saveExport(null, { fileName: `${folder}.zip`, filters: [{ name: 'ZIP', extensions: ['zip'] }] })
+      if (!target) return { ok: false as const, canceled: true as const }
+      await fs.writeFile(target, bytes)
+      return { ok: true as const, path: target }
+    }
     if (format === 'pdf') {
       const pdf = await renderDesignPdf(id, only)
       if (!pdf) return { ok: false as const, error: 'Could not generate the PDF for this design.' }

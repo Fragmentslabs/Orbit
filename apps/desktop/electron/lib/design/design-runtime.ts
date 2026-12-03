@@ -1079,6 +1079,14 @@ export const DESIGN_RUNTIME = `(() => {
     if (d.clone.parentNode) d.clone.parentNode.removeChild(d.clone)
     if (d.guide.parentNode) d.guide.parentNode.removeChild(d.guide)
     if (d.frame.parentNode) d.frame.parentNode.removeChild(d.frame)
+    // The panel opened a "cross" tracker when the drag started. A drag that ends INSIDE the
+    // artboard (or never moved) has to close it too, otherwise the panel keeps listening to the
+    // pointer and the next click outside would move the old paths out of the frame.
+    if (!d.restricted && !(d.moved && d.outside)) {
+      drag = d
+      postCross('cancel', e)
+      drag = null
+    }
     if (!d.moved) {
       sendRects()
       return

@@ -1133,9 +1133,10 @@ export const designApi = {
   ) => window.ipcRenderer.invoke("design:addBoard", { id, file, html, board, index }) as Promise<void>,
   /** Removes an artboard: its canvas.json entry and its file. */
   removeBoard: (id: string, file: string) => window.ipcRenderer.invoke("design:removeBoard", { id, file }) as Promise<void>,
-  /** Exports the canvas (or only the artboard `files`): PDF (one page per artboard) or PNG (one image per artboard).
+  /** Exports the canvas (or only the artboard `files`): PDF (one page per artboard), PNG (one image per artboard) or HTML
+   *  (one self-contained file; several artboards come as a .zip with a folder of separate files).
    *  `canceled` is the user giving up in the dialog, not a failure. */
-  export: (id: string, format: "pdf" | "png", suggestedName?: string, files?: string[]) =>
+  export: (id: string, format: "pdf" | "png" | "html", suggestedName?: string, files?: string[]) =>
     window.ipcRenderer.invoke("design:export", id, format, suggestedName, files) as Promise<
       { ok: true; path: string } | { ok: false; canceled?: boolean; error?: string }
     >,
