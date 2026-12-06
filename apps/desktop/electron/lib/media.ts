@@ -133,12 +133,36 @@ async function readIndex(): Promise<MediaEntry[]> {
   }
 }
 
-async function writeIndex(entries: MediaEntry[]): Promise<void> {
+/** Fields that change without the PIECE having changed: bookkeeping, not an edit. */
+const NOT_AN_EDIT: ReadonlySet<string> = new Set(['updatedAt', 'linkedSessionIds'])
+
+function fingerprint(entry: MediaEntry): string {
+  return JSON.stringify(entry, (key, value) => (NOT_AN_EDIT.has(key) ? undefined : value))
+}
+
+/**
+ * Stamps `updatedAt` on every record that is new or whose content differs from the previous
+ * index. Doing it here — the single door every mutation goes through — is what keeps the
+ * "recent" ranking honest without each writer (design, slides, artifact, document...) having
+ * to remember to say "I touched this". Pure and exported for the tests.
+ */
+export function stampUpdated(previous: MediaEntry[], next: MediaEntry[], now = Date.now()): MediaEntry[] {
+  const before = new Map(previous.map((e) => [e.id, fingerprint(e)]))
+  return next.map((entry) => {
+    const was = before.get(entry.id)
+    if (was === undefined) return entry
+    return was === fingerprint(entry) ? entry : { ...entry, updatedAt: now }
+  })
+}
+
+async function writeIndex(draft: MediaEntry[]): Promise<void> {
   // Inside an agent turn, every entry created, changed or removed
   // keeps the previous state in the journal — it is what lets the message revert
   // undo what it put into (or removed from) the gallery. Always under the withIndexLock
   // of the caller, so the index read here is the one from immediately before.
-  if (mediaJournalActive()) await journalMediaIndex(await readIndex(), entries)
+  const previous = await readIndex()
+  const entries = stampUpdated(previous, draft)
+  if (mediaJournalActive()) await journalMediaIndex(previous, entries)
   await fsp.mkdir(mediaDir(), { recursive: true })
   const tmp = `${indexFile()}.${Date.now()}.tmp`
   await fsp.writeFile(tmp, JSON.stringify(entries, null, 2), 'utf8')
@@ -1284,6 +1308,8 @@ export async function saveMotionMedia(
       path: file,
       size: thumb ? thumb.length : (existing?.size ?? 0),
       createdAt: existing?.createdAt ?? Date.now(),
+      // A re-registration of an existing piece IS an edit (new cover after the canvas changed).
+      ...(existing ? { updatedAt: Date.now() } : {}),
       source: 'chat',
       kind: 'motion',
       motionId: meta.motionId,
@@ -1334,6 +1360,8 @@ export async function saveDesignMedia(thumb: Buffer | null, meta: SaveDesignMeta
       path: file,
       size: thumb ? thumb.length : (existing?.size ?? 0),
       createdAt: existing?.createdAt ?? Date.now(),
+      // A re-registration of an existing piece IS an edit (new cover after the canvas changed).
+      ...(existing ? { updatedAt: Date.now() } : {}),
       source: 'chat',
       kind: 'design',
       designId: meta.designId,
@@ -1387,6 +1415,8 @@ export async function saveSlidesMedia(thumb: Buffer | null, meta: SaveSlidesMeta
       path: file,
       size: thumb ? thumb.length : (existing?.size ?? 0),
       createdAt: existing?.createdAt ?? Date.now(),
+      // A re-registration of an existing piece IS an edit (new cover after the canvas changed).
+      ...(existing ? { updatedAt: Date.now() } : {}),
       source: 'chat',
       kind: 'slides',
       slidesId: meta.slidesId,

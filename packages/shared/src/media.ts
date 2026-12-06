@@ -75,6 +75,14 @@ export interface MediaEntry {
   path: string
   size: number
   createdAt: number
+  /**
+   * Last time the record or what it points to CHANGED (an edit of the canvas, a new revision
+   * of the artifact, a rewritten document). Stamped by the index writer, never by the callers
+   * — absent in records that were never touched after creation, and in old ones. "Recent"
+   * ranks by `mediaRecency`, because a piece the agent has just reworked is more recent
+   * than one created yesterday and left alone.
+   */
+  updatedAt?: number
   source: MediaSource
   kind?: MediaKind
   /** Chat that originated the asset (when it came from a tool) */
@@ -288,6 +296,11 @@ export const FONT_SCHEME = "orbit-font"
  * path into the field.
  */
 export const MEDIA_DND_MIME = "application/x-orbit-media"
+
+/** When the piece last mattered: its last modification, or its creation if it was never touched. */
+export function mediaRecency(entry: Pick<MediaEntry, "createdAt" | "updatedAt">): number {
+  return Math.max(entry.createdAt, entry.updatedAt ?? 0)
+}
 
 /** Normalized `kind` — old records do not have the field. */
 export function mediaKind(entry: Pick<MediaEntry, "kind">): MediaKind {
