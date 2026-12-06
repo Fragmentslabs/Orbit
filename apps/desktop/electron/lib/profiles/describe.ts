@@ -21,7 +21,9 @@ export type SectionWeights = Partial<Record<AgentPromptSection, number>>
 const tokens = (chars: number) => Math.ceil(chars / 4)
 
 function describe(id: string, builtin: boolean, def: ProfileDefinition, edited?: boolean, weights: SectionWeights = {}, temporary?: boolean): ProfileDescription {
-  const tools = def.tools ? Object.keys(def.tools(DESCRIBE_INPUT)).sort() : []
+  // Declaring a tool touches no disk (the context is only read when it runs), so a bare one is enough to list names.
+  const projectTools = def.projectTools ? Object.keys(def.projectTools({ sessionId: 'describe', directory: '', extraDirectories: [], abort: new AbortController().signal }, DESCRIBE_INPUT)) : []
+  const tools = def.tools ? [...new Set([...Object.keys(def.tools(DESCRIBE_INPUT)), ...projectTools])].sort() : []
   // `language` is filled in per turn; the page shows the prompt with the default reply line.
   const systemPrompt = def.systemPrompt({ language: undefined })
   const pinned = pinnedSkillsBlock(def.pinnedSkills ?? []).length

@@ -1,6 +1,7 @@
 import type { ToolSet } from 'ai'
 import type { ProfileBlocks, AgentInput, AgentPromptSection } from '@shared/agents'
 import type { ProfileId, SendMessageInput } from '@shared/chat'
+import type { ToolContext } from '../tools/context'
 
 /**
  * A profile is a definition. A built-in craft (motion, design, fragment) and an agent the
@@ -20,6 +21,12 @@ export interface ProfileDefinition {
    * narrowed by `blocks` (a block that is off removes its tools) and `allowedTools`.
    */
   tools?(input: SendMessageInput, modelVision?: boolean): ToolSet
+  /**
+   * What the craft adds when the chat has a working folder (code mode): the project, read-only,
+   * so the agent can look at the code and the design system it is asked to follow instead of
+   * inventing. Merged over `tools`; absent = the craft never sees the project.
+   */
+  projectTools?(ctx: ToolContext, input: SendMessageInput): ToolSet
   /** Narrows the toolset to these names. Absent = no narrowing. */
   allowedTools?: string[]
   blocks: ProfileBlocks

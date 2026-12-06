@@ -103,7 +103,11 @@ export function buildToolSet(
   // no craft tools: it falls through to the usual set and is narrowed at the end.
   const profile = input.options.profile ? resolveProfile(input.options.profile) : null
   const craftTools = input.options.profile ? profileTools(input.options.profile, input, modelVision) : null
-  if (craftTools) return withArtifactTracking(restrictTools(craftTools, profile!), input)
+  if (craftTools) {
+    // A craft that works on a project (design) also reads it — read-only, only with a working folder.
+    if (ctx && profile?.projectTools) Object.assign(craftTools, profile.projectTools(ctx, input))
+    return withArtifactTracking(restrictTools(craftTools, profile!), input)
+  }
   const tools: ToolSet = {}
   // Computer control: two switches (Preferences + conversation mode),
   // main session only and only where there is a driver. When off, the tools do not

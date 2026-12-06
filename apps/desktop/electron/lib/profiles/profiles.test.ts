@@ -116,6 +116,24 @@ describe('motion and design toolsets', () => {
   })
 })
 
+describe('design chat in a project', () => {
+  const ctx = { sessionId: 's-design', directory: userData, extraDirectories: [], abort: new AbortController().signal }
+
+  it('reads the project (read-only) when the chat has a working folder', () => {
+    const names = Object.keys(tools.buildToolSet(input('s-design', 'design'), ctx))
+    for (const name of ['read', 'grep', 'glob', 'ls', 'code_search', 'code_outline', 'design_write']) expect(names).toContain(name)
+    // Looking, never touching: the screens go on canvases.
+    for (const name of ['write', 'edit', 'bash']) expect(names).not.toContain(name)
+  })
+
+  it('has no project tools without a working folder, and the prompt tells it to ground in the project', async () => {
+    const names = Object.keys(tools.buildToolSet(input('s-design', 'design'), null))
+    expect(names).not.toContain('read')
+    const design = await prompts.buildSystemPrompt(input('s-design', 'design'))
+    expect(design).toContain('GROUND IN THE PROJECT FIRST')
+  })
+})
+
 describe('turn blocks', () => {
   it('tell a motion chat with no composition to create one, then list what exists', async () => {
     expect(await profiles.profileTurnBlock('motion', 'blank')).toContain('motion_write')
