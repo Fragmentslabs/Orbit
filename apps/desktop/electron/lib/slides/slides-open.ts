@@ -40,6 +40,8 @@ export async function openSlidesAndReport(input: {
   nextStep: string
   /** Redoes the cover even if the deck is already in the gallery (rewritten deck). */
   refreshCover?: boolean
+  /** False in an orchestra worker: the deck is registered (gallery, cover, id) without a tab. */
+  openTab?: boolean
 }): Promise<string> {
   const reg = await registerSlides(input.target, {
     entry: input.entry,
@@ -49,13 +51,16 @@ export async function openSlidesAndReport(input: {
   const name = path.basename(reg.folder)
   // The id makes the same deck come back to the SAME tab; `entry` is the path inside the
   // folder and `path` the absolute one, which the chat note returns to the agent.
-  panelSlidesPreview({
-    id: reg.id,
-    entry: path.relative(reg.folder, reg.entry).split(path.sep).join('/'),
-    title: name,
-    path: reg.entry,
-    sessionId: input.sessionId,
-  })
+  const openTab = input.openTab !== false
+  if (openTab) {
+    panelSlidesPreview({
+      id: reg.id,
+      entry: path.relative(reg.folder, reg.entry).split(path.sep).join('/'),
+      title: name,
+      path: reg.entry,
+      sessionId: input.sessionId,
+    })
+  }
 
   const html = await fsp.readFile(reg.entry, 'utf8').catch(() => null)
   if (html === null) {
@@ -82,12 +87,16 @@ export async function openSlidesAndReport(input: {
     .map((slide, index) => `${index + 1}. "${slide.title}"${slide.notes ? ' (has notes)' : ''}`)
     .join('; ')
   const count = deck.slides.length
+  const where = openTab
+    ? `is open in the Slides tab of the right panel (${input.label})`
+    : `was saved to the gallery (${input.label}) — no tab was opened, the user's main chat shows it`
   return [
-    `Deck "${name}" is open in the Slides tab of the right panel (${input.label}) with ${count} slide${count === 1 ? '' : 's'}` +
+    `Deck "${name}" ${where} with ${count} slide${count === 1 ? '' : 's'}` +
       `${deck.title ? `, titled "${deck.title}"` : ''}: ${list}.` +
       (withNotes > 0 ? ` ${withNotes} of them have presenter notes.` : ''),
     'Navigation, scaling and notes are the app\'s: the deck file should stay content only (no JS of its own).',
     input.nextStep,
+    ...(openTab ? [] : [`Slides id: ${reg.id} — put it in your final summary.`]),
   ].join('\n')
 }
 

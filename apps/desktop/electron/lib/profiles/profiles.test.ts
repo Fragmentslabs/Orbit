@@ -134,6 +134,46 @@ describe('design chat in a project', () => {
   })
 })
 
+describe('an orchestra worker', () => {
+  const ctx = { sessionId: 'w1', directory: userData, extraDirectories: [], abort: new AbortController().signal }
+  const worker = (): SendMessageInput =>
+    ({ ...input('w1'), mode: 'code', directory: userData, orchestrationRole: 'worker' }) as SendMessageInput
+  const main = (): SendMessageInput => ({ ...input('m1'), mode: 'code', directory: userData }) as SendMessageInput
+
+  it('has the tools a normal chat uses to do the work', () => {
+    const names = new Set(Object.keys(tools.buildToolSet(worker(), ctx)))
+    for (const name of [
+      'design_write', 'design_edit', 'design_delete', 'slides_write', 'piece_export',
+      'create_document', 'create_artifact', 'run_tools', 'chat_search',
+    ]) expect(names, name).toContain(name)
+  })
+
+  it('misses only what needs the person or acts on the whole conversation', () => {
+    const w = new Set(Object.keys(tools.buildToolSet(worker(), ctx)))
+    const m = Object.keys(tools.buildToolSet(main(), ctx))
+    const missing = m.filter((n) => !w.has(n))
+    // What is missing is proposals only a card applies, the user's identity, scheduling, the
+    // sidebar and the visible browser panel — plus the one tool whose job is to open a tab.
+    // Nothing that produces a piece, a document, an image or an artifact may be on the list.
+    const producers = /^(design_|slides_|motion_|piece_|create_(document|artifact)|image_|svg_|docx_|pdf_|fragment_|artifact_)/
+    expect(missing.filter((n) => producers.test(n) && n !== 'motion_preview')).toEqual([])
+    expect(missing).toContain('set_user_name')
+    expect(missing).toContain('routines_manage')
+  })
+
+  it('the worker prompt carries the pieces contract and the id-reporting rule', async () => {
+    const prompt = await prompts.buildSystemPrompt(worker())
+    expect(prompt).toContain('PIECES AS A WORKER')
+    expect(prompt).toContain('ORBIT PIECES IN CODE MODE')
+  })
+
+  it('the orchestrator suggests design canvases for visual deliverables, without forbidding anything', async () => {
+    const { ORCHESTRATOR_PLAN_PROMPT } = await import('../prompts')
+    expect(ORCHESTRATOR_PLAN_PROMPT).toContain('design_write')
+    expect(ORCHESTRATOR_PLAN_PROMPT).toContain('unless the user asked for something else')
+  })
+})
+
 describe('turn blocks', () => {
   it('tell a motion chat with no composition to create one, then list what exists', async () => {
     expect(await profiles.profileTurnBlock('motion', 'blank')).toContain('motion_write')

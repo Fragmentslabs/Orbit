@@ -133,6 +133,8 @@ const MAX_BOARDS_PER_WRITE = 4
 
 export function createDesignTools(scope: PieceToolScope): ToolSet {
   const root = designPiecesDir(scope.sessionId)
+  // A worker writes canvases without opening a tab (see openDesignAndReport).
+  const canShow = scope.canShow !== false
 
   /** Target by `name` (this conversation) OR by `id` (global). */
   const resolveFolder = async (input: { name?: string; id?: string }) => {
@@ -157,6 +159,7 @@ export function createDesignTools(scope: PieceToolScope): ToolSet {
       target: target.folder,
       root: target.root ?? root,
       sessionId: scope.sessionId,
+      openTab: canShow,
       label: `canvas "${target.name}", ${verb}`,
       nextStep:
         'Keep going with design_edit: exact `edits` for a small change (never resend a whole document for one line), `html` only for a full rewrite, `style` for the shared stylesheet, and the layout fields to move/resize/reorder. Add the remaining screens ONE AT A TIME so each shows up as you write it. The tab reloads live. Use design_read when unsure of the current HTML, the layout or the stylesheets.',

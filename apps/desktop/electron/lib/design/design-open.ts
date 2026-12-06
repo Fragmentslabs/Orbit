@@ -36,10 +36,14 @@ export async function openDesignAndReport(input: {
   sessionId: string
   label: string
   nextStep: string
+  /** False in an orchestra worker: the panel belongs to the session that talks to the user,
+   *  so the canvas is registered (gallery, cover, id) but no tab is opened or focused. */
+  openTab?: boolean
 }): Promise<string> {
   const reg = await registerDesign(input.target, { root: input.root, sessionId: input.sessionId })
   const name = path.basename(input.target)
-  panelDesignPreview({ id: reg.id, title: name, path: input.target, sessionId: input.sessionId })
+  const openTab = input.openTab !== false
+  if (openTab) panelDesignPreview({ id: reg.id, title: name, path: input.target, sessionId: input.sessionId })
   try {
     const canvas = await readDesignCanvas(input.target)
     if (canvas.order.length === 0) throw new Error('canvas.json has no artboards in "order"')
@@ -59,9 +63,13 @@ export async function openDesignAndReport(input: {
       .filter((file) => file.toLowerCase().endsWith('.css'))
       .sort()
     const stylesNote = styles.length > 0 ? ` Shared stylesheets: ${styles.join(', ')}.` : ''
+    const where = openTab
+      ? `is open in the Design tab of the right panel (${input.label})`
+      : `was saved to the Design gallery (${input.label}) — no tab was opened, the user's main chat shows it`
     return [
-      `Design "${name}" is open in the Design tab of the right panel (${input.label}) with ${boards.length} artboard${boards.length === 1 ? '' : 's'}: ${boards.join('; ')}.${stylesNote}`,
+      `Design "${name}" ${where} with ${boards.length} artboard${boards.length === 1 ? '' : 's'}: ${boards.join('; ')}.${stylesNote}`,
       input.nextStep,
+      ...(openTab ? [] : [`Design id: ${reg.id} — put it in your final summary, so the user can open the canvas from the Media gallery and the orchestrator can refer to it.`]),
     ].join('\n')
   } catch (err) {
     return `Design "${name}" is open in the Design tab, but canvas.json could not be read: ${err instanceof Error ? err.message : String(err)}. Fix it with design_edit or design_write and read this result again.`

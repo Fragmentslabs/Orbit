@@ -101,6 +101,7 @@ export function createSlidesTools(scope: PieceToolScope): ToolSet {
       entry: deck.entry,
       root: deck.root,
       sessionId: scope.sessionId,
+      openTab: scope.canShow !== false,
       label: `deck "${deck.name}", ${verb}`,
       // Rewritten or edited: the old cover would show a slide that may not even
       // exist anymore.

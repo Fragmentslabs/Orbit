@@ -40,7 +40,8 @@ const run = (tools: Record<string, unknown>, name: string, input: unknown) =>
   (tools[name] as { execute: Exec }).execute(input, { toolCallId: 'call1', messages: [], abortSignal: undefined }) as Promise<string>
 
 afterAll(async () => {
-  await fsp.rm(userData, { recursive: true, force: true })
+  // The cover capture runs in the background and may still be writing into the folder.
+  await fsp.rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
 describe('designSlug', () => {
@@ -269,5 +270,26 @@ describe('createDesignTools — design_preview / design_delete / code / plan mod
   it('plan mode: read and show only', () => {
     const tools = createDesignTools({ sessionId: 'sess4', readOnly: true })
     expect(Object.keys(tools).sort()).toEqual(['design_preview', 'design_read'])
+  })
+})
+
+describe('createDesignTools — as an orchestra worker (canShow: false)', () => {
+  const tools = createDesignTools({ sessionId: 'worker1', canShow: false })
+
+  it('writes the canvas, opens no tab and reports the id for the main session', async () => {
+    const report = await run(tools, 'design_write', {
+      name: 'Home',
+      boards: [{ file: 'Main.html', x: 0, y: 0, w: 1280, h: 800, html: '<!doctype html><title>Home</title><body>Hi</body>' }],
+    })
+    expect(report).toContain('no tab was opened')
+    expect(report).toMatch(/Design id: dsg_/)
+    expect(report).not.toContain('is open in the Design tab')
+    const canvas = JSON.parse(await fsp.readFile(path.join(designPiecesDir('worker1'), 'home', 'canvas.json'), 'utf8'))
+    expect(canvas.order).toEqual(['Main.html'])
+  })
+
+  it('keeps every tool a normal chat has — including delete', () => {
+    expect(tools.design_delete).toBeDefined()
+    expect(tools.design_write).toBeDefined()
   })
 })

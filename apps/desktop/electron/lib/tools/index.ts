@@ -374,20 +374,25 @@ export function buildToolSet(
       only: input.options.toolsServers,
     }),
   )
+  // A worker has the same tools as a normal chat to DO the work (artifacts, fragments,
+  // documents, images, pieces, browser scripts...). What it does not get is what needs a person
+  // or changes state that belongs to the whole conversation: proposals that only a card
+  // applies, scheduling, the sidebar, the chat's folder, the user's identity and persistent
+  // settings. Those are listed below, each with the reason.
   if (input.orchestrationRole !== 'worker') {
     tools.create_skill = createSkillTool(input.language)
     tools.create_agent = createAgentTool()
     // MCP connections: propose a new connection, fix an existing one and read the
     // state. They only propose — what applies it is the card in the conversation.
     Object.assign(tools, createMcpTools())
-    // Artifacts in code mode too: an analysis report, an architecture
-    // diagram, a comparison — things the user wants to SEE and that should not
-    // become a loose file in their repository.
-    Object.assign(tools, createArtifactTools(input.sessionId))
-    Object.assign(tools, createFragmentTools(input.sessionId))
-    // What is open in the panel (the read_open_panel tool) — holds in both modes.
-    Object.assign(tools, createPanelTools(input.sessionId))
   }
+  // Artifacts in code mode too: an analysis report, an architecture
+  // diagram, a comparison — things the user wants to SEE and that should not
+  // become a loose file in their repository.
+  Object.assign(tools, createArtifactTools(input.sessionId))
+  Object.assign(tools, createFragmentTools(input.sessionId))
+  // What is open in the panel (the read_open_panel tool) — holds in both modes.
+  Object.assign(tools, createPanelTools(input.sessionId))
   // Attached documents in code mode too: `read`/`grep` reach the
   // repository, not what the user dragged into the conversation. Without this, the
   // opening excerpt of the attachment would point to a nonexistent tool.
@@ -399,34 +404,32 @@ export function buildToolSet(
   // In code mode the scope is the REPOSITORY: list_documents finds again what was
   // produced over the same working folder in any earlier conversation,
   // not just in this session.
-  if (input.orchestrationRole !== 'worker') {
-    Object.assign(
-      tools,
-      createDocumentAuthoringTools({ sessionId: input.sessionId, directory: input.directory }),
-    )
-    Object.assign(
-      tools,
-      createDocxEditTools({ sessionId: input.sessionId, directory: input.directory }, ctx),
-    )
-    Object.assign(
-      tools,
-      createPdfOpsTools({ sessionId: input.sessionId, directory: input.directory }, ctx),
-    )
-    // In code mode the image can also come from the working folder (a project
-    // asset), so here ctx goes in — and with it savePath, to write the
-    // edited version back into the repository when the user asks.
-    Object.assign(
-      tools,
-      createImageTools({ sessionId: input.sessionId, directory: input.directory }, ctx, imageHooks),
-    )
-    Object.assign(
-      tools,
-      createSvgTools({ sessionId: input.sessionId, directory: input.directory }, ctx),
-    )
-    // In code mode the audio can also be a file from the folder (and the generated one can
-    // be written there).
-    addAudioTools(ctx)
-  }
+  Object.assign(
+    tools,
+    createDocumentAuthoringTools({ sessionId: input.sessionId, directory: input.directory }),
+  )
+  Object.assign(
+    tools,
+    createDocxEditTools({ sessionId: input.sessionId, directory: input.directory }, ctx),
+  )
+  Object.assign(
+    tools,
+    createPdfOpsTools({ sessionId: input.sessionId, directory: input.directory }, ctx),
+  )
+  // In code mode the image can also come from the working folder (a project
+  // asset), so here ctx goes in — and with it savePath, to write the
+  // edited version back into the repository when the user asks.
+  Object.assign(
+    tools,
+    createImageTools({ sessionId: input.sessionId, directory: input.directory }, ctx, imageHooks),
+  )
+  Object.assign(
+    tools,
+    createSvgTools({ sessionId: input.sessionId, directory: input.directory }, ctx),
+  )
+  // In code mode the audio can also be a file from the folder (and the generated one can
+  // be written there).
+  addAudioTools(ctx)
 
   if (input.options.research) {
     tools.websearch = createWebSearchTool()
@@ -516,29 +519,41 @@ export function buildToolSet(
         sttEnabled: voice.stt.enabled,
       }),
     )
-    // Design and slides: main session only — the panel is a visible resource.
-    if (!isWorker) {
-      Object.assign(tools, createDesignTools({ sessionId: input.sessionId, project: ctx, readOnly: plan }))
-      Object.assign(tools, createSlidesTools({ sessionId: input.sessionId, project: ctx, readOnly: plan }))
-      if (!plan) tools.piece_export = createPieceExportTool(ctx, { sessionId: input.sessionId })
-      Object.assign(tools, createFontTools())
-    }
+    // Design also gets into the workers, the same way motion does: asked for several canvases,
+    // a worker used to find no design tool and wrote loose HTML files into the repository —
+    // outside the Design tab, the gallery and the message's revert. Here it writes the canvas
+    // in Orbit's storage without opening a tab, and reports the id for the main session.
+    // Fonts come with it: an artboard that picks a typeface needs font_search/font_use.
+    Object.assign(
+      tools,
+      createDesignTools({ sessionId: input.sessionId, project: ctx, readOnly: plan, canShow: !isWorker }),
+    )
+    // Slides and the export into the repository too: a worker writes the deck without opening a tab.
+    Object.assign(
+      tools,
+      createSlidesTools({ sessionId: input.sessionId, project: ctx, readOnly: plan, canShow: !isWorker }),
+    )
+    if (!plan) tools.piece_export = createPieceExportTool(ctx, { sessionId: input.sessionId })
+    Object.assign(tools, createFontTools())
   }
 
-  // Right panel browser: testing web apps + documentation mode.
-  // Workers stay out — the panel is a single, visible resource. With the
-  // browser tools off in Preferences, only when the request
-  // came from the full-screen browser itself (see agentMayUseBrowser).
-  if (ctx && input.orchestrationRole !== 'worker') {
+  // Right panel browser: testing web apps + documentation mode. The panel_* tools drive the ONE
+  // visible browser of the panel, so a worker does not get them — parallel workers would fight
+  // over it. Everything that runs in a hidden window (scripts, recording) it does get. With the
+  // browser tools off in Preferences, only when the request came from the full-screen browser
+  // itself (see agentMayUseBrowser).
+  if (ctx) {
+    const isWorker = input.orchestrationRole === 'worker'
     const panelTools = createPanelBrowserTools(ctx)
     if (agentMayUseBrowser(input)) {
-      Object.assign(tools, panelTools)
+      if (!isWorker) Object.assign(tools, panelTools)
       // Batch automation: runs in a hidden window, without competing for the panel.
       Object.assign(tools, createBrowserScriptTools(ctx))
       // Recording a script to video (same hidden window, capture via CDP).
       // It does not ask permission and does not open a window — but it should only be called when
       // the user asks for a recording (see the tool's description).
       Object.assign(tools, createBrowserRecordTools(ctx))
+      tools.show_image = panelTools.show_image
     } else {
       // show_image also shows images from the project and the gallery — that is not
       // using the browser, so it stays.
@@ -549,18 +564,21 @@ export function buildToolSet(
     Object.assign(tools, createCodeMemoryTools(input, ctx))
     tools.memory_graph = createGraphTool(input, ctx)
   }
+  // Past conversations and the usage report only READ: a worker has them like any chat.
+  Object.assign(tools, createChatSearchTools(input))
+  Object.assign(tools, createUsageTools())
+  // What stays with the session that talks to the person: the pipeline, the sidebar (archive,
+  // delete), subchats, hooks and the chat's folder — they act on the conversation, not on the task.
   if (input.orchestrationRole !== 'worker') {
     Object.assign(tools, createPipelineTools(input.sessionId, input))
     // Chat maintenance (list by inactivity, archive, delete): the basis of the
     // cleanup routines. Out of the workers for the same reason as the pipeline —
     // the main session decides what leaves the sidebar.
     Object.assign(tools, createSessionTools())
-    Object.assign(tools, createChatSearchTools(input))
     // Subchats: a new conversation, attached to this one, for what does not belong to this
     // context (or when a new context is worth more than another compaction).
     // Out of the workers — whoever decides to open a conversation is whoever talks to the person.
     if (win) Object.assign(tools, createSubchatTools(input, win))
-    Object.assign(tools, createUsageTools())
     // Hooks: never in plan, where nothing should be set to run later on its own.
     if (!input.options.plan) Object.assign(tools, createHookTools(ctx?.directory ?? null))
     // Worktrees: switching the chat's folder is the main session's decision — a
@@ -577,9 +595,9 @@ export function buildToolSet(
   // Programmatic Tool Calling: one script instead of N round trips. It goes LAST
   // because it reads the assembled set (the script's API) on every run. Code mode
   // only, and never in plan: the sandbox is hermetic, but a script that reached the
-  // host realm would still write around a read-only turn. Workers stay out — their
-  // loop already runs on a short context, which is the problem this solves.
-  if (ctx && !input.options.plan && input.orchestrationRole !== 'worker') {
+  // host realm would still write around a read-only turn. Workers have it too: several
+  // reads in one script is exactly what keeps a short-context loop short.
+  if (ctx && !input.options.plan) {
     tools.run_tools = createRunToolsTool({ input, ctx, tools: () => tools })
   }
   // A profile only narrows: removed in place, so run_tools (which reads this set lazily) cannot
