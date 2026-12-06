@@ -64,7 +64,7 @@ export function DesignPresenter({
   // scrolls when it does not fit); "fit" scales it to fit entirely in the tab area.
   const [mode, setMode] = useState<"fit" | "real">("fit")
   // List of screens: floating bar on the left, in the mold of the sidebar of the editing
-  // mode — pinnable open, or closed opening on the edge hover. Closed by
+  // mode — opened and closed only by its button. Closed by
   // default so the screen is not born covered.
   const [screensOpen, setScreensOpen] = useState(false)
 
@@ -305,8 +305,8 @@ export function DesignPresenter({
         )}
 
         {/* In fullscreen, the list of screens stays in the floating bar on the left —
-            the same gesture as the sidebar of the editing mode (pinned open by the button, or
-            opens on the edge hover when closed). In the panel (without fullscreen)
+            the same gesture as the sidebar of the editing mode (opened and closed only by the
+            button). In the panel (without fullscreen)
             it becomes the horizontal strip at the bottom. */}
         {fullscreen && boards.length > 1 && (
           <FloatingSidebar

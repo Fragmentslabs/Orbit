@@ -1,6 +1,7 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { Pipette, X } from "lucide-react"
+import { useSidebarVisible } from "@/src/components/fullscreen-dock"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Hint } from "@/components/ui/hint"
 import { hexToRgb, hsvToHex, rgbToHsv, toHex, type Hsv } from "./design-protocol"
@@ -42,7 +43,13 @@ export function ColorPicker({
   onCommit: (value: string) => void
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [openState, setOpen] = useState(false)
+  // Hiding the sidebar the picker lives in closes the picker with it.
+  const sidebarVisible = useSidebarVisible()
+  const open = openState && sidebarVisible
+  useEffect(() => {
+    if (!sidebarVisible) setOpen(false)
+  }, [sidebarVisible])
   const [hsv, setHsv] = useState<Hsv>(() => rgbToHsv(hexToRgb(toHex(value || computed) ?? "#000000") ?? { r: 0, g: 0, b: 0 }))
   const [hexDraft, setHexDraft] = useState(() => toHex(value || computed) ?? "#000000")
   const squareRef = useRef<HTMLDivElement | null>(null)
