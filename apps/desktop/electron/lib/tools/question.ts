@@ -48,7 +48,7 @@ export function createQuestionTool(input: SendMessageInput, signal?: AbortSignal
     : ''
   return tool({
     description:
-      'Asks the user structured questions to UNBLOCK an actual task you are executing (decisions about implementation, ambiguous requirements, choices that affect the outcome) — offer clear options. Do NOT use it to answer a conversational question, to propose development options the user did not ask for, or for trivial confirmations. IMPORTANT: the question (text) must be just the question itself, WITHOUT examples or options — options must be provided exclusively in the "options" field.' + viaOrchestrator,
+      'Asks the user structured questions to UNBLOCK an actual task you are executing (decisions about implementation, ambiguous requirements, choices that affect the outcome) — offer clear options. The user may ignore your options and write their own answer — when the result says so, follow it. Do NOT use it to answer a conversational question, to propose development options the user did not ask for, or for trivial confirmations. IMPORTANT: the question (text) must be just the question itself, WITHOUT examples or options — options must be provided exclusively in the "options" field.' + viaOrchestrator,
     inputSchema: z.object({
       questions: z
         .array(
@@ -103,7 +103,7 @@ export function createQuestionTool(input: SendMessageInput, signal?: AbortSignal
         if (reply?.rejected || !reply?.answers) return [...decided, DISMISSED].join('\n')
         return [
           ...decided,
-          ...pending.map(({ q, index }, i) => formatAskLine(index, q.text, reply.answers?.[i] || '(no answer)')),
+          ...pending.map(({ q, index }, i) => formatAskLine(index, q.text, reply.answers?.[i] || '(no answer)', q.options)),
         ].join('\n')
       } catch {
         return [...decided, DISMISSED].join('\n')

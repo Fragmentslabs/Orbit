@@ -159,7 +159,7 @@ export function responseBlock(item: SavedRequest, value: unknown, texts: Texts):
   const questions = item.questions ?? []
   if (questions.length === 0) return null
   const lines = questions
-    .map((q, i) => formatAskLine(i, q.text, reply.answers?.[i] || texts.noAnswer))
+    .map((q, i) => formatAskLine(i, q.text, reply.answers?.[i] || texts.noAnswer, q.options))
     .join('\n')
   return origin ? `${origin.trim()}\n${lines}` : lines
 }
