@@ -824,8 +824,19 @@ async function preprocessMediaRefAttachment(
 
   // Artifact, document, motion piece, design canvas: the file/folder already
   // lives in the app — the note gives the path and how to open it.
+  //
+  // The chip's MIME decides how the bubble draws it: `image/*` is a picture, anything else
+  // a paperclip chip. The MIME that came with the drag is derived from the id's extension,
+  // and a design/slides cover is `dsn_….png` — so it said "image/png" even when the canvas
+  // had no cover yet (it is captured later), and the bubble drew an image with no source:
+  // the attachment simply vanished from the first message. A cover only counts as a picture
+  // when there is one.
+  const cover = thumbUrl(entry) ?? undefined
+  const chipFile: FilePart = cover
+    ? { ...file, mime: file.mime.startsWith('image/') ? file.mime : 'image/png' }
+    : { ...file, mime: 'text/html' }
   return [
-    attachmentChip(file, thumbUrl(entry) ?? undefined),
+    attachmentChip(chipFile, cover),
     { id: newId('prt'), type: 'text', text: mediaRefNote(kind, name, entry), state: 'done', source: 'attachment' },
   ]
 }
