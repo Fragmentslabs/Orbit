@@ -2525,22 +2525,33 @@ function DesignEditor({
   /** Where a handle sits: the corners are squares, the edges are thin strips along the whole side.
    *  `visible` draws it; an invisible one is only a hit area (the cursor still changes over it). */
   const handleStyle = (h: Handle, w: number, hh: number, visible: boolean) => {
-    const strip = 10 / zoom
+    // The hit areas sit OUTSIDE the box: a strip over the inside would swallow the pointer meant
+    // for the artboard (dragging near an edge, double click on a small text).
+    const strip = 8 / zoom
     if (isCorner(h)) {
-      const size = visible ? handle : strip
+      if (visible) {
+        return {
+          width: handle,
+          height: handle,
+          left: (h.includes("w") ? 0 : w) - handle / 2,
+          top: (h.includes("n") ? 0 : hh) - handle / 2,
+          borderWidth: line,
+          cursor: h === "nw" || h === "se" ? "nwse-resize" : "nesw-resize",
+        }
+      }
       return {
-        width: size,
-        height: size,
-        left: (h.includes("w") ? 0 : w) - size / 2,
-        top: (h.includes("n") ? 0 : hh) - size / 2,
-        borderWidth: visible ? line : 0,
+        width: strip,
+        height: strip,
+        left: h.includes("w") ? -strip : w,
+        top: h.includes("n") ? -strip : hh,
+        borderWidth: 0,
         cursor: h === "nw" || h === "se" ? "nwse-resize" : "nesw-resize",
       }
     }
     const horizontal = h === "n" || h === "s"
     return horizontal
-      ? { left: strip / 2, width: Math.max(0, w - strip), top: (h === "n" ? 0 : hh) - strip / 2, height: strip, cursor: "ns-resize" }
-      : { top: strip / 2, height: Math.max(0, hh - strip), left: (h === "w" ? 0 : w) - strip / 2, width: strip, cursor: "ew-resize" }
+      ? { left: 0, width: w, top: h === "n" ? -strip : hh, height: strip, cursor: "ns-resize" }
+      : { top: 0, height: hh, left: h === "w" ? -strip : w, width: strip, cursor: "ew-resize" }
   }
 
   /** The frames selected as frames, primary first (empty when an element is selected). */
@@ -3410,7 +3421,7 @@ function DesignEditor({
         )}
 
         {/* Fullscreen: the canvas takes everything and the sidebars float over it, with the
-            look of the standard sidebar (round, floating, opens on the edge hover
+            look of the standard sidebar (round, floating, opened only by its button
             when closed). Left: layers. Right: properties and
             code, in tabs as in the side panel. */}
         {fullscreen && (
