@@ -77,24 +77,31 @@ export function DesignLayers({
   onContextMenu,
 }: Props) {
   const { t } = useTranslation()
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  // Everything starts closed, and a row opens only when the person opens it — or when something
+  // INSIDE it is selected (on the canvas or in the list), which opens the way down to it.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const isCollapsed = (key: string) => !expanded.has(key)
   /** Where the dropped row is going to land (row + mode) — the drag guide. */
   const [drop, setDrop] = useState<{ key: string; mode: DropMode } | null>(null)
   const dragging = useRef<{ file: string; path: ElementPath } | null>(null)
 
-  // The selection made on the canvas opens its ancestors in the list and scrolls there —
-  // otherwise clicking a button deep down would have no visible response here.
+  // The selection opens the ANCESTORS of the selected row and scrolls there — otherwise clicking a
+  // button deep down on the canvas would have no visible response here. The selected row itself
+  // stays as it is: selecting a layer does not open it.
   const selectionKey = selection ? keyOf(selection.file, selection.path ?? []) : null
   const revealRef = useRef(false)
   useEffect(() => {
     if (!selection) return
-    setCollapsed((prev) => {
+    const path = selection.path ?? []
+    setExpanded((prev) => {
       const next = new Set(prev)
       let changed = false
-      const path = selection.path ?? []
-      for (let i = 0; i <= path.length; i++) {
+      for (let i = 0; i < path.length; i++) {
         const key = keyOf(selection.file, path.slice(0, i))
-        if (next.delete(key)) changed = true
+        if (!next.has(key)) {
+          next.add(key)
+          changed = true
+        }
       }
       return changed ? next : prev
     })
@@ -143,7 +150,7 @@ export function DesignLayers({
   }, [measure])
 
   const toggle = (key: string) =>
-    setCollapsed((prev) => {
+    setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(key)) next.delete(key)
       else next.add(key)
@@ -156,18 +163,18 @@ export function DesignLayers({
       const tree = trees[board.file]
       const boardKey = keyOf(board.file, [])
       out.push({ file: board.file, node: null, board, depth: 0, key: boardKey, hasChildren: Boolean(tree?.children.length), inheritedHidden: false })
-      if (!tree || collapsed.has(boardKey)) continue
+      if (!tree || !expanded.has(boardKey)) continue
       const boardHidden = hiddenBoards.has(board.file)
       const walk = (node: DesignTreeNode, depth: number, ancestorHidden: boolean) => {
         const key = keyOf(board.file, node.path)
         out.push({ file: board.file, node, depth, key, hasChildren: node.children.length > 0, inheritedHidden: ancestorHidden })
-        if (collapsed.has(key)) return
+        if (!expanded.has(key)) return
         for (const child of node.children) walk(child, depth + 1, ancestorHidden || Boolean(node.hidden))
       }
       for (const child of tree.children) walk(child, 1, boardHidden)
     }
     return out
-  }, [boards, trees, collapsed, hiddenBoards])
+  }, [boards, trees, expanded, hiddenBoards])
 
   // Brings the selected row into view (it may not be mounted: the list is windowed).
   useEffect(() => {
@@ -286,11 +293,11 @@ export function DesignLayers({
             {hint === "after" && <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary" />}
             <button
               type="button"
-              aria-label={collapsed.has(row.key) ? t("design.layersExpand") : t("design.layersCollapse")}
+              aria-label={isCollapsed(row.key) ? t("design.layersExpand") : t("design.layersCollapse")}
               onClick={() => toggle(row.key)}
               className={cn("flex size-4 shrink-0 items-center justify-center text-muted-foreground", !row.hasChildren && "invisible")}
             >
-              <ChevronRight className={cn("size-3 transition-transform", !collapsed.has(row.key) && "rotate-90")} />
+              <ChevronRight className={cn("size-3 transition-transform", !isCollapsed(row.key) && "rotate-90")} />
             </button>
             <Hint label={row.node ? `<${row.node.tag}> ${name}` : name}>
               <button
