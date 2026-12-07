@@ -1125,7 +1125,8 @@ function TextContent({ value, onCommit, placeholder }: { value: string; onCommit
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft !== value && onCommit(draft)}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        // Enter confirms; Shift+Enter breaks the line.
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
           e.preventDefault()
           if (draft !== value) onCommit(draft)
         }
