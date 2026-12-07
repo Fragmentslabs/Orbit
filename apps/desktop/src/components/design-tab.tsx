@@ -99,7 +99,7 @@ import {
   type PasteContext,
   type WrapPlan,
 } from "@/src/components/design/design-protocol"
-import { designApi } from "@/src/lib/ipc"
+import { designApi, overlayApi } from "@/src/lib/ipc"
 import { usePanelStore } from "@/src/stores/panel-store"
 import { TabHeader } from "@/src/components/tab-header"
 import { cn } from "@/lib/utils"
@@ -202,6 +202,12 @@ type TabClip =
   | { kind: "nodes"; clip: DesignClip }
   | { kind: "board"; designId: string; file: string; html: string; board: { title?: string; w: number; h: number; free?: boolean } }
 let sharedClip: TabClip | null = null
+
+/** The `src` of the <img> an element's markup starts with (as written, relative or inline). */
+function imageSrcOf(html: string | undefined): string | undefined {
+  const match = html ? /^<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(html.trim()) : null
+  return match ? (match[1] ?? match[2]) || undefined : undefined
+}
 
 /** A drag in progress that left its artboard: the elements, the ghost and the place they would land. */
 interface CrossDrag {
@@ -1206,10 +1212,12 @@ function DesignEditor({
             ...(info.label ? { label: info.label } : {}),
             ...(info.text ? { text: info.text.slice(0, 400) } : {}),
             html: info.html,
+            // A picture: the agent gets the image itself with the reference, not just its path.
+            ...(info.tag === "img" && imageSrcOf(info.html) ? { imageSrc: imageSrcOf(info.html), ...(designId ? { designId } : {}) } : {}),
           }
         : {}),
     })
-  }, [addQuote, info, path, title])
+  }, [addQuote, designId, info, path, title])
 
   /** Right click → "Reference in chat" on an artboard: the whole artboard, no element. */
   const referenceFrame = useCallback(
@@ -1337,15 +1345,64 @@ function DesignEditor({
     [groupRects, mutateSourceHtml, post, selRect],
   )
 
+  /** Duplicates the selected frames (boards): each copy lands to the right of its original, as one step of the history. */
+  const duplicateBoards = useCallback(
+    async (files: string[]) => {
+      if (!designId) return
+      const taken = boardsRef.current.map((b) => b.file)
+      const step: HistoryEntry = { files: {}, boards: {} }
+      const created: string[] = []
+      for (const file of files) {
+        const board = boardsRef.current.find((b) => b.file === file)
+        if (!board) continue
+        const html = await designApi.readBoard(designId, file)
+        const name = board.free ? looseFileName(taken) : copyFileName(file, taken)
+        taken.push(name)
+        created.push(name)
+        step.files[name] = { before: null, after: html }
+        step.boards![name] = {
+          before: null,
+          after: {
+            board: {
+              ...(board.title ? { title: board.title } : {}),
+              x: board.free ? board.x + PASTE_OFFSET : board.x + board.w + 80,
+              y: board.free ? board.y + PASTE_OFFSET : board.y,
+              w: board.w,
+              h: board.h,
+              ...(board.free ? { free: true } : {}),
+            },
+            index: boardsRef.current.length + created.length - 1,
+          },
+        }
+      }
+      if (created.length === 0) return
+      await chainAll(created, async () => {
+        quietUntil.current = 0
+        await applyEntry(step, "redo")
+        pushHistory(step)
+      })
+      setSelection({ file: created[0], path: null })
+      setExtraBoards(created.slice(1))
+      setGroupPaths([])
+    },
+    [applyEntry, chainAll, designId, pushHistory],
+  )
+
   /** Duplicates the selection (or the whole group): each clone enters right after its original. */
   const duplicateSelected = useCallback(() => {
     const sel = selectionRef.current
+    if (sel && sel.path === null) {
+      // A frame is selected (not an element of it): the frames themselves are copied.
+      const extra = extraBoardsRef.current.filter((f) => f !== sel.file && boardsRef.current.some((b) => b.file === f))
+      void duplicateBoards([sel.file, ...extra])
+      return
+    }
     if (!sel?.path || sel.path.length === 0) return
     const group = groupPathsRef.current.filter((p) => p.length > 0)
     const paths = group.length > 1 ? group : [sel.path]
     // Not quiet: the structure changed, so the disk notice reloads the artboard.
     void mutateSourceHtml(sel.file, (html) => duplicateNodes(html, paths), false)
-  }, [mutateSourceHtml])
+  }, [duplicateBoards, mutateSourceHtml])
 
   /** Moves the selected element one step up/down among its siblings (in the Layers order). */
   const stepSelected = useCallback(
@@ -1555,6 +1612,7 @@ function DesignEditor({
         html,
         board: { ...(board.title ? { title: board.title } : {}), w: board.w, h: board.h, ...(board.free ? { free: true } : {}) },
       }
+      void overlayApi.copy("").catch(() => {})
       return true
     }
     const group = groupPathsRef.current.filter((p) => p.length > 0)
@@ -1563,6 +1621,8 @@ function DesignEditor({
     const clip = buildClip(html, paths, { designId, file: sel.file, rects })
     if (!clip) return false
     sharedClip = { kind: "nodes", clip }
+    // The system clipboard no longer holds an older picture: ⌘V pastes THIS copy, not that image.
+    void overlayApi.copy("").catch(() => {})
     return true
   }, [designId])
 
@@ -1576,8 +1636,8 @@ function DesignEditor({
    * canvas as a loose piece of its own. `where` (a right click on the canvas) overrides both.
    */
   const paste = useCallback(
-    async (where?: { x: number; y: number }) => {
-      const entry = sharedClip
+    async (where?: { x: number; y: number }, override?: DesignClip) => {
+      const entry: TabClip | null = override ? { kind: "nodes", clip: override } : sharedClip
       if (!entry || !designId) return
       const sel = selectionRef.current
       const selBoard = sel ? boardsRef.current.find((b) => b.file === sel.file) : undefined
@@ -1673,6 +1733,67 @@ function DesignEditor({
       setGroupPaths(single ? [[0]] : [])
     },
     [applyEntry, chainAll, designId, mutateSourceHtml, pasteContextFor, planLoose, pushHistory, viewportCenter],
+  )
+
+  /** The clip of one picture that lives in the canvas folder (`assets/…`), at a size that fits the canvas. */
+  const imageClip = useCallback(
+    (image: { src: string; width: number; height: number }): DesignClip => {
+      const natural = image.width > 0 && image.height > 0 ? image : { width: 320, height: 240 }
+      const w = Math.min(natural.width, 480)
+      const h = Math.max(1, Math.round((w * natural.height) / natural.width))
+      const src = image.src.replace(/"/g, "%22")
+      return {
+        items: [`<img src="${src}" alt="" width="${w}" height="${h}" style="display:block;max-width:100%;height:auto">`],
+        styles: [],
+        links: [],
+        remote: [],
+        inherit: {},
+        html: {},
+        body: {},
+        designId: designId ?? null,
+        file: "",
+        size: { w, h },
+        layout: null,
+        label: image.src.split("/").pop() ?? "image",
+      }
+    },
+    [designId],
+  )
+
+  /** ⌘V with a picture on the system clipboard: it is saved in the canvas folder and pasted like any copied block. */
+  const pasteSystemImage = useCallback(
+    async (where?: { x: number; y: number }): Promise<boolean> => {
+      if (!designId) return false
+      const image = await designApi.pasteClipboardImage(designId).catch(() => null)
+      if (!image) return false
+      await paste(where, imageClip(image))
+      return true
+    },
+    [designId, imageClip, paste],
+  )
+
+  /** Pictures dropped from the system onto the canvas: each becomes a loose piece where it fell. */
+  const dropImageFiles = useCallback(
+    async (files: File[], at: { x: number; y: number }) => {
+      if (!designId) return
+      let offset = 0
+      for (const file of files) {
+        const saved = await designApi.saveAsset(designId, file.name, new Uint8Array(await file.arrayBuffer())).catch(() => null)
+        if (!saved) continue
+        let size = saved
+        if (!size.width || !size.height) {
+          size = await new Promise<typeof saved>((resolve) => {
+            const probe = new Image()
+            probe.onload = () => resolve({ ...saved, width: probe.naturalWidth, height: probe.naturalHeight })
+            probe.onerror = () => resolve(saved)
+            probe.src = URL.createObjectURL(file)
+          })
+        }
+        await paste({ x: at.x + offset, y: at.y + offset }, imageClip(size))
+        offset += PASTE_OFFSET
+      }
+    },
+    [designId, imageClip, paste],
   )
 
   // ---- drag between artboards and of loose pieces ----
@@ -1906,8 +2027,12 @@ function DesignEditor({
         void cutSelected()
         return true
       }
-      if (mod && lower === "v" && sharedClip) {
-        void paste()
+      if (mod && lower === "v") {
+        // A picture on the system clipboard wins (a canvas copy empties the clipboard, so it never
+        // hides a newer one); otherwise the block copied in the canvas.
+        void pasteSystemImage().then((done) => {
+          if (!done && sharedClip) void paste()
+        })
         return true
       }
       if (mod && (key.key === "=" || key.key === "+")) {
@@ -2753,12 +2878,12 @@ function DesignEditor({
   // at a side the card is not on.
   const mod = /mac|iphone|ipad/i.test(navigator.platform) ? "⌘" : "Ctrl+"
   const contextItems = (m: { scope: "element" | "frame" | "canvas"; file: string; at?: { x: number; y: number } }): DesignMenuItem[] => {
-    const canPaste = sharedClip !== null
+    const canPaste = true
     if (m.scope === "canvas") {
       return [
         { label: t("design.ctx.referenceCanvas"), icon: AtSign, onSelect: referenceCanvas },
         { separator: true },
-        { label: t("design.ctx.pasteHere"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void paste(m.at) },
+        { label: t("design.ctx.pasteHere"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void pasteSystemImage(m.at).then((done) => { if (!done) return paste(m.at) }) },
       ]
     }
     if (m.scope === "frame") {
@@ -2769,7 +2894,8 @@ function DesignEditor({
         { label: t("design.ctx.referenceFrame"), icon: AtSign, onSelect: () => referenceFrame(m.file) },
         { separator: true },
         { label: t("design.ctx.copyFrame"), icon: Copy, shortcut: `${mod}C`, onSelect: () => void copySelected() },
-        { label: t("design.ctx.paste"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void paste() },
+        { label: t("design.ctx.paste"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void pasteSystemImage().then((done) => { if (!done) return paste() }) },
+        { label: t("design.ctx.duplicate"), icon: Copy, shortcut: `${mod}D`, onSelect: () => void duplicateBoards(frameTargets) },
         { separator: true },
         { label: t("design.present.playHere"), icon: Play, disabled: !canPlay(m.file), onSelect: () => startPlay(m.file) },
         {
@@ -3015,6 +3141,15 @@ function DesignEditor({
             panning ? (drag?.kind === "pan" ? "cursor-grabbing" : "cursor-grab") : "cursor-default",
           )}
           style={gridBackground}
+          onDragOver={(e) => {
+            if (Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault()
+          }}
+          onDrop={(e) => {
+            const files = Array.from(e.dataTransfer.files).filter((f) => /^image\/(png|jpe?g|gif|webp)$/.test(f.type))
+            if (files.length === 0) return
+            e.preventDefault()
+            void dropImageFiles(files, canvasPoint(e.clientX, e.clientY))
+          }}
           onPointerDown={(e) => {
             if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.canvasLayer !== undefined) startPan(e, !panning)
             else if (e.button === 1) startPan(e, false)
@@ -3477,6 +3612,21 @@ function DesignEditor({
                 {renderInspectorBody(rightTab)}
               </div>
             </FloatingSidebar>
+            {/* The agent is answering and its conversation is out of sight (the left sidebar is
+                closed or on the layers): a badge says so, and opens the conversation. */}
+            {agentBusy && (!leftSideOpen || leftTab === "layers") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLeftSideOpen(true)
+                  setLeftTab("conversation")
+                }}
+                className="pointer-events-auto absolute left-1/2 top-2 z-30 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-sidebar-border bg-card/95 px-2.5 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
+              >
+                <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+                {t("design.agentWorking")}
+              </button>
+            )}
             <FullscreenComposer
               sessionId={chatSessionId}
               pinned={composerPinned}

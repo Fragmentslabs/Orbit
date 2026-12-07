@@ -4053,6 +4053,7 @@
       },
       "sizing": {
         "fixed": "Fix",
+    "agentWorking": "O agente está trabalhando…",
         "fill": "Fill",
         "hug": "Hug"
       },

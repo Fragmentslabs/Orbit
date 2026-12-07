@@ -41,6 +41,7 @@ const {
   registerDesignProtocol,
   removeDesignBoard,
   resolveDesignFile,
+  saveDesignAsset,
   unregisterDesign,
   updateDesignBoard,
   writeDesignBoard,
@@ -348,5 +349,20 @@ describe('a canvas whose folder is not where the registry says', () => {
     const res = await registered.handlers.get('orbit-design')!(new Request(`orbit-design://${id}/canvas.json`))
     expect(res.status).toBe(404)
     expect(await res.text()).toContain(path.resolve(gone))
+  })
+})
+
+describe('saveDesignAsset (a picture pasted on the canvas)', () => {
+  it('saves under assets/ with a safe name that never overwrites', async () => {
+    const folder = path.join(tempRoot, 'asset-canvas')
+    await mkdir(folder, { recursive: true })
+    const { id } = await registerDesign(folder, { sessionId: 'sess-asset' })
+    const bytes = new Uint8Array([137, 80, 78, 71])
+    const first = await saveDesignAsset(id, '../../my photo!.PNG', bytes)
+    const second = await saveDesignAsset(id, '../../my photo!.PNG', bytes)
+    expect(first).toBe('assets/my-photo.png')
+    expect(second).toBe('assets/my-photo-2.png')
+    await expect(saveDesignAsset(id, 'x.png', new Uint8Array(0))).rejects.toThrow()
+    await unregisterDesign(id)
   })
 })

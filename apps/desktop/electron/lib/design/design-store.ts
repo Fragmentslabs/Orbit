@@ -399,6 +399,33 @@ export async function addDesignBoard(id: string, file: string, html: string, boa
   })
 }
 
+const ASSET_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp'])
+
+/**
+ * Stores a picture the person pasted or dropped on the canvas, in the canvas folder's `assets/`
+ * (a name that does not exist yet), and returns the address an `<img src>` uses — relative, so
+ * the artboard keeps working when the canvas is exported or opened elsewhere.
+ */
+export async function saveDesignAsset(id: string, name: string, data: Uint8Array): Promise<string> {
+  const entry = await getDesign(id)
+  if (!entry) throw new Error(`unknown design canvas: ${id}`)
+  const parsed = path.parse(String(name || 'image.png'))
+  const ext = ASSET_EXTS.has(parsed.ext.toLowerCase()) ? parsed.ext.toLowerCase() : '.png'
+  const stem = parsed.name.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 48) || 'image'
+  if (data.byteLength === 0 || data.byteLength > 25 * 1024 * 1024) throw new Error('image is empty or too large')
+  return withAssetLock(`design:${entry.folder}`, async () => {
+    for (let i = 0; i < 1000; i += 1) {
+      const rel = `assets/${stem}${i ? `-${i + 1}` : ''}${ext}`
+      const target = resolveDesignFile(entry.folder, rel)
+      if (!target) throw new Error('invalid asset name')
+      if (fs.existsSync(target)) continue
+      await writeFileAtomic(target, data)
+      return rel
+    }
+    throw new Error('could not name the image')
+  })
+}
+
 /** Removes an artboard: its entry in canvas.json and its file. */
 export async function removeDesignBoard(id: string, file: string): Promise<void> {
   const { folder, target } = await boardTarget(id, file)

@@ -598,6 +598,10 @@ export interface DesignQuotePayload {
   label?: string
   text?: string
   html?: string
+  /** The canvas id (dsg_…) — where a relative `imageSrc` is read from. */
+  designId?: string
+  /** The `src` of a pointed-at <img>, as written: the image itself travels to the model with the reference. */
+  imageSrc?: string
 }
 
 /**
@@ -659,6 +663,7 @@ export function formatDesignQuoteText(quote: DesignQuotePayload, userText?: stri
     )
     if (quote.text) lines.push(`Text: ${quote.text}`)
     if (quote.html) lines.push(`HTML: ${quote.html}`)
+    if (quote.imageSrc && !quote.imageSrc.startsWith("data:")) lines.push(`Image src: ${quote.imageSrc}`)
   } else {
     lines.push("Selection: the whole artboard.")
   }

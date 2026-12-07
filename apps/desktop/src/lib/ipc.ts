@@ -1131,6 +1131,12 @@ export const designApi = {
     board: { title?: string; x: number; y: number; w: number; h: number; free?: boolean },
     index?: number,
   ) => window.ipcRenderer.invoke("design:addBoard", { id, file, html, board, index }) as Promise<void>,
+  /** Saves a picture (dropped file) in the canvas folder; `src` is the relative address for an `<img>`. */
+  saveAsset: (id: string, name: string, data: Uint8Array) =>
+    window.ipcRenderer.invoke("design:saveAsset", { id, name, data }) as Promise<{ src: string; width: number; height: number }>,
+  /** The image on the system clipboard, saved in the canvas folder; `null` when there is none. */
+  pasteClipboardImage: (id: string) =>
+    window.ipcRenderer.invoke("design:pasteClipboardImage", { id }) as Promise<{ src: string; width: number; height: number } | null>,
   /** Removes an artboard: its canvas.json entry and its file. */
   removeBoard: (id: string, file: string) => window.ipcRenderer.invoke("design:removeBoard", { id, file }) as Promise<void>,
   /** Exports the canvas (or only the artboard `files`): PDF (one page per artboard), PNG (one image per artboard) or HTML

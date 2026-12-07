@@ -1,7 +1,8 @@
 import { drainMail } from './orchestration/mailbox'
 import { generateText, stepCountIs, streamText, type ModelMessage, type UserContent } from 'ai'
 import fs from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, extname } from 'node:path'
+import { getDesign, resolveDesignFile } from './design/design-store'
 import type { BrowserWindow } from 'electron'
 import type {
   AgentPart,
@@ -891,6 +892,31 @@ async function sourceRefAttachment(file: FilePart, sessionId: string | undefined
  *  so the UI keeps showing the attachment; image stays native (the model reads it
  *  better through an image part). Mirrors the same pattern for each type — extracts,
  *  wraps in a TextPart, never fails the message send. */
+const IMAGE_BY_EXT: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
+const POINTED_IMAGE_MAX = 12 * 1024 * 1024
+
+/** The picture an <img> of a design canvas shows, as an attachment — from the canvas folder or an inline data URL. */
+async function designQuoteImage(quote: { designId?: string; imageSrc?: string }): Promise<FilePart | null> {
+  const src = quote.imageSrc
+  if (!src) return null
+  try {
+    if (src.startsWith('data:image/')) return { id: newId('prt'), type: 'file', mime: /^data:([^;,]+)/.exec(src)?.[1] ?? 'image/png', url: src, filename: 'image' } as FilePart
+    if (!quote.designId || /^(https?:)?\/\//i.test(src)) return null
+    const entry = await getDesign(quote.designId)
+    if (!entry) return null
+    const rel = src.replace(/^orbit-design:\/\/[^/]+\//, '').split(/[?#]/)[0]
+    const target = resolveDesignFile(entry.folder, rel)
+    const mime = target ? IMAGE_BY_EXT[extname(target).toLowerCase()] : undefined
+    if (!target || !mime) return null
+    const stat = await fs.stat(target)
+    if (!stat.isFile() || stat.size > POINTED_IMAGE_MAX) return null
+    const bytes = await fs.readFile(target)
+    return { id: newId('prt'), type: 'file', mime, url: `data:${mime};base64,${bytes.toString('base64')}`, filename: basename(target) } as FilePart
+  } catch {
+    return null
+  }
+}
+
 async function preprocessAttachment(
   file: FilePart,
   deps: {
@@ -1003,6 +1029,8 @@ async function preprocessAttachment(
   // repeating it in the conversation would show the user what they just marked.
   if (file.mime === DOCUMENT_QUOTE_MIME) {
     const raw = decodeDataUrlText(file.url)
+    // The picture of a pointed-at <img> (design): the model SEES it, instead of reading a path.
+    let pointedImage: FilePart | null = null
     let text = `[Excerpt quoted by the user — ${file.filename || 'document'}]`
     if (raw) {
       try {
@@ -1016,6 +1044,7 @@ async function preprocessAttachment(
           // The element pointed at in the canvas: artboard, path and its HTML, with
           // the user's text glued — see formatDesignQuoteText.
           text = formatDesignQuoteText(quote, deps.userText)
+          pointedImage = await designQuoteImage(quote)
         } else if (quote.kind === 'widget') {
           // The widget of a fragment pointed at in the Widgets tab: the address is the
           // fragment, the size travels along — see formatWidgetQuoteText.
@@ -1056,10 +1085,12 @@ async function preprocessAttachment(
         // invalid payload — the chip filename already gives the minimum context
       }
     }
-    return [
+    const base: MessagePart[] = [
       attachmentChip(file),
       { id: newId('prt'), type: 'text', text, state: 'done', source: 'attachment' },
     ]
+    // The image goes through the same path as one attached by hand (vision mode, gallery, no-vision note).
+    return pointedImage ? [...base, ...(await preprocessAttachment(pointedImage, deps))] : base
   }
 
   // PDF, DOCX and spreadsheet: a single path. The extracted text is stored in the

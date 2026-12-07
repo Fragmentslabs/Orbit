@@ -4027,6 +4027,7 @@
       "padding": "Padding",
       "margin": "Margin",
       "typography": "Typography",
+    "agentWorking": "The agent is working…",
       "fontSize": "Size/weight",
       "lineHeight": "Line height",
       "letterSpacing": "Letter spacing",
