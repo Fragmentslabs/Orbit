@@ -194,9 +194,7 @@ export const DESIGN_RUNTIME = `(() => {
 
   // The "dots" of the multiple selection (like in Figma): ONE CIRCLE per
   // selected item, at its CENTER. Each circle is that item's handle: dragging
-  // by it reorders the group among themselves (the items that were NOT selected
-  // stay where they are). Whoever drags the item itself is the one who can take it out
-  // of the parent.
+  // by it takes the whole group along, like dragging any part of a member.
   //
   // They live in <html>, and not in <body>, so that they do not become extra children in the
   // tree/paths.
@@ -215,11 +213,11 @@ export const DESIGN_RUNTIME = `(() => {
       if (!selectMode || drag || editing || group.length < 2) return
       e.preventDefault()
       e.stopPropagation()
-      const index = dots.indexOf(dot)
-      const picked = group[index]
-      if (!picked) return
-  // Restricted drag: only the order among the selected items.
-      startDrag([picked], e.clientX, e.clientY, true, group.slice())
+      // The circle sits on top of its item: grabbing it takes the WHOLE group, like grabbing any
+      // part of a member — dragging only the one under the circle split the selection.
+      if (!group[dots.indexOf(dot)]) return
+      selected = group.indexOf(selected) >= 0 ? selected : group[group.length - 1]
+      startDrag(group.slice(), e.clientX, e.clientY, false)
     })
     document.documentElement.appendChild(dot)
     return dot
@@ -639,9 +637,22 @@ export const DESIGN_RUNTIME = `(() => {
     return row || cs.display.indexOf('grid') >= 0 ? 'x' : 'y'
   }
 
+  /**
+   * Center of an element on the axis WHERE IT SITS in the layout: a sibling that is still sliding
+   * (the FLIP of a swap a moment ago) reports its rectangle shifted by the animation, which
+   * makes the next move swap it back — the ping-pong that shows with siblings of different
+   * sizes. The translation of a running slide is taken out of the measure.
+   */
   const centerOf = (el, axis) => {
     const r = el.getBoundingClientRect()
-    return axis === 'x' ? r.left + r.width / 2 : r.top + r.height / 2
+    let shift = 0
+    try {
+      if (el.getAnimations && el.getAnimations().length > 0) {
+        const m = new DOMMatrixReadOnly(getComputedStyle(el).transform)
+        shift = axis === 'x' ? m.m41 : m.m42
+      }
+    } catch (_) {}
+    return (axis === 'x' ? r.left + r.width / 2 : r.top + r.height / 2) - shift
   }
 
   const flip = (elements, mutate) => {
@@ -1049,11 +1060,17 @@ export const DESIGN_RUNTIME = `(() => {
     }
     drag.target = null
     hideGuides()
+    // By the LEADING EDGE of the block, not by its center: a sibling much taller (or shorter)
+    // than the dragged block would otherwise need a long way past its middle. The block goes
+    // before a sibling above it once its start edge crosses that sibling's center, and after a
+    // sibling below it once its end edge does — whatever the sizes of the two are.
     const rect = drag.clone.getBoundingClientRect()
-    const center = drag.axis === 'x' ? rect.left + rect.width / 2 : rect.top + rect.height / 2
-    let index = drag.others.length
-    for (let i = 0; i < drag.others.length; i += 1) {
-      if (center < centerOf(drag.others[i], drag.axis)) { index = i; break }
+    const start = drag.axis === 'x' ? rect.left : rect.top
+    const end = drag.axis === 'x' ? rect.right : rect.bottom
+    let index = drag.index
+    while (index > 0 && start < centerOf(drag.others[index - 1], drag.axis)) index -= 1
+    if (index === drag.index) {
+      while (index < drag.others.length && end > centerOf(drag.others[index], drag.axis)) index += 1
     }
     if (index === drag.index) return
     // The members become a contiguous block at the position "index" among the other
