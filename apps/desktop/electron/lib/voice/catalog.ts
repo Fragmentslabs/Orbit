@@ -113,7 +113,7 @@ export const STT_MODEL_DEFS: SttModelDef[] = [
     id: 'parakeet-tdt-0.6b-v3',
     label: 'Parakeet TDT 0.6B v3 (sherpa-onnx, CPU) — 487 MB, 25 European languages, detects the language',
     engine: 'parakeet',
-    bytes: 487170055,
+    bytes: 487211443,
     url: `${SHERPA_ASR}${PARAKEET_DIR}.tar.bz2`,
     langs: PARAKEET_LANGS,
     note: 'CPU, 25 European languages, detects the language by itself',
