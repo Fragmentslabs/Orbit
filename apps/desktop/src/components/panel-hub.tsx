@@ -30,19 +30,19 @@ export function CreateCards() {
   return (
     <section className="flex flex-col gap-2.5">
       <SectionTitle>{t("panel.hub.create")}</SectionTitle>
-      <div className="grid grid-cols-2 gap-2 @md:grid-cols-3 @lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 @[22rem]:grid-cols-3 @2xl:grid-cols-6">
         {CREATIONS.map(({ kind, Icon, tone }) => (
           <button
             key={kind}
             type="button"
             title={t("panel.hub.createHint")}
             onClick={() => void startCreation(mode, kind, t(`panel.hub.${kind}.prompt`))}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-sidebar-border bg-card px-1 pt-3.5 pb-3 text-xs transition-colors hover:bg-sidebar-accent"
+            className="flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-xl border border-sidebar-border bg-card px-2 text-xs font-medium transition-colors hover:bg-sidebar-accent"
           >
-            <span className={cn("flex size-8 items-center justify-center rounded-lg", tone)}>
-              <Icon className="size-[17px]" />
+            <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", tone)}>
+              <Icon className="size-3.5" />
             </span>
-            {t(`panel.hub.${kind}.label`)}
+            <span className="truncate">{t(`panel.hub.${kind}.label`)}</span>
           </button>
         ))}
       </div>

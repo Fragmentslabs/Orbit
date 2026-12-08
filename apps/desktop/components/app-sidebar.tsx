@@ -37,6 +37,7 @@ import {
   PinOff,
   Plus,
   Settings,
+  SlidersHorizontal,
   Smartphone,
   Square,
   Sun,
@@ -70,7 +71,6 @@ import { DeleteChatDialog } from "@/src/components/delete-chat-dialog"
 import { NewFolderDialog } from "@/src/components/new-folder-dialog"
 import { usePanelStore } from "@/src/stores/panel-store"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConfirmDialog } from "@/components/ui/alert-dialog"
@@ -1658,6 +1658,7 @@ function ChatHistory() {
 
       <AccordionGroup label={t("sidebar.groups.chats")} dropTarget={{ type: "chats" }}>
         <SidebarMenu>
+          <RunningElsewhere />
           {recent.map((session) => (
             <SessionItem key={session.id} session={session} childSessions={childrenByParent[session.id]} />
           ))}
@@ -1722,12 +1723,7 @@ function AccountDropdown({ onOpenSettings }: { onOpenSettings: () => void }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md p-2 text-left text-xs hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
-        <Avatar size="sm">
-          <AvatarImage src="" />
-          <AvatarFallback>OR</AvatarFallback>
-        </Avatar>
-        
+      <DropdownMenuTrigger className="flex w-full items-center justify-between gap-2 rounded-md p-2 text-left text-xs hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
           <Truncate>
               <div className="flex flex-col truncate">
             
@@ -1745,6 +1741,7 @@ function AccountDropdown({ onOpenSettings }: { onOpenSettings: () => void }) {
             </a>
           </div>
           </Truncate>
+        <SlidersHorizontal className="size-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
@@ -1913,12 +1910,12 @@ function RemoteSessionRow({ peerId, session, button: ButtonComponent, buttonClas
 
   const menuItems: MenuItem[] = [
     {
-    },
-    { icon: <Folder className="size-4" />, label: t("sidebar.folder.addToFolder"), onSelect: () => setMovingToFolder(true) },
-    { icon: <Pencil className="size-4" />, label: t("sidebar.session.rename"), onSelect: () => setRenaming(true) },
       icon: session.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />,
       label: session.pinned ? t("sidebar.session.unpin") : t("sidebar.session.pin"),
       onSelect: togglePin,
+    },
+    { icon: <Folder className="size-4" />, label: t("sidebar.folder.addToFolder"), onSelect: () => setMovingToFolder(true) },
+    { icon: <Pencil className="size-4" />, label: t("sidebar.session.rename"), onSelect: () => setRenaming(true) },
     {
       icon: <GitFork className="size-4" />,
       label: t("sidebar.session.fork"),
@@ -2339,6 +2336,7 @@ function RemoteChatHistory({ peerId }: { peerId: string }) {
 
       <AccordionGroup label={t("sidebar.groups.chats")}>
         <SidebarMenu>
+          <RunningElsewhere skipPeerId={peerId} />
           {recent.map((session) => (
             <RemoteSessionNode key={session.id} peerId={peerId} session={session} childSessions={childrenByParent[session.id]} />
           ))}
@@ -2421,9 +2419,6 @@ function RemoteSidebarContent({ peerId }: { peerId: string }) {
         </div>
       )}
       <SidebarSeparator className="mx-3" />
-      <div className="pt-2">
-        <RunningElsewhere />
-      </div>
       <RemoteChatHistory peerId={peerId} />
     </div>
   )
@@ -2466,9 +2461,6 @@ export function AppSidebar() {
               <UsageButton />
             </div>
             <SidebarSeparator className="mx-3" />
-            <div className="pt-2">
-              <RunningElsewhere />
-            </div>
             <ChatHistory />
           </div>
           )}
