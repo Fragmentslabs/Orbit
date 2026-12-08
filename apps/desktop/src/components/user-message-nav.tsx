@@ -30,7 +30,7 @@ export function UserMessageNav({ items, activeId, onSelect, planIds }: UserMessa
   return (
     // The layout never changes on hover: every item is a fixed-size, contiguous hit area (no gaps),
     // and only the little bar inside it animates. That way the target never moves under the cursor.
-    <nav className="group pointer-events-auto absolute left-1 top-3 z-30 flex flex-col items-stretch py-1">
+    <nav className="group pointer-events-auto absolute left-0 top-3 z-30 flex flex-col items-stretch py-1">
       <TooltipProvider delay={120}>
         {items.map((item) => {
           const isPlan = planIds?.has(item.id)
@@ -43,7 +43,7 @@ export function UserMessageNav({ items, activeId, onSelect, planIds }: UserMessa
                   <button
                     type="button"
                     onClick={() => onSelect(item.id)}
-                    className="peer/item pointer-events-auto flex h-[18px] w-11 cursor-pointer items-center pl-2 outline-none"
+                    className="peer/item pointer-events-auto flex h-3.5 w-9 cursor-pointer items-center pl-1 outline-none"
                     aria-label={item.text}
                     aria-current={isActive ? "true" : undefined}
                   >
