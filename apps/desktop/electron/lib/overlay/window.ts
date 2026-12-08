@@ -33,7 +33,9 @@ export interface OverlayHost {
 }
 
 export const OVERLAY_WIDTH = 660
-const MARGIN_BOTTOM = 18
+const MARGIN_BOTTOM = 0
+/** Gap to the left or right edge of the screen (the card's own 8 pt padding comes on top). */
+const MARGIN_SIDE = 8
 /**
  * Floor for the height: the CLOSED card (~58 pt: persona + field) plus the 8 pt gap
  * above and below. It is a floor, not a size — below this the card is cut by the
@@ -125,8 +127,15 @@ function place(nextHeight: number): void {
   if (!target) return
   const area = (anchorDisplay ?? targetDisplay()).workArea
   height = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(nextHeight)))
+  const position = overlaySettings().position
+  const x =
+    position === 'left'
+      ? area.x + MARGIN_SIDE
+      : position === 'right'
+        ? area.x + area.width - OVERLAY_WIDTH - MARGIN_SIDE
+        : area.x + (area.width - OVERLAY_WIDTH) / 2
   target.setBounds({
-    x: Math.round(area.x + (area.width - OVERLAY_WIDTH) / 2),
+    x: Math.round(x),
     y: Math.round(area.y + area.height - height - MARGIN_BOTTOM),
     width: OVERLAY_WIDTH,
     height,
@@ -380,6 +389,8 @@ export function watchOverlaySettings(): void {
   onAppSettingsChange((next, prev) => {
     if (next.overlay.enabled !== prev.overlay.enabled) syncOverlayShortcut()
     if (!getOverlayWindow()) return
+    // The panel is open: it slides to the new side right away.
+    if (next.overlay.position !== prev.overlay.position && win?.isVisible()) place(height)
     // Any change in the block counts, including the MODEL: the window is
     // pre-warmed and does not reload on every opening, so without this relay it
     // would keep the model chosen at boot.

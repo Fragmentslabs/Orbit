@@ -4586,6 +4586,13 @@
       "call": "Modo chamada",
       "needsVoice": "Para abrir falando, ligue a fala e o ditado em Preferências → Voz."
     },
+    "position": {
+      "title": "Posição",
+      "description": "Onde o painel fica na parte de baixo da tela.",
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita"
+    },
     "opacity": {
       "title": "Transparência",
       "description": "Opacidade do fundo do painel; o texto continua sólido."

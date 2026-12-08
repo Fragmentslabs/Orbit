@@ -4560,6 +4560,13 @@
       "call": "Call mode",
       "needsVoice": "To open talking, turn on speech and dictation in Settings → Voice."
     },
+    "position": {
+      "title": "Position",
+      "description": "Where the panel sits along the bottom of the screen.",
+      "left": "Left",
+      "center": "Center",
+      "right": "Right"
+    },
     "opacity": {
       "title": "Transparency",
       "description": "Opacity of the panel background; the text stays solid."

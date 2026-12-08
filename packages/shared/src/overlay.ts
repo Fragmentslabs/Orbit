@@ -11,7 +11,14 @@
 /** How the overlay opens: with the text field or straight into call mode. */
 export type OverlayOpenMode = "text" | "call"
 
+/** Where the panel sits along the bottom edge of the screen. */
+export type OverlayPosition = "left" | "center" | "right"
+
+export const OVERLAY_POSITIONS: readonly OverlayPosition[] = ["left", "center", "right"]
+
 export interface OverlaySettings {
+  /** Horizontal place of the panel on the screen. */
+  position: OverlayPosition
   /** Global shortcut on. Off, the overlay only opens from the menu/Preferences. */
   enabled: boolean
   /** Opens already in call mode (requires TTS and dictation on in Preferences → Voice). */
@@ -64,6 +71,7 @@ export const OVERLAY_SHORTCUT_LABEL: Record<string, string> = {
 export const OVERLAY_OPACITY_MIN = 0.5
 
 export const OVERLAY_DEFAULTS: OverlaySettings = {
+  position: "center",
   enabled: true,
   // Opens speaking: that is what the shortcut exists for — asking in passing, without
   // stopping what one is doing. Without speech and dictation on (or with the voice
@@ -100,6 +108,9 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
       ? Math.min(1, Math.max(OVERLAY_OPACITY_MIN, value.opacity))
       : OVERLAY_DEFAULTS.opacity
   return {
+    position: OVERLAY_POSITIONS.includes(value.position as OverlayPosition)
+      ? (value.position as OverlayPosition)
+      : OVERLAY_DEFAULTS.position,
     enabled: typeof value.enabled === "boolean" ? value.enabled : OVERLAY_DEFAULTS.enabled,
     openInCall: typeof value.openInCall === "boolean" ? value.openInCall : OVERLAY_DEFAULTS.openInCall,
     model,

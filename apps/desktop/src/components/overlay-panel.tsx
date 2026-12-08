@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { BrainCircuit, Contrast, Command, Eye, Globe, Monitor, Volume2 } from "lucide-react"
+import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Command, Eye, Globe, Monitor, Volume2 } from "lucide-react"
 import { modelSupportsVision } from "@shared/chat"
-import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlaySettings } from "@shared/overlay"
+import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlayPosition, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
 import { ModelField } from "@/src/components/model-field"
-import { SettingNotice, SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
+import { SettingNotice, SettingRow, SettingSegment, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { overlayApi } from "@/src/lib/ipc"
 import { useAppSettings } from "@/src/stores/app-settings"
 import { useProviderStore } from "@/src/stores/provider-store"
@@ -133,6 +133,22 @@ export function OverlayPanel() {
           options={[
             { value: "text", label: t("overlaySettings.openMode.text") },
             { value: "call", label: t("overlaySettings.openMode.call") },
+          ]}
+        />
+      </SettingRow>
+
+      <SettingRow
+        icon={AlignHorizontalJustifyCenter}
+        title={t("overlaySettings.position.title")}
+        description={t("overlaySettings.position.description")}
+      >
+        <SettingSegment<OverlayPosition>
+          value={overlay.position}
+          onChange={(position) => set({ position })}
+          options={[
+            { value: "left", label: t("overlaySettings.position.left") },
+            { value: "center", label: t("overlaySettings.position.center") },
+            { value: "right", label: t("overlaySettings.position.right") },
           ]}
         />
       </SettingRow>
