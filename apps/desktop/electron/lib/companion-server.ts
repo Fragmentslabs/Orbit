@@ -12,15 +12,12 @@
  */
 
 import { WebSocketServer, WebSocket } from 'ws'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import type { IncomingMessage, Server } from 'http'
 import { createServer } from 'http'
 import { app, BrowserWindow } from 'electron'
 import crypto from 'node:crypto'
 import os from 'node:os'
-import nodePath from 'node:path'
-import { readdir, stat as fsStat } from 'node:fs/promises'
+import { stat as fsStat } from 'node:fs/promises'
 import type {
   CompanionRequest,
   CompanionAgent,
@@ -29,11 +26,9 @@ import type {
   WsMessage,
   AuthOkResponse,
   AuthErrorResponse,
-  ApiResponse,
   StatusUpdate,
   SessionStateResponse,
   PendingAskState,
-  BranchesResponse,
   SessionModeOverrides,
   SessionModeChangeEvent,
   SessionToolsOverrides,
@@ -103,7 +98,9 @@ import {
   rewriteMessage as rewriteMessageMedia,
   rewriteMessages as rewriteMessagesMedia,
 } from './companion-media'
-import { handleGitRequest } from './companion-git'
+import { handleDesktopOnlyRequest, sanitizeDesktopSend } from './peers/desktop-requests'
+import { handleDomainRequest } from './companion/handlers'
+import { send, sendResponse, wrap } from './companion/wire'
 import { handleFragmentCall } from './fragments/fragment-bridge'
 import { fragmentEvents, listFragments, updateFragmentMeta } from './fragments/fragment-store'
 import { deleteFragment } from './fragments/fragment-delete'
@@ -111,7 +108,6 @@ import type { FragmentCapability } from '@shared/fragments'
 import { grantFragmentCapability } from './fragments/fragment-grant'
 import { isFragmentUntrusted } from './fragments/fragment-provenance'
 import { fragmentPhoneEntry } from './fragments/fragment-phone'
-import { createChatWorktree, listWorktrees, removeChatWorktree } from './worktrees/service'
 import { hasUnresolvedPiece, resolvePart, resolvePieceIds } from './companion-pieces'
 import { folderCreateRemote, folderGitInfo, folderInitStatus, type FolderDeps } from './companion-folders'
 import { createRemoteRepo } from './github-repo'
@@ -131,9 +127,7 @@ import { normalizeFingerprint } from './peers/pairing'
 import { desktopMayRequest, isDesktopOnlyRequest } from './peers/permissions'
 import { receivesMemoryEvents, receivesNotifications, receivesSyncEvents, receivesWorkEvents } from './client-capabilities'
 import { buildSyncSnapshot } from './sync-snapshot'
-import { handleDesktopOnlyRequest, sanitizeDesktopSend } from './peers/desktop-requests'
 
-const execFileAsync = promisify(execFile)
 
 const PORT = 3847
 const PIN_LENGTH = 6
@@ -435,20 +429,6 @@ export function getLocalIp(): string {
 
 // ─── Message Helpers ─────────────────────────────────────────────────────────
 
-function wrap(payload: CompanionEvent): string {
-  return JSON.stringify({ id: crypto.randomUUID(), payload } satisfies WsMessage)
-}
-
-function send(ws: WebSocket, payload: CompanionEvent) {
-  if (ws.readyState === WebSocket.OPEN) {
-    ws.send(wrap(payload))
-  }
-}
-
-function sendResponse(ws: WebSocket, requestId: string, ok: boolean, data?: unknown, error?: string) {
-  send(ws, { type: 'api:response', requestId, ok, data, error } satisfies ApiResponse)
-}
-
 /** Notifies both the authenticated companions and the desktop windows
  *  (the same 'chat:event' channel the renderer already listens to) — it keeps both
  *  sides in sync when a session/folder changes by either of them. */
@@ -589,6 +569,9 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
   }
 
   try {
+    // Domains already moved out of this file answer first; the rest is still the switch below.
+    if (await handleDomainRequest({ ws, requestId, req })) return
+
     switch (req.type) {
       case 'sessions:list': {
         const keys = await listKeys('session/')
@@ -629,53 +612,6 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
       case 'sessions:search': {
         const hits = await searchSessions(req.query ?? '')
         sendResponse(ws, requestId, true, hits)
-        break
-      }
-
-      case 'git:branches': {
-        // Same commands as the desktop's ipcMain 'git:branches'.
-        try {
-          const [list, current] = await Promise.all([
-            execFileAsync('git', ['branch', '--list', '--format=%(refname:short)'], { cwd: req.directory }),
-            execFileAsync('git', ['branch', '--show-current'], { cwd: req.directory }),
-          ])
-          sendResponse(ws, requestId, true, {
-            branches: list.stdout.trim().split('\n').filter(Boolean),
-            current: current.stdout.trim(),
-          } satisfies BranchesResponse)
-        } catch (err) {
-          sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
-        break
-      }
-
-      case 'git:checkout': {
-        try {
-          await execFileAsync('git', ['checkout', req.branch], { cwd: req.directory })
-          sendResponse(ws, requestId, true)
-        } catch (err) {
-          // Dirty tree: git refuses and its message is what the app shows,
-          // the same as on the desktop — we do not force a checkout over the changes.
-          sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
-        break
-      }
-
-      case 'git:status':
-      case 'git:diff':
-      case 'git:create-branch':
-      case 'git:log':
-      case 'git:commit-diff':
-      case 'git:info':
-      case 'git:commit':
-      case 'git:init':
-      case 'git:pull':
-      case 'git:push': {
-        try {
-          sendResponse(ws, requestId, true, await handleGitRequest(req))
-        } catch (err) {
-          sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
         break
       }
 
@@ -748,37 +684,6 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
         // The same function as the desktop's Delete; the 'removed' event tells every view (and every phone).
         const removed = await deleteFragment(req.fragmentId)
         sendResponse(ws, requestId, removed, undefined, removed ? undefined : 'Fragment not found')
-        break
-      }
-
-      case 'worktree:list': {
-        // The same service as the desktop's selector and the agent's worktree_* tools.
-        try {
-          sendResponse(ws, requestId, true, await listWorktrees(req.folder))
-        } catch (err) {
-          sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
-        break
-      }
-
-      case 'worktree:create': {
-        try {
-          const name = req.name?.trim()
-          if (!name) throw new Error('The worktree needs a name')
-          sendResponse(ws, requestId, true, await createChatWorktree({ folder: req.folder, name, base: req.base }))
-        } catch (err) {
-          sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
-        break
-      }
-
-      case 'worktree:remove': {
-        try {
-          await removeChatWorktree({ folder: req.folder, path: req.path, deleteBranch: req.deleteBranch })
-          sendResponse(ws, requestId, true)
-        } catch (err) {
-          sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
         break
       }
 
@@ -1457,28 +1362,6 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
           sendResponse(ws, requestId, true, data)
         } catch (err) {
           sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
-        break
-      }
-
-      case 'fs:list-dirs': {
-        // Desktop folder navigation for the app's selector (code mode).
-        // It only lists DIRECTORIES (never file contents) and requires auth.
-        const target = nodePath.resolve(req.path ?? os.homedir())
-        try {
-          const entries = await readdir(target, { withFileTypes: true })
-          const dirs = entries
-            .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
-            .map((e) => ({ name: e.name, path: nodePath.join(target, e.name) }))
-            .sort((a, b) => a.name.localeCompare(b.name))
-          const parent = nodePath.dirname(target)
-          sendResponse(ws, requestId, true, {
-            path: target,
-            parent: parent !== target ? parent : null,
-            dirs,
-          })
-        } catch (err) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.listFailed', { error: (err as Error).message }))
         }
         break
       }
