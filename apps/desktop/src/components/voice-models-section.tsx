@@ -14,6 +14,10 @@ export interface VoiceModelRow {
   kind: VoiceModelKind
   sizeMb: number | null
   langs: string[]
+  /** Not a catalog model (nothing to download or delete): always available. */
+  builtIn?: boolean
+  /** Secondary line that replaces the size and languages. */
+  note?: string
 }
 
 /**

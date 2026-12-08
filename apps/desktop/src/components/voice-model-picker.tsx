@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Check, ChevronDown, CircleCheck, Download, Loader2, Trash2, TriangleAlert, X } from "lucide-react"
 import type { VoiceDownloadProgress, VoiceStatusSnapshot } from "@shared/voice"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Hint } from "@/components/ui/hint"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -237,6 +238,7 @@ export function VoiceModelPicker({
   status,
   value,
   autoLabel,
+  recommendedId,
   onSelect,
   actions,
   label,
@@ -245,6 +247,8 @@ export function VoiceModelPicker({
   status: VoiceStatusSnapshot | null
   value: string | null
   autoLabel?: string
+  /** Model that gets the "Recommended" badge. */
+  recommendedId?: string | null
   onSelect: (modelId: string | null) => void
   actions: VoiceModelActions
   label: string
@@ -252,7 +256,7 @@ export function VoiceModelPicker({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const selected = value ? (models.find((model) => model.id === value) ?? null) : null
-  const selectedMissing = !!selected && isModelDownloaded(status, selected.id) === false
+  const selectedMissing = !!selected && !selected.builtIn && isModelDownloaded(status, selected.id) === false
   const triggerText = selected ? shortModelName(selected.label, selected.id) : (autoLabel ?? label)
 
   const choose = (modelId: string | null) => {
@@ -288,13 +292,15 @@ export function VoiceModelPicker({
             </li>
           )}
           {models.map((model) => {
-            const known = isModelDownloaded(status, model.id)
+            const known = model.builtIn ? true : isModelDownloaded(status, model.id)
             const downloaded = known === true
             const selectable = known !== false
             const isSelected = value === model.id
-            const meta = [formatSizeMb(model.sizeMb) ?? t("voice.settings.models.sizeUnknown"), model.langs.join(", ")]
-              .filter((part) => !!part)
-              .join(" · ")
+            const meta =
+              model.note ??
+              [formatSizeMb(model.sizeMb) ?? t("voice.settings.models.sizeUnknown"), model.langs.join(", ")]
+                .filter((part) => !!part)
+                .join(" · ")
             return (
               <li
                 key={model.id}
@@ -312,13 +318,20 @@ export function VoiceModelPicker({
                 >
                   <Check className={cn("size-3.5 shrink-0", isSelected ? "opacity-100" : "opacity-0")} />
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate font-medium", !selectable && "text-muted-foreground")}>
-                      {shortModelName(model.label, model.id)}
+                    <span className="flex items-center gap-1.5">
+                      <span className={cn("truncate font-medium", !selectable && "text-muted-foreground")}>
+                        {shortModelName(model.label, model.id)}
+                      </span>
+                      {model.id === recommendedId && (
+                        <Badge variant="secondary" className="shrink-0 text-[10px]">
+                          {t("voice.settings.models.recommended")}
+                        </Badge>
+                      )}
                     </span>
                     <span className="block truncate text-[11px] text-muted-foreground">{meta}</span>
                   </span>
                 </button>
-                <VoiceModelActionsView model={model} downloaded={downloaded} actions={actions} />
+                {!model.builtIn && <VoiceModelActionsView model={model} downloaded={downloaded} actions={actions} />}
               </li>
             )
           })}

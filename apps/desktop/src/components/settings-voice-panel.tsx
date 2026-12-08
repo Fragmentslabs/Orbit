@@ -3,18 +3,15 @@ import { useTranslation } from "react-i18next"
 import {
   AudioLines,
   Hand,
-  Check,
   Cpu,
   Download,
   Gauge,
   Languages,
   Mic,
-  Phone,
   RefreshCw,
   Sparkles,
   Timer,
   TriangleAlert,
-  Volume2,
 } from "lucide-react"
 import {
   VOICE_CALL_SILENCE_OPTIONS,
@@ -23,6 +20,7 @@ import {
   type VoiceHardwareInfo,
   type VoiceModelInfo,
   type VoiceSettings,
+  type VoiceSttMemory,
   type VoiceStatusSnapshot,
   type VoiceTtsEngine,
 } from "@shared/voice"
@@ -32,10 +30,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { ModelField } from "@/src/components/model-field"
 import { SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { VoicePreviewButton } from "@/src/components/voice-preview-button"
-import { VoiceModelActionsView, VoiceModelPicker, useVoiceModelActions } from "@/src/components/voice-model-picker"
+import { VoiceModelPicker, useVoiceModelActions } from "@/src/components/voice-model-picker"
 import {
   enginePhase,
-  shortModelName,
   type EnginePhase,
   type VoiceModelRow,
 } from "@/src/components/voice-models-section"
@@ -59,7 +56,9 @@ import { Truncate } from "@/components/ui/truncated-text"
  */
 
 /** Transcription engines offered; Parakeet is the preferred one. */
-const STT_ENGINES: readonly VoiceEngineId[] = ["parakeet", "whisper"]
+
+/** Id of the "configured provider" row in the speech model list (it is not a catalog model). */
+const PROVIDER_ROW_ID = "provider"
 
 /** TTS voices: F1–F5 female, M1–M5 male (Supertonic 3). */
 const VOICE_IDS = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"] as const
@@ -217,15 +216,6 @@ export function VoicePanel() {
   // "Preparing…" forever, even after the model was ready.
   useEffect(() => voiceApi.onStatusChanged(() => void refresh()), [refresh])
 
-  const engineLabel = useCallback(
-    (engine: string): string => {
-      if (engine === "parakeet") return t("voice.settings.stt.engineParakeet")
-      if (engine === "whisper") return t("voice.settings.stt.engineWhisper")
-      return engine
-    },
-    [t],
-  )
-
   /** `null` = we do not know (status unavailable, or the id out of the snapshot) —
    *  which is NOT the same as "not downloaded": without knowing, the screen states nothing. */
   const downloadedOf = useCallback(
@@ -237,15 +227,21 @@ export function VoicePanel() {
     [status],
   )
 
-  const sttModels = useMemo(() => models.filter((model) => model.engine === stt.engine), [models, stt.engine])
+  // ONE list with every transcription model, whatever the engine: choosing a model also chooses
+  // its engine. Parakeet leads (it is the recommended one on every machine that can run it).
+  const sttModels = useMemo(
+    () =>
+      models
+        .filter((model) => model.kind === "stt")
+        .sort((a, b) => Number(b.engine === "parakeet") - Number(a.engine === "parakeet")),
+    [models],
+  )
+  const engineModels = useMemo(() => sttModels.filter((model) => model.engine === stt.engine), [sttModels, stt.engine])
   const selectedModel = sttModels.find((model) => model.id === stt.modelId) ?? null
   const engineInfo = status?.engines.find((info) => info.engine === stt.engine) ?? null
-  const recommendedEngine = hardware?.recommendedEngine ?? null
-  const recommendedModel = models.find((model) => model.id === hardware?.recommendedModel) ?? null
-  const recommendedModelLabel = recommendedModel?.label ?? hardware?.recommendedModel ?? ""
 
   // The engine state in ONE place: the badge and the text below are a consequence of it.
-  const engineDownloaded = sttModels.some((model) => downloadedOf(model.id) === true)
+  const engineDownloaded = engineModels.some((model) => downloadedOf(model.id) === true)
   const sttPhase = engineInfo ? enginePhase(engineInfo, engineDownloaded) : null
   const engineBadgeKey =
     sttPhase === "ready"
@@ -262,25 +258,11 @@ export function VoicePanel() {
   const autoModelId = engineInfo?.autoModelId ?? hardware?.recommendedModel ?? null
   const inUseModel =
     selectedModel ??
-    (autoModelId ? sttModels.find((model) => model.id === autoModelId) ?? null : null) ??
-    sttModels.find((model) => downloadedOf(model.id) === true) ??
+    (autoModelId ? engineModels.find((model) => model.id === autoModelId) ?? null : null) ??
+    engineModels.find((model) => downloadedOf(model.id) === true) ??
     null
-  const inUseAuto = stt.modelId === null
   const inUseDownloaded = downloadedOf(inUseModel?.id ?? null)
-  const inUseMeta = inUseModel
-    ? [formatSizeMb(inUseModel.sizeMb) ?? t("voice.settings.models.sizeUnknown"), inUseModel.langs.join(", ")]
-        .filter((part) => !!part)
-        .join(" · ")
-    : ""
-  const recommendedDownloaded = downloadedOf(hardware?.recommendedModel ?? null)
-  // The recommendation is already in effect: the same engine and the same model — chosen
-  // by hand or through "Automatic", which the engine resolves to it. Then the card becomes
-  // a confirmation line; the apply button would have nothing to do.
-  const recommendationActive =
-    !!hardware &&
-    stt.engine === hardware.recommendedEngine &&
-    (stt.modelId ?? autoModelId) === hardware.recommendedModel
-  const engineModelId = selectedModel?.id ?? sttModels[0]?.id ?? null
+  const engineModelId = selectedModel?.id ?? engineModels[0]?.id ?? null
 
   // Chosen microphone that is not plugged in now: it stays in the list (and
   // selected) with the notice, instead of the selector showing an empty value.
@@ -305,12 +287,25 @@ export function VoicePanel() {
   const modelRouteReady = modelTts?.available === true
   const ttsViaModel = tts.engine === "model" && modelRouteReady
   const ttsUsable = ttsViaModel || status?.ttsReady === true
-  const modelTarget = [modelTts?.providerId, modelTts?.modelId].filter(Boolean).join(" · ")
   const ttsPhaseNow: EnginePhase = ttsUsable ? "ready" : ttsPhase
-  const ttsReadyKey = ttsViaModel ? "voice.settings.tts.readyModel" : "voice.settings.tts.ready"
-  const ttsReadyParams = ttsViaModel ? { model: modelTarget } : undefined
 
-  // One instance for the dropdown and the single-model rows: they hear the same events.
+  // Speech model list: the configured provider (nothing to download) and the local model.
+  const ttsRows: VoiceModelRow[] = [
+    {
+      id: PROVIDER_ROW_ID,
+      label: t("voice.settings.tts.providerOption"),
+      engine: "model",
+      kind: "tts",
+      sizeMb: null,
+      langs: [],
+      builtIn: true,
+      note: t("voice.settings.tts.providerNote"),
+    },
+    ...(ttsModel ? [ttsModel] : []),
+  ]
+  const ttsValue = tts.engine === "local" && ttsModel ? ttsModel.id : PROVIDER_ROW_ID
+
+  // One instance for the dropdowns: they hear the same events.
   const modelActions = useVoiceModelActions({
     onChanged: refresh,
     // A model downloaded from the dropdown becomes the chosen one — read when the download
@@ -318,13 +313,24 @@ export function VoicePanel() {
     onDownloaded: (modelId) => {
       const current = useAppSettings.getState().settings.voice
       const model = models.find((row) => row.id === modelId)
-      if (!current || !model || model.kind !== "stt" || current.stt.engine !== model.engine) return
-      updateVoice({ tts: current.tts, stt: { ...current.stt, modelId } })
+      if (!current || !model) return
+      // A speech model downloaded from the list becomes the one that speaks.
+      if (model.kind === "tts") {
+        updateVoice({ tts: { ...current.tts, engine: "local" }, stt: current.stt })
+        return
+      }
+      updateVoice({ tts: current.tts, stt: { ...current.stt, engine: model.engine as VoiceEngineId, modelId } })
     },
     // Deleting the chosen model puts the choice back on "Automatic" instead of pointing at nothing.
     onRemoved: (modelId) => {
       const current = useAppSettings.getState().settings.voice
-      if (!current || current.stt.modelId !== modelId) return
+      if (!current) return
+      // The local speech model is gone: back to the provider route instead of pointing at nothing.
+      if (models.find((row) => row.id === modelId)?.kind === "tts") {
+        if (current.tts.engine === "local") updateVoice({ tts: { ...current.tts, engine: "model" }, stt: current.stt })
+        return
+      }
+      if (current.stt.modelId !== modelId) return
       updateVoice({ tts: current.tts, stt: { ...current.stt, modelId: null } })
     },
   })
@@ -332,14 +338,6 @@ export function VoicePanel() {
   const startDownload = (modelId: string | null) => {
     if (!modelId) return
     void voiceApi.download(modelId).catch(() => undefined)
-  }
-
-  const applyRecommendation = () => {
-    if (!hardware) return
-    updateVoice({
-      tts,
-      stt: { ...stt, engine: hardware.recommendedEngine, modelId: hardware.recommendedModel },
-    })
   }
 
   return (
@@ -362,9 +360,8 @@ export function VoicePanel() {
         </div>
       )}
 
-      {/* ── Speech into text ──────────────────────────────────────────────── */}
+      {/* ── Transcription: your voice into text ───────────────────────────── */}
       <SettingsSection title={t("voice.settings.sections.stt")} description={t("voice.settings.sections.sttHint")}>
-
         <SettingRow
           icon={Mic}
           title={t("voice.settings.stt.enableTitle")}
@@ -378,17 +375,70 @@ export function VoicePanel() {
         </SettingRow>
 
         <SettingRow
-          icon={Mic}
-          title={t("voice.settings.stt.micTitle")}
-          description={t("voice.settings.stt.micHint")}
+          icon={Download}
+          title={t("voice.settings.stt.modelTitle")}
+          description={t("voice.settings.stt.modelHint")}
         >
-          <CompactSelect
-            label={t("voice.settings.stt.micTitle")}
-            value={stt.micDeviceId ?? ""}
-            onChange={(micDeviceId) => updateVoice({ tts, stt: { ...stt, micDeviceId: micDeviceId || null } })}
-            options={micOptions}
-          />
+          {sttModels.length === 0 ? (
+            <span className="text-[11px] text-muted-foreground">{t("voice.settings.stt.modelNone")}</span>
+          ) : (
+            <VoiceModelPicker
+              label={t("voice.settings.stt.modelTitle")}
+              models={sttModels}
+              status={status}
+              value={inUseModel?.id ?? null}
+              recommendedId={hardware?.recommendedModel ?? null}
+              onSelect={(modelId) => {
+                // The model decides the engine: a whisper model runs on whisper, the Parakeet on Parakeet.
+                const model = sttModels.find((row) => row.id === modelId)
+                if (!model) return
+                updateVoice({ tts, stt: { ...stt, engine: model.engine as VoiceEngineId, modelId } })
+              }}
+              actions={modelActions}
+            />
+          )}
         </SettingRow>
+
+        {/* Only what needs action: the engine is still preparing (extraction + VAD), or the chosen
+            model is not on disk. The picker already shows which one is in use. */}
+        {status && engineInfo && sttPhase && sttPhase !== "ready" && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[11px] text-muted-foreground">
+            <Badge variant={phaseBadgeVariant(sttPhase)} className="shrink-0 text-[10px]">
+              {t(engineBadgeKey)}
+            </Badge>
+            <span className="min-w-0 flex-1">
+              {sttPhase === "preparing"
+                ? t("voice.settings.stt.prepareHint")
+                : engineInfo.reason && t("voice.settings.stt.engineReason", { reason: engineInfo.reason })}
+            </span>
+            {sttPhase === "preparing" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0 gap-1"
+                disabled={!engineModelId}
+                onClick={() => startDownload(engineModelId)}
+              >
+                <Timer className="size-3" />
+                {t("voice.settings.stt.prepareNow")}
+              </Button>
+            )}
+          </div>
+        )}
+        {status && inUseModel && inUseDownloaded === false && (
+          <div className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <TriangleAlert className="size-3 shrink-0" />
+              {t("voice.settings.stt.modelNotDownloaded")}
+            </span>
+            <Button size="sm" className="shrink-0 gap-1" onClick={() => startDownload(inUseModel.id)}>
+              <Download className="size-3" />
+              {t("voice.settings.stt.downloadNow", {
+                size: formatSizeMb(inUseModel.sizeMb) ?? t("voice.settings.models.sizeUnknown"),
+              })}
+            </Button>
+          </div>
+        )}
 
         <SettingRow
           icon={Languages}
@@ -399,6 +449,19 @@ export function VoicePanel() {
             value={stt.language}
             onChange={(language) => updateVoice({ tts, stt: { ...stt, language } })}
             options={STT_LANGS.map((code) => ({ value: code, label: t(`voice.settings.languages.${code}`) }))}
+          />
+        </SettingRow>
+
+        <SettingRow
+          icon={Mic}
+          title={t("voice.settings.stt.micTitle")}
+          description={t("voice.settings.stt.micHint")}
+        >
+          <CompactSelect
+            label={t("voice.settings.stt.micTitle")}
+            value={stt.micDeviceId ?? ""}
+            onChange={(micDeviceId) => updateVoice({ tts, stt: { ...stt, micDeviceId: micDeviceId || null } })}
+            options={micOptions}
           />
         </SettingRow>
 
@@ -437,153 +500,24 @@ export function VoicePanel() {
             <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("voice.settings.stt.polishModelHint")}</p>
           </div>
         )}
-      </SettingsSection>
-
-      {/* ── Transcription engine and model ───────────────────────────────── */}
-      <SettingsSection title={t("voice.settings.sections.sttModel")} description={t("voice.settings.sections.sttModelHint")}>
 
         <SettingRow
           icon={Cpu}
-          title={t("voice.settings.stt.engineTitle")}
-          description={t("voice.settings.stt.engineHint")}
+          title={t("voice.settings.stt.memoryTitle")}
+          description={t("voice.settings.stt.memoryHint")}
         >
-          <CompactSelect
-            label={t("voice.settings.stt.engineTitle")}
-            value={stt.engine}
-            onChange={(engine) =>
-              updateVoice({ tts, stt: { ...stt, engine: engine as VoiceEngineId, modelId: null } })
-            }
-            options={STT_ENGINES.map((engine) => ({
-              value: engine,
-              label:
-                engine === "parakeet"
-                  ? t("voice.settings.stt.enginePreferred", { engine: t("voice.settings.stt.engineParakeet") })
-                  : t("voice.settings.stt.engineWhisper"),
-            }))}
-          />
-        </SettingRow>
-
-        {/* Badge and explanation from the SAME state: in "preparing" the text is what is
-            missing (extraction + VAD), along with the action to trigger the preparation. */}
-        {status && engineInfo && sttPhase && (
-          <div className="flex flex-col gap-1.5 px-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-              <Badge variant={phaseBadgeVariant(sttPhase)} className="shrink-0 text-[10px]">
-                {t(engineBadgeKey)}
-              </Badge>
-              {sttPhase === "preparing" ? (
-                <span className="min-w-0">{t("voice.settings.stt.prepareHint")}</span>
-              ) : (
-                engineInfo.reason && (
-                  <span className="min-w-0">{t("voice.settings.stt.engineReason", { reason: engineInfo.reason })}</span>
-                )
-              )}
-              {recommendedEngine && recommendedEngine !== stt.engine && (
-                <span className="min-w-0">
-                  {t("voice.settings.stt.enginePreferHint", { engine: engineLabel(recommendedEngine) })}
-                </span>
-              )}
-            </div>
-            {sttPhase === "preparing" && (
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1"
-                  disabled={!engineModelId}
-                  onClick={() => startDownload(engineModelId)}
-                >
-                  <Timer className="size-3" />
-                  {t("voice.settings.stt.prepareNow")}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        <SettingRow
-          icon={Download}
-          title={t("voice.settings.stt.modelTitle")}
-          description={t("voice.settings.stt.modelHint")}
-        >
-          {sttModels.length === 0 ? (
-            <span className="text-[11px] text-muted-foreground">{t("voice.settings.stt.modelNone")}</span>
-          ) : (
-            <VoiceModelPicker
-              label={t("voice.settings.stt.modelTitle")}
-              models={sttModels}
-              status={status}
-              value={stt.modelId}
-              autoLabel={t("voice.settings.stt.modelAuto")}
-              onSelect={(modelId) => updateVoice({ tts, stt: { ...stt, modelId } })}
-              actions={modelActions}
-            />
-          )}
-        </SettingRow>
-
-        {/* What is in use and what is still to download — explicit, without depending on
-            the user guessing the effect of "Automatic". */}
-        {status && sttModels.length > 0 && (
-          <div className="flex flex-col gap-1.5 px-1 text-[11px] text-muted-foreground">
-            {inUseModel ? (
-              <>
-                <Truncate text={t(
-                    inUseAuto ? "voice.settings.stt.modelInUseAuto" : "voice.settings.stt.modelInUse",
-                    { model: shortModelName(inUseModel.label, inUseModel.id) },
-                  )}>
-                  <p className="truncate" >
-                    {t(
-                      inUseAuto ? "voice.settings.stt.modelInUseAuto" : "voice.settings.stt.modelInUse",
-                      { model: shortModelName(inUseModel.label, inUseModel.id) },
-                    )}
-                  </p>
-                </Truncate>
-                {inUseMeta && (
-                  <Truncate text={inUseMeta}>
-                    <p className="truncate" >
-                      {inUseMeta}
-                    </p>
-                  </Truncate>
-                )}
-                {inUseDownloaded === false && (
-                  <div className="flex items-center gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <TriangleAlert className="size-3 shrink-0" />
-                      {t("voice.settings.stt.modelNotDownloaded")}
-                    </span>
-                    <Button
-                      size="sm"
-                      className="shrink-0 gap-1"
-                      onClick={() => startDownload(inUseModel.id)}
-                    >
-                      <Download className="size-3" />
-                      {t("voice.settings.stt.downloadNow", {
-                        size: formatSizeMb(inUseModel.sizeMb) ?? t("voice.settings.models.sizeUnknown"),
-                      })}
-                    </Button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p>{t("voice.settings.stt.modelNoneSelected")}</p>
-            )}
-          </div>
-        )}
-
-<SettingRow
-          icon={Gauge}
-          title={t("voice.settings.stt.preloadTitle")}
-          description={t("voice.settings.stt.preloadHint")}
-        >
-          <SettingSwitch
-            checked={stt.preload}
-            onChange={(preload) => {
-              updateVoice({ tts, stt: { ...stt, preload } })
-              // Turning it off gives the RAM back RIGHT AWAY: the main process releases the model that was already
-              // loaded, instead of waiting for the 5 min idle cycle.
-              if (!preload) void voiceApi.sttRelease()
+          <SettingSelect<string>
+            value={stt.memory}
+            onChange={(memory) => {
+              updateVoice({ tts, stt: { ...stt, memory: memory as VoiceSttMemory } })
+              // "Only when used" gives the RAM back right away instead of on the idle cycle.
+              if (memory === "ondemand") void voiceApi.sttRelease()
             }}
-            label={t("voice.settings.stt.preloadTitle")}
+            options={[
+              { value: "auto", label: t("voice.settings.stt.memoryAuto") },
+              { value: "keep", label: t("voice.settings.stt.memoryKeep") },
+              { value: "ondemand", label: t("voice.settings.stt.memoryOnDemand") },
+            ]}
           />
         </SettingRow>
 
@@ -598,127 +532,38 @@ export function VoicePanel() {
             options={threadOptions(hardware?.cpus).map((value) => ({ value, label: value }))}
           />
         </SettingRow>
-
-        {/* What this machine supports: reason, warnings and the next step in
-            evidence when the recommended model is not on disk yet. */}
-        {hardware && recommendationActive && (
-          <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground" title={hardware.reason}>
-            <Sparkles className="size-3 shrink-0" />
-            {t("voice.settings.stt.recommendActive", {
-              engine: engineLabel(hardware.recommendedEngine),
-              model: shortModelName(recommendedModelLabel, hardware.recommendedModel),
-            })}
-          </p>
-        )}
-
-        {hardware && !recommendationActive && (
-          <div className="mt-1 rounded-lg border border-border bg-muted/20 p-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-3.5 shrink-0 text-muted-foreground" />
-              <p className="flex-1 text-xs font-medium">{t("voice.settings.stt.recommendTitle")}</p>
-            </div>
-            <p className="mt-1.5 text-[11px]">
-              {t("voice.settings.stt.recommendPick", {
-                engine: engineLabel(hardware.recommendedEngine),
-                model: recommendedModelLabel,
-              })}
-            </p>
-            {hardware.reason && (
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {t("voice.settings.stt.recommendReason", { reason: hardware.reason })}
-              </p>
-            )}
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {/* Without repeating the button the row of the model in use already showed
-                  for this same model. */}
-              {recommendedDownloaded === false && hardware.recommendedModel !== inUseModel?.id && (
-                <Button
-                  size="sm"
-                  className="gap-1"
-                  onClick={() => startDownload(hardware.recommendedModel)}
-                >
-                  <Download className="size-3" />
-                  {t("voice.settings.stt.downloadNow", {
-                    size:
-                      formatSizeMb(recommendedModel?.sizeMb ?? null) ?? t("voice.settings.models.sizeUnknown"),
-                  })}
-                </Button>
-              )}
-              <Button size="sm" variant="outline" onClick={applyRecommendation}>
-                {t("voice.settings.stt.recommendApply")}
-              </Button>
-            </div>
-            {hardware.warnings?.length > 0 && (
-              <div className="mt-2">
-                <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                  <TriangleAlert className="size-3 shrink-0" />
-                  {t("voice.settings.stt.recommendWarnings")}
-                </p>
-                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] text-muted-foreground">
-                  {hardware.warnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-
-        {hardware && (
-          <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground/70">
-            <Cpu className="size-3 shrink-0" />
-            {t("voice.settings.stt.hardwareSummary", {
-              platform: hardware.platform,
-              arch: hardware.arch,
-              cpus: hardware.cpus,
-              memory: hardware.totalMemGb,
-            })}
-          </p>
-        )}
       </SettingsSection>
 
-      {/* ── Text into speech ──────────────────────────────────────────────── */}
+      {/* ── Speech: the answers aloud and the call ────────────────────────── */}
       <SettingsSection title={t("voice.settings.sections.tts")} description={t("voice.settings.sections.ttsHint")}>
-
         <SettingRow
-          icon={Volume2}
-          title={t("voice.settings.tts.enableTitle")}
-          description={t("voice.settings.tts.enableHint")}
+          icon={Download}
+          title={t("voice.settings.tts.modelTitle")}
+          description={t("voice.settings.tts.modelHint")}
         >
-          <SettingSwitch
-            checked={tts.enabled}
-            onChange={(enabled) => updateVoice({ tts: { ...tts, enabled }, stt })}
-            label={t("voice.settings.tts.enableTitle")}
+          <VoiceModelPicker
+            label={t("voice.settings.tts.modelTitle")}
+            models={ttsRows}
+            status={status}
+            value={ttsValue}
+            onSelect={(modelId) =>
+              updateVoice({
+                tts: { ...tts, engine: (modelId === PROVIDER_ROW_ID ? "model" : "local") as VoiceTtsEngine },
+                stt,
+              })
+            }
+            actions={modelActions}
           />
         </SettingRow>
 
-        {/* Audio priority: where the speech comes out. Compact, in the same pattern
-            as the dictation engine selector — the grid row does not stretch. */}
-        <SettingRow
-          icon={Cpu}
-          title={t("voice.settings.tts.engineTitle")}
-          description={t("voice.settings.tts.engineHint")}
-        >
-          <CompactSelect
-            label={t("voice.settings.tts.engineTitle")}
-            value={tts.engine}
-            onChange={(engine) => updateVoice({ tts: { ...tts, engine: engine as VoiceTtsEngine }, stt })}
-            options={[
-              { value: "model", label: t("voice.settings.tts.engineModel") },
-              { value: "local", label: t("voice.settings.tts.engineLocal") },
-            ]}
-          />
-        </SettingRow>
-
-        {/* The local reading model (offline): same state and actions as the dropdown rows. */}
-        {ttsModel && (
-          <SettingRow
-            icon={Download}
-            title={t("voice.settings.tts.modelTitle")}
-            description={t("voice.settings.tts.modelHint")}
-          >
-            <VoiceModelActionsView model={ttsModel} downloaded={ttsDownloaded === true} actions={modelActions} />
-          </SettingRow>
+        {/* Only the problem: nothing can speak yet (the picker already says which one is chosen). */}
+        {status && ttsPhaseNow !== "ready" && (
+          <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
+            <TriangleAlert className="size-3 shrink-0" />
+            {t(
+              ttsPhaseNow === "preparing" ? "voice.settings.tts.downloadedNotReady" : "voice.settings.tts.notReady",
+            )}
+          </p>
         )}
 
         <SettingRow
@@ -761,52 +606,8 @@ export function VoicePanel() {
           />
         </SettingRow>
 
-        {/* Text from the SAME state that decides the speech: with the model route, the
-            "ready" is its; without it, the pipeline uses the local engine and the sentence
-            names the reason — downloaded ≠ ready, and the phase rules the sentence. */}
-        {tts.enabled && status && (
-          <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-            {ttsPhaseNow === "ready" ? (
-              <>
-                <Check className="size-3 shrink-0" />
-                {t(ttsReadyKey, ttsReadyParams)}
-              </>
-            ) : (
-              <>
-                <TriangleAlert className="size-3 shrink-0" />
-                {t(
-                  ttsPhaseNow === "preparing"
-                    ? "voice.settings.tts.downloadedNotReady"
-                    : "voice.settings.tts.notReady",
-                )}
-              </>
-            )}
-          </p>
-        )}
-
-        {/* Why the speech does NOT come out through the model: the preference asks for the provider,
-            there is no route, and it is the local engine that is going to speak. */}
-        {tts.enabled && status && tts.engine === "model" && !modelRouteReady && (
-          <p className="px-1 text-[11px] text-muted-foreground/70">
-            {t("voice.settings.tts.engineModelFallback", { reason: modelTts?.reason ?? "" })}
-          </p>
-        )}
-      </SettingsSection>
-
-      {/* ── Call mode ─────────────────────────────────────────────────────── */}
-      <SettingsSection title={t("voice.settings.sections.call")} description={t("voice.settings.sections.callHint")}>
-
-        <SettingRow
-          icon={Phone}
-          title={t("voice.settings.call.enableTitle")}
-          description={t("voice.settings.call.enableHint")}
-        >
-          <SettingSwitch
-            checked={call.enabled}
-            onChange={(enabled) => updateVoice({ call: { ...call, enabled } })}
-            label={t("voice.settings.call.enableTitle")}
-          />
-        </SettingRow>
+        {/* Voice call: the same section, as it is the same voice talking back. */}
+        <p className="px-1 pt-2 text-[11px] font-medium text-muted-foreground">{t("voice.settings.sections.call")}</p>
 
         <SettingRow
           icon={Timer}
@@ -861,8 +662,6 @@ export function VoicePanel() {
             </SettingRow>
           </>
         )}
-
-        <p className="px-1 text-[11px] text-muted-foreground/70">{t("voice.settings.call.needs")}</p>
       </SettingsSection>
     </SettingsPage>
   )
