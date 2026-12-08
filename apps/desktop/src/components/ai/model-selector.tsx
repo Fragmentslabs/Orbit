@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/command"
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
+import { useProviderLogoSrc } from "@/src/lib/provider-logo"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 
@@ -181,18 +182,24 @@ export type ModelSelectorLogoProps = Omit<ComponentProps<"img">, "src" | "alt"> 
 
 export const ModelSelectorLogo = ({ provider, className, ...props }: ModelSelectorLogoProps) => {
   // An agent CLI (`cli:codex`) shows the logo of the company behind the plan; one with no logo shows a terminal.
-  if (isRuntimeProviderId(provider)) {
-    const logo = runtimeLogoId(provider)
-    if (!logo) return <Terminal aria-hidden="true" className={cn("size-3 text-muted-foreground", className)} />
-    provider = logo
+  const runtimeLogo = isRuntimeProviderId(provider) ? runtimeLogoId(provider) : null
+  if (isRuntimeProviderId(provider) && !runtimeLogo) {
+    return <Terminal aria-hidden="true" className={cn("size-3 text-muted-foreground", className)} />
   }
+  return <CachedLogo {...props} provider={runtimeLogo ?? provider} className={className} />
+}
+
+/** The logo served from the app's own disk cache; it keeps its box while the file is read. */
+function CachedLogo({ provider, className, ...props }: ModelSelectorLogoProps) {
+  const src = useProviderLogoSrc(provider)
+  if (!src) return <span aria-hidden="true" className={cn("inline-block size-3 shrink-0", className)} />
   return (
     <img
       {...props}
       alt={`${provider} logo`}
       className={cn("size-3 dark:invert", className)}
       height={12}
-      src={`https://models.dev/logos/${provider}.svg`}
+      src={src}
       width={12}
     />
   )

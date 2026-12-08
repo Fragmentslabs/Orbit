@@ -14,6 +14,7 @@ import {
 } from './lib/overlay/window'
 import { registerRuntimesIpc, shutdownRuntimes } from './lib/agent-runtimes'
 import { audioIdFrom, readAudio, registerAudioProtocol } from './lib/audio-store'
+import { registerProviderLogosIpc } from './lib/provider-logos'
 import { registerVideoProtocol } from './lib/video/store'
 import {
   MOTION_PROGRESS_CHANNEL,
@@ -1527,6 +1528,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('auth:list', () => listCredentialProviders())
   // Agent CLIs (Claude Code, OpenCode): status, sign-in and the models they offer.
   registerRuntimesIpc(ipcMain)
+  registerProviderLogosIpc(ipcMain)
 
   // Chat
   ipcMain.handle('chat:send', async (_event, input: SendMessageInput) => {
