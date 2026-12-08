@@ -1734,6 +1734,60 @@
     "integrations": {
       "title": "Integrações oficiais",
       "description": "Conecte o Orbit a ferramentas oficiais do ecossistema Fragments.",
+      "catalog": {
+        "title": "Apps conectáveis",
+        "description": "Conecte o Orbit a apps conhecidos. O agente passa a usar as ferramentas de cada um.",
+        "search": "Buscar app",
+        "category": {
+          "all": "Todos",
+          "productivity": "Produtividade",
+          "coding": "Código",
+          "design": "Design"
+        },
+        "connectedGroup": "Conectados",
+        "availableGroup": "Disponíveis",
+        "none": "Nenhum app encontrado.",
+        "login": "Entrar",
+        "tools_one": "{{count}} ferramenta disponível para o agente",
+        "tools_other": "{{count}} ferramentas disponíveis para o agente",
+        "oauthNote": "Você entra pelo navegador. O Orbit nunca vê a sua senha, e as ferramentas começam pedindo permissão antes de agir.",
+        "localSteps": "Antes de conectar",
+        "examples": "Exemplos para o chat",
+        "docs": "Ver documentação",
+        "state": {
+          "connecting": "Conectando…",
+          "connected": "Conectado",
+          "needs-login": "Precisa entrar",
+          "error": "Erro",
+          "disabled": "Desativado"
+        },
+        "notion": "Busque, leia e escreva páginas e bancos de dados",
+        "notionPrompts": [
+          "Resuma as páginas editadas esta semana",
+          "Crie uma página de reunião com estas notas"
+        ],
+        "linear": "Encontre, crie e atualize issues e projetos",
+        "linearPrompts": [
+          "Quais issues estão atribuídas a mim?",
+          "Crie uma issue para este bug com os passos para reproduzir"
+        ],
+        "supabase": "Inspecione projetos, tabelas e logs",
+        "supabasePrompts": [
+          "Liste as tabelas do meu projeto",
+          "Mostre os erros dos logs da última hora"
+        ],
+        "figma-desktop": "Leia layout, variáveis e capturas do arquivo aberto",
+        "figma-desktopPrompts": [
+          "Monte um componente a partir do frame selecionado",
+          "Liste as variáveis de cor deste arquivo"
+        ],
+        "figma-desktopSteps": [
+          "Abra o app do Figma e entre na conta. O servidor exige um assento Dev ou Full em um plano pago.",
+          "Abra um arquivo de design de um projeto de equipe, não de Rascunhos.",
+          "Ative \"Enable desktop MCP server\" na paleta de comandos.",
+          "Deixe o Figma aberto enquanto o agente usa."
+        ]
+      },
       "nodaraDescription": "Controle dispositivos Android pelo Orbit usando MCP.",
       "download": "Baixar {{name}}",
       "beta": "Beta",

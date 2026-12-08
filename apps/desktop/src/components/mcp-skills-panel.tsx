@@ -49,6 +49,7 @@ import { useStacked } from "@/src/hooks/use-stacked"
 import { useToolsRemote } from "@/src/hooks/use-tools-remote"
 import { CardMenu } from "@/src/components/card-menu"
 import { CreateMenu } from "@/src/components/create-menu"
+import { CATALOG_COUNT, IntegrationsCatalog } from "@/src/components/integrations-catalog"
 import { HooksPanel } from "@/src/components/hooks-panel"
 import { SpecialistsPanel } from "@/src/components/specialists/specialists-panel"
 import { useAgents } from "@/src/stores/agents-store"
@@ -1031,7 +1032,7 @@ export function McpSkillsPanel() {
           <ToolsNavItem
             icon={Blocks}
             label={t("toolsPage.integrations")}
-            count={INTEGRATIONS.length}
+            count={INTEGRATIONS.length + CATALOG_COUNT}
             active={section === "integrations"}
             compact={compact}
             onClick={() => pickSection("integrations")}
@@ -1124,6 +1125,7 @@ export function McpSkillsPanel() {
             <IntegrationCard key={def.name} def={def} onChanged={refresh} />
           ))}
         </div>
+        <IntegrationsCatalog onChanged={refresh} />
       </div>
 
         )}

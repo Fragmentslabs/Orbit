@@ -13,6 +13,7 @@ import type { PermissionMode } from '@shared/chat'
 import { dataDir } from '../storage'
 import { saveMedia } from '../media'
 import { audioExt, saveAudio } from '../audio-store'
+import { validateMcpServerEntry } from './security'
 import { mcpResultToOutput, type SavedAudio, type SavedImage } from './result'
 import {
   awaitPendingAuth,
@@ -436,6 +437,10 @@ async function reconcile(config: McpConfig): Promise<void> {
 
 /** Persists the config and reconciles the connections. */
 export async function saveMcpConfig(config: McpConfig): Promise<McpServerStatus[]> {
+  for (const server of config.servers) {
+    const problem = validateMcpServerEntry(server)
+    if (problem) throw new Error(`"${server.name}": ${problem}`)
+  }
   await writeMcpConfig(config)
   await reconcile(config)
   return listMcpStatus()

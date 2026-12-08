@@ -1734,6 +1734,34 @@
     "integrations": {
       "title": "Official integrations",
       "description": "Connect Orbit to official tools from the Fragments ecosystem.",
+      "catalog": {
+        "title": "Apps you can connect",
+        "description": "Connect Orbit to well-known apps. The agent gets each app's tools.",
+        "search": "Search apps",
+        "category": {
+          "all": "All",
+          "productivity": "Productivity",
+          "coding": "Code",
+          "design": "Design"
+        },
+        "connectedGroup": "Connected",
+        "availableGroup": "Available",
+        "none": "No apps found.",
+        "login": "Sign in",
+        "tools_one": "{{count}} tool available to the agent",
+        "tools_other": "{{count}} tools available to the agent",
+        "oauthNote": "You sign in through the browser. Orbit never sees your password, and the tools start by asking before they act.",
+        "localSteps": "Before connecting",
+        "examples": "Examples for the chat",
+        "docs": "Read the docs",
+        "state": {
+          "connecting": "Connecting…",
+          "connected": "Connected",
+          "needs-login": "Sign-in needed",
+          "error": "Error",
+          "disabled": "Disabled"
+        }
+      },
       "nodaraDescription": "Control Android devices from Orbit using MCP.",
       "download": "Download {{name}}",
       "beta": "Beta",
