@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AudioLines, Hand, Phone, PhoneOff } from "lucide-react"
 import type { WorkspaceMode } from "@/lib/workspace-context"
 import { DictationWave } from "@/src/components/dictation-wave"
 import { useVoiceCallHost } from "@/src/components/voice-call-host"
-import { useVoiceStatus } from "@/src/hooks/use-speak"
+import { readTtsEngine, useVoiceStatus } from "@/src/hooks/use-speak"
 import { useCallEngine } from "@/src/hooks/use-call-engine"
 import { dictationSupported, resolveVoiceSttSettings, voiceTargetReady } from "@/src/lib/dictation"
 import { isCallOwner } from "@/src/lib/voice-call"
@@ -13,10 +13,64 @@ import { useSettingsUi } from "@/src/stores/settings-ui"
 import { useVoiceActivity } from "@/src/stores/voice-activity"
 import { cn } from "@/lib/utils"
 import { Hint } from "@/components/ui/hint"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { DictationSetup } from "@/src/components/dictation-setup"
 import { Truncate } from "@/components/ui/truncated-text"
 
 /** How long the error notice stays in view after the call drops. */
 const ERROR_VISIBLE_MS = 6000
+
+const CALL_UNLOCKED_KEY = "orbit.voice.callUnlocked"
+/** How long the call button is highlighted right after the setup unlocks it. */
+const UNLOCK_HIGHLIGHT_MS = 5000
+
+function readUnlockedFlag(): boolean {
+  try {
+    return localStorage.getItem(CALL_UNLOCKED_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The call button is hidden until the voice setup has been done once (the popover on the
+ * microphone is the front door). Once seen working it stays offered — even if a model is
+ * removed later, in which case the click reopens the setup instead of vanishing — and the
+ * moment it appears after a setup it is highlighted for a few seconds.
+ */
+function useCallUnlock(loaded: boolean, sttReady: boolean) {
+  const [flag, setFlag] = useState(readUnlockedFlag)
+  const [justUnlocked, setJustUnlocked] = useState(false)
+  const sawMissing = useRef(false)
+
+  useEffect(() => {
+    if (!loaded) return
+    if (!sttReady) {
+      sawMissing.current = true
+      return
+    }
+    if (!flag) {
+      try {
+        localStorage.setItem(CALL_UNLOCKED_KEY, "1")
+      } catch {
+        // without storage it is just re-derived from the status next time
+      }
+      setFlag(true)
+    }
+    if (sawMissing.current) {
+      sawMissing.current = false
+      setJustUnlocked(true)
+    }
+  }, [loaded, sttReady, flag])
+
+  useEffect(() => {
+    if (!justUnlocked) return
+    const timer = setTimeout(() => setJustUnlocked(false), UNLOCK_HIGHLIGHT_MS)
+    return () => clearTimeout(timer)
+  }, [justUnlocked])
+
+  return { unlocked: flag || (loaded && sttReady), justUnlocked }
+}
 
 /** What the two controls need to know about the voice engine before
  *  offering the call. */
@@ -24,14 +78,18 @@ function useVoiceCallSetup() {
   const settings = useAppSettings((s) => s.settings)
   const callEnabled = (settings as unknown as { voice?: { call?: { enabled?: boolean } } }).voice?.call?.enabled ?? true
   const stt = resolveVoiceSttSettings(settings)
-  const { status } = useVoiceStatus(callEnabled && stt.enabled)
-  const ready = voiceTargetReady(status, stt.engine, stt.modelId)
+  const ttsEngine = readTtsEngine((settings as unknown as { voice?: unknown }).voice)
+  const { status, tts } = useVoiceStatus(callEnabled && stt.enabled, ttsEngine)
+  const sttReady = voiceTargetReady(status, stt.engine, stt.modelId)
+  // A call needs both halves: it listens (speech model) and it answers aloud (reading voice).
+  const ready = sttReady && tts.ready
+  const { unlocked, justUnlocked } = useCallUnlock(status !== null, sttReady)
   const openSettings = useSettingsUi((s) => s.openSettings)
   // Common dictation recording: the microphone is busy, so the call is not
   // offered until the dictation ends (the slot goes back to being "Send").
   const dictating = useVoiceActivity((s) => s.listening && !s.inCall)
-  const available = callEnabled && stt.enabled && dictationSupported()
-  return { callEnabled, sttEnabled: stt.enabled, ready, openSettings, dictating, available }
+  const available = callEnabled && stt.enabled && dictationSupported() && unlocked
+  return { callEnabled, sttEnabled: stt.enabled, ready, openSettings, dictating, available, justUnlocked }
 }
 
 /**
@@ -40,7 +98,7 @@ function useVoiceCallSetup() {
  */
 export function useVoiceCallControl({ sessionId, submit }: { sessionId?: string; submit: (text: string) => boolean }) {
   const setup = useVoiceCallSetup()
-  const { ready, openSettings, available, dictating, callEnabled, sttEnabled } = setup
+  const { ready, openSettings, available, dictating, callEnabled, sttEnabled, justUnlocked } = setup
   const call = useCallEngine({ sessionId, submit })
   const { error, dismissError, active, hangUp, start: startCall } = call
 
@@ -66,6 +124,7 @@ export function useVoiceCallControl({ sessionId, submit }: { sessionId?: string;
   return {
     call,
     ready,
+    justUnlocked,
     start,
     /** The "Send" slot shows the call (the button, or the "hang up" during it). */
     inSlot: active || (available && !dictating),
@@ -96,7 +155,7 @@ export function useHostedVoiceCallControl({
   createCallSession?: () => Promise<{ sessionId: string; submit?: (text: string) => boolean } | undefined>
 }) {
   const setup = useVoiceCallSetup()
-  const { ready, openSettings, available, dictating, callEnabled, sttEnabled } = setup
+  const { ready, openSettings, available, dictating, callEnabled, sttEnabled, justUnlocked } = setup
   const host = useVoiceCallHost()
   const call = host.call
   const { active: callActive, hangUp } = call
@@ -152,6 +211,7 @@ export function useHostedVoiceCallControl({
   return {
     call,
     ready,
+    justUnlocked,
     start,
     /** The call button in the empty slot (blocked when the call belongs to another conversation). */
     inSlot: callActive || (available && !dictating),
@@ -212,18 +272,46 @@ export function VoiceCallButton({ control }: { control: HostedVoiceCallControlSt
     )
   }
   const label = ready ? t("voice.call.start") : t("voice.call.setup")
+  const className = cn(
+    "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/85",
+    // Just unlocked by the setup: a few seconds of pulse so the new button is noticed.
+    control.justUnlocked && "animate-pulse ring-2 ring-primary/40 ring-offset-2 ring-offset-background",
+  )
+  // Something is missing (a model was removed, or only the reading voice is left): the
+  // click reopens the setup right here instead of sending the person to Preferences.
+  if (!ready) return <CallSetupButton label={label} className={className} />
   return (
     <Hint label={label}>
-      <button
-        type="button"
-        aria-label={label}
-
-        onClick={start}
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/85"
-      >
+      <button type="button" aria-label={label} onClick={start} className={className}>
         <AudioLines className="size-4" />
       </button>
     </Hint>
+  )
+}
+
+function CallSetupButton({ label, className }: { label: string; className: string }) {
+  const [open, setOpen] = useState(false)
+  const openSettings = useSettingsUi((s) => s.openSettings)
+  const close = useCallback(() => setOpen(false), [])
+  const more = useCallback(() => {
+    setOpen(false)
+    openSettings("voice")
+  }, [openSettings])
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Hint label={label} disabled={open}>
+        <PopoverTrigger
+          render={
+            <button type="button" aria-label={label} className={className}>
+              <AudioLines className="size-4" />
+            </button>
+          }
+        />
+      </Hint>
+      <PopoverContent side="top" align="end" sideOffset={8} className="w-80">
+        <DictationSetup onDone={close} onMoreOptions={more} />
+      </PopoverContent>
+    </Popover>
   )
 }
 
