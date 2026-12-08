@@ -4315,6 +4315,8 @@
       "setupModel": "Configure uma voz de leitura em Configurações → Voz.",
       "noChannel": "sem canal de voz"
     },
+      "working": "Preparando / transcrevendo…",
+      "retry": "Tentar de novo",
     "stt": {
       "dictate": "Ditar",
       "listening": "Ouvindo…",

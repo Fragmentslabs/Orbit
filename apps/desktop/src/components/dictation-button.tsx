@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Mic } from "lucide-react"
+import { Loader2, Mic } from "lucide-react"
 import { usePromptInputController } from "@/src/components/ai/prompt-input"
 import { DictationWave, type WaveLevels } from "@/src/components/dictation-wave"
 import { useDictation } from "@/src/hooks/use-dictation"
@@ -152,15 +152,16 @@ export function DictationButton({ className, sessionId }: { className?: string; 
 
   const dictation = useDictation({ onPartial: handlePartial, onFinal: handleFinal, onLevel: handleLevel })
   const { enabled, engine, modelId, threads } = dictation.settings
-  const { listening, starting, error, start, stop, cancel, dismissError } = dictation
+  const { listening, starting, error, canRetry, retry, start, stop, cancel, dismissError } = dictation
 
   // The reason for the error appears next to the button and goes away by itself — before it stayed only
   // in the `title` (hover) and the microphone stayed red until the next attempt.
   useEffect(() => {
-    if (!error) return
+    // With "try again" on offer the notice stays: the audio is waiting for the person's decision.
+    if (!error || canRetry) return
     const timer = setTimeout(dismissError, 6000)
     return () => clearTimeout(timer)
-  }, [error, dismissError])
+  }, [error, canRetry, dismissError])
 
   // State of the engine on disk (it downloads nothing here — the download is in the
   // preferences tab). Without a reliable answer the button stays enabled.
@@ -213,7 +214,10 @@ export function DictationButton({ className, sessionId }: { className?: string; 
   const viaModel = audioPriority === "model" && modelAcceptsAudio(model)
   const usable = localReady || viaModel
   const needsModel = !usable
-  const active = listening || starting
+  // `active` = the microphone is open and the audio is being kept (even while the model still
+  // loads). `starting` without `listening` = opening the microphone or transcribing.
+  const active = listening
+  const working = starting && !listening
 
   // Main path of whoever has not downloaded a model yet: the button is in view and the
   // click (or Space/Enter) leads to the download, instead of dictating.
@@ -360,7 +364,9 @@ export function DictationButton({ className, sessionId }: { className?: string; 
     ? `${t("voice.stt.error")} ${error}`
     : needsModel
       ? t("voice.stt.setupModel")
-      : active
+      : working
+        ? t("voice.stt.working")
+        : active
         ? latched
           ? t("voice.stt.listeningTap")
           : t("voice.stt.listening")
@@ -390,6 +396,15 @@ export function DictationButton({ className, sessionId }: { className?: string; 
           <span className="font-medium text-foreground">{t("voice.stt.undoPolish")}</span>
         </button>
       )}
+      {error && !active && canRetry && (
+        <button
+          type="button"
+          onClick={() => void retry()}
+          className="flex h-6 items-center gap-1 rounded-md bg-muted px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
+        >
+          {t("voice.stt.retry")}
+        </button>
+      )}
       {error && !active && (
         
           <Truncate>
@@ -405,7 +420,7 @@ export function DictationButton({ className, sessionId }: { className?: string; 
           setPanel(next && needsModel ? "setup" : null)
         }}
       >
-        <Hint label={hinted ? `${title} · ${t("voice.quickHint")}` : title} disabled={panel !== null}>
+        <Hint label={hinted ? `${title} · ${t("voice.quickHint")}` : title} disabled={panel !== null} delay={300}>
           <PopoverTrigger
             render={
               <button
@@ -431,12 +446,15 @@ export function DictationButton({ className, sessionId }: { className?: string; 
                   "flex size-7 shrink-0 touch-none items-center justify-center rounded-md text-muted-foreground transition-colors select-none",
                   "hover:bg-muted hover:text-foreground",
                   // While recording, the hover does not "turn off" the red: it keeps saying that it is listening.
-                  active && "animate-pulse bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive",
+                  // Preparing (model/microphone still opening): NOT recording yet — amber, spinner,
+                  // no red pulse, so nobody starts talking into a closed microphone.
+                  working && "bg-amber-500/15 text-amber-600 hover:bg-amber-500/20 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-400",
+                  listening && "animate-pulse bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive",
                   Boolean(error) && !active && "text-destructive hover:text-destructive",
                   className,
                 )}
               >
-                <Mic className="size-4" />
+                {working ? <Loader2 className="size-4 animate-spin" /> : <Mic className="size-4" />}
               </button>
             }
           />

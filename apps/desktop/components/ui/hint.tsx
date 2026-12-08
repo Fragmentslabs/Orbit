@@ -1,6 +1,6 @@
 import type { ReactElement } from "react"
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 interface HintProps {
   /** Label of the control. It becomes the tooltip and the accessible name. */
@@ -11,6 +11,10 @@ interface HintProps {
   disabled?: boolean
   /** Does not inject `aria-label`: for text already visible, whose name comes from the content. */
   injectName?: boolean
+  /** Milliseconds before the tooltip appears (the app default is instant). The composer's
+   *  buttons use 300, like the mode toggles, so the tooltip does not flash as the pointer
+   *  just passes over them. */
+  delay?: number
   /** The controlled element: a <button>, a <Button>, a <span>. */
   children: ReactElement
 }
@@ -34,13 +38,13 @@ interface HintProps {
  * invisible. Compose the other way around: `<Hint…><DropdownMenuTrigger
  * render={<button>{content}</button>} /></Hint>` — then both triggers end up on the same node.
  */
-function Hint({ label, side = "bottom", align, disabled, injectName = true, children }: HintProps) {
+function Hint({ label, side = "bottom", align, disabled, injectName = true, delay, children }: HintProps) {
   if (!label) return children
 
   const hasName = Boolean((children.props as { "aria-label"?: string })?.["aria-label"])
   const name = injectName && !hasName ? { "aria-label": label } : {}
 
-  return (
+  const tooltip = (
     <Tooltip disabled={disabled}>
       <TooltipTrigger render={children} {...name} />
       <TooltipContent side={side} align={align}>
@@ -48,6 +52,7 @@ function Hint({ label, side = "bottom", align, disabled, injectName = true, chil
       </TooltipContent>
     </Tooltip>
   )
+  return delay === undefined ? tooltip : <TooltipProvider delay={delay}>{tooltip}</TooltipProvider>
 }
 
 export { Hint }

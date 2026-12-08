@@ -210,3 +210,23 @@ describe("pcmLevel", () => {
     expect(pcmLevel(tone(32767))).toBe(1)
   })
 })
+
+import { concatPcm, splitPcm } from "@/src/lib/dictation"
+
+describe("buffered audio helpers", () => {
+  it("concatPcm keeps every sample in order", () => {
+    const out = concatPcm([Int16Array.of(1, 2), Int16Array.of(), Int16Array.of(3)])
+    expect(Array.from(out)).toEqual([1, 2, 3])
+  })
+
+  it("splitPcm drops nothing and respects the size", () => {
+    const pcm = Int16Array.from({ length: 5000 }, (_, i) => i)
+    const chunks = splitPcm(pcm, 2048)
+    expect(chunks.map((c) => c.length)).toEqual([2048, 2048, 904])
+    expect(Array.from(concatPcm(chunks))).toEqual(Array.from(pcm))
+  })
+
+  it("splitPcm of nothing is nothing", () => {
+    expect(splitPcm(new Int16Array(0))).toEqual([])
+  })
+})

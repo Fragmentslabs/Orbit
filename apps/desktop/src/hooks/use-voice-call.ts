@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { VOICE_DEFAULTS } from "@shared/voice"
 import type { WaveLevels } from "@/src/components/dictation-wave"
+import { playStoppedCue } from "@/src/lib/capture-cue"
 import { useDictation } from "@/src/hooks/use-dictation"
 import { readTtsEngine, readTtsPrefs, useSpeak } from "@/src/hooks/use-speak"
 import {
@@ -146,7 +147,20 @@ export function useVoiceCall({
     [setPhase],
   )
 
-  const dictation = useDictation({ onPartial, onFinal, onLevel }, { live: true })
+  // The "listening" cue plays once per call (first turn), not at every turn.
+  const cuePlayedRef = useRef(false)
+  const dictation = useDictation(
+    { onPartial, onFinal, onLevel },
+    {
+      live: true,
+      cue: (kind) => {
+        // Only the start of the call, once: the stop cue is the hang-up's.
+        if (kind !== "start" || cuePlayedRef.current) return false
+        cuePlayedRef.current = true
+        return true
+      },
+    },
+  )
   const dictationRef = useRef(dictation)
   dictationRef.current = dictation
 
@@ -252,6 +266,7 @@ export function useVoiceCall({
   const start = useCallback(() => {
     if (activeRef.current) return
     activeRef.current = true
+    cuePlayedRef.current = false
     setActive(true)
     setError(null)
     setHeard("")
@@ -278,6 +293,7 @@ export function useVoiceCall({
     if (!activeRef.current) return
     activeRef.current = false
     setActive(false)
+    playStoppedCue()
     replyRef.current = idleReply()
     stopSpeaking()
     dictationRef.current.cancel()

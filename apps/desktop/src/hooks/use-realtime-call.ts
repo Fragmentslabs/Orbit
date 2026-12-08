@@ -3,6 +3,7 @@ import i18n from "i18next"
 import { VOICE_DEFAULTS } from "@shared/voice"
 import type { WaveLevels } from "@/src/components/dictation-wave"
 import { resolveVoiceSttSettings } from "@/src/lib/dictation"
+import { playListeningCue, playStoppedCue } from "@/src/lib/capture-cue"
 import { AudioSession } from "@/src/lib/realtime-call/audio-session"
 import { callDebugEnabled, classicPhase, initialView, reduceEvent, withAttention, type RealtimeView } from "@/src/lib/realtime-call/view-state"
 import { voiceCallApi } from "@/src/lib/voice-call-ipc"
@@ -35,6 +36,7 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
 
   const hangUp = useCallback(() => {
     if (!activeRef.current) return
+    playStoppedCue()
     void voiceCallApi.hangUp().catch(() => {})
     teardown()
   }, [teardown])
@@ -83,7 +85,9 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
           // The overlay has its own model; a chat has the one chosen for it.
           model: model ?? sessionModelFor(callSessionId) ?? undefined,
         })
-        if (!result.ok) {
+        if (result.ok) {
+          if (activeRef.current) playListeningCue()
+        } else {
           setError(i18n.t(`voice.call.realtime.${result.code}`, { defaultValue: result.message }))
           teardown()
         }

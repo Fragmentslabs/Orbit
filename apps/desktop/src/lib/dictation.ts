@@ -194,3 +194,34 @@ export function pcmLevel(pcm: Int16Array): number {
   const db = 20 * Math.log10(rms)
   return Math.min(1, Math.max(0, (db + 50) / 45))
 }
+
+/** Joins PCM blocks into one contiguous array (a new buffer, the inputs stay untouched). */
+export function concatPcm(blocks: readonly Int16Array[]): Int16Array {
+  let total = 0
+  for (const block of blocks) total += block.length
+  const out = new Int16Array(total)
+  let offset = 0
+  for (const block of blocks) {
+    out.set(block, offset)
+    offset += block.length
+  }
+  return out
+}
+
+/**
+ * Splits PCM into chunks of at most `size` frames, in order and with nothing dropped.
+ * The audio buffered while the engine loads goes out in the same ~128 ms pieces as the
+ * live audio, so the engine never receives a single huge push.
+ */
+export function splitPcm(pcm: Int16Array, size: number = DICTATION_CHUNK_FRAMES): Int16Array[] {
+  const chunks: Int16Array[] = []
+  for (let offset = 0; offset < pcm.length; offset += size) chunks.push(pcm.subarray(offset, offset + size))
+  return chunks
+}
+
+/** Audio buffered while the engine loads is kept up to this long (60 s); past it the start is
+ *  reported as failed instead of buffering forever. */
+export const DICTATION_MAX_PREPARE_FRAMES = DICTATION_SAMPLE_RATE * 60
+
+/** A capture shorter than this (0.25 s) is not worth a "try again" — it is a stray click. */
+export const DICTATION_MIN_RETRY_FRAMES = DICTATION_SAMPLE_RATE / 4

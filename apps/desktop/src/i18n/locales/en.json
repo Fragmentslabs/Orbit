@@ -4289,6 +4289,8 @@
       "setupModel": "Set up a reading voice in Settings → Voice.",
       "noChannel": "no voice channel"
     },
+      "working": "Getting ready / transcribing…",
+      "retry": "Try again",
     "stt": {
       "dictate": "Dictate",
       "listening": "Listening…",
