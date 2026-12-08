@@ -2,6 +2,7 @@ import { BrowserWindow, type IpcMain, shell } from 'electron'
 import type { RuntimeId, RuntimeStatus } from '@shared/agent-runtimes'
 import { allRuntimeStatuses, runtimeCli, runtimeDriver, runtimeStatus } from './registry'
 import type { SignInHandle } from './types'
+import { startRuntimeConnectionWatch } from './connection-watch'
 import { onRuntimeUsage } from './usage-store'
 
 /**
@@ -17,6 +18,13 @@ export function registerRuntimesIpc(ipcMain: IpcMain): void {
   onRuntimeUsage((id, usage) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) win.webContents.send('runtimes:usage', { id, usage })
+    }
+  })
+
+  // A connected plan that cannot be reconnected on its own: the window shows a toast.
+  startRuntimeConnectionWatch((lost) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send('runtimes:connection-lost', lost)
     }
   })
 

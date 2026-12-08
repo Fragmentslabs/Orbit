@@ -1,4 +1,4 @@
-import type { RuntimeId, RuntimeSignInPrompt, RuntimeStatus, RuntimeUsage } from "@shared/agent-runtimes"
+import type { RuntimeConnectionLost, RuntimeId, RuntimeSignInPrompt, RuntimeStatus, RuntimeUsage } from "@shared/agent-runtimes"
 import type { MotionPropsInfo } from "./motion-props-form"
 import { getActivePeer, namespaced } from "./env-source"
 import type {
@@ -272,6 +272,12 @@ export const runtimesApi = {
       listener(id, prompt)
     })
     return () => window.ipcRenderer.off("runtimes:sign-in-prompt", wrapper)
+  },
+  /** A connected plan provider stopped answering and could not be reconnected on its own. */
+  onConnectionLost: (listener: (lost: RuntimeConnectionLost) => void) => {
+    if (!window.ipcRenderer) return () => {}
+    const wrapper = window.ipcRenderer.on("runtimes:connection-lost", (payload) => listener(payload as RuntimeConnectionLost))
+    return () => window.ipcRenderer.off("runtimes:connection-lost", wrapper)
   },
   /** A turn reported new plan limits or a context window. */
   onUsage: (listener: (id: RuntimeId, usage: RuntimeUsage) => void) => {

@@ -57,6 +57,7 @@ import { VoiceCallProvider } from "@/src/components/voice-call-host"
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels"
 import { LinkRouter } from "@/src/components/link-router"
 import { FragmentToasts } from "@/src/components/fragments/fragment-toasts"
+import { RuntimeConnectionToasts } from "@/src/components/providers/runtime-connection-toasts"
 import { WidgetPanel } from "@/src/components/widgets/widget-panel"
 
 const HOVER_ZONE_WIDTH = 6
@@ -584,6 +585,8 @@ function App() {
             <LinkRouter />
             {/* Notifications scheduled by fragments: over any screen, with the fragment's icon. */}
             <FragmentToasts />
+            {/* A plan provider that lost its connection and could not be reconnected. */}
+            <RuntimeConnectionToasts />
             <RotationDialogHost />
             <SidebarProvider className="min-h-0 flex-1 overflow-hidden" open={open} onOpenChange={setOpen}>
               <Layout />

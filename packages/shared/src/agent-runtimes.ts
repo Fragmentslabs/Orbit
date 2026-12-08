@@ -188,3 +188,17 @@ export function runtimeStatusToCatalogProvider(status: RuntimeStatus): CatalogPr
     models: Object.fromEntries(status.models.map((m) => [m.id, runtimeCatalogModel(m, status.usage)])),
   }
 }
+
+/** A plan provider that was connected and could not be reconnected on its own: the app tells the person. */
+export interface RuntimeConnectionLost {
+  id: RuntimeId
+  label: string
+  /** `signed-out`: the plan's sign-in is gone; `unavailable`: the CLI is missing, outdated or lists no models. */
+  reason: 'signed-out' | 'unavailable'
+  /** The CLI's own words, when it gave any. */
+  detail?: string
+  /** Orbit can start the CLI's own sign-in from the toast. */
+  canSignIn?: boolean
+  /** That sign-in asks for a code, so it is finished in the settings. */
+  signInWithCode?: boolean
+}
