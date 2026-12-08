@@ -1303,6 +1303,9 @@
     "downloadLink": "Install now"
   },
   "branch": {
+    "pull": "Pull",
+    "push": "Push",
+    "syncFailed": "Git sync failed",
     "inUseTitle": "The {{branch}} branch is open in another worktree",
     "inUseDescription": "Git doesn't allow the same branch in two working copies at once. To work on it, switch this chat to that worktree with the worktree selector, or close it there.",
     "previous": "Previous branch",
@@ -2635,6 +2638,7 @@
     "losses": "Will be lost: {{items}}."
   },
   "worktree": {
+    "switchFailed": "Could not switch the worktree",
     "title": "Worktree",
     "main": "Main",
     "currentTitle": "This chat's worktree: {{name}}",
@@ -4684,6 +4688,29 @@
     "noSkillsInFilter": "No skills in this filter."
   },
   "peers": {
+    "git": {
+      "view_files": "Files",
+      "view_git": "Git",
+      "tab_changes": "Changes",
+      "tab_history": "Commits",
+      "refresh": "Refresh",
+      "clean": "No changes in the working tree.",
+      "noCommits": "No commits yet.",
+      "noFolder": "This chat has no project folder.",
+      "notRepo": "This folder is not a git repository on that computer.",
+      "noPatch": "No textual changes to show.",
+      "truncated": "The diff was cut at the size limit.",
+      "commit": "Commit all",
+      "commitPlaceholder": "Commit message",
+      "pushed": "pushed",
+      "local": "local",
+      "loadMore": "Load more",
+      "status_added": "added",
+      "status_modified": "modified",
+      "status_deleted": "deleted",
+      "status_untracked": "new",
+      "status_renamed": "renamed"
+    },
     "title": "Connect devices",
     "description": "Pair a phone or another computer on this network.",
     "tabPhone": "Phone",
@@ -4742,6 +4769,11 @@
       "expires": "Expires in {{seconds}}s"
     },
     "env": {
+      "banner": "Remote control of {{name}}",
+      "level_control": "Full control",
+      "level_canSend": "View and send",
+      "level_viewOnly": "View only",
+      "backToLocal": "Back to this computer",
       "local": "This computer",
       "connect": "Connect devices…",
       "label": "Environment",
@@ -4773,6 +4805,13 @@
       "sendError": "Couldn't send: {{error}}",
       "pickFolder": "Pick a folder on {{name}}",
       "useFolder": "Use this folder",
+      "folderHome": "Home",
+      "folderRecent": "Recent",
+      "folderPlaces": "Places",
+      "folderFilter": "Filter folders",
+      "folderPath": "Path on {{name}}",
+      "folderHidden": "Show hidden folders",
+      "folderNoMatch": "No folder matches.",
       "noFolder": "Choose a project folder",
       "attachmentsTooBig": "Attachments are too large to send to another computer (about 1.3 MB in total).",
       "newRoutine": "New routine on {{name}}"

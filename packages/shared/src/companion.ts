@@ -499,6 +499,8 @@ export interface SyncSnapshotResponse {
   workerConfig: WorkerConfigSnapshot
   appPrefs: AppPreferences | null
   queues: MessageQueueSnapshot
+  /** The rotations and the one chosen per chat (desktop peers; the phone reads them from /api/rotations). */
+  rotation?: RotationConfig
 }
 
 export interface GetCatalogRequest {
@@ -674,6 +676,8 @@ export interface ListDirsRequest {
   type: 'fs:list-dirs'
   /** Absolute path on the desktop — absent = the user's home. */
   path?: string
+  /** Also list the folders whose name starts with a dot (the phone never asks). */
+  hidden?: boolean
 }
 
 export interface ListDirsResponse {
@@ -683,6 +687,10 @@ export interface ListDirsResponse {
   parent: string | null
   /** Visible subdirectories (no hidden ones). */
   dirs: { name: string; path: string }[]
+  /** The user's home on that machine, for a shortcut (desktop pickers; the phone ignores it). */
+  home?: string
+  /** Where the tree starts on that machine: `/`, the drives or the mounted volumes. */
+  roots?: { name: string; path: string }[]
 }
 
 // --- Project folders: init status, git info, remote repo -----------------------

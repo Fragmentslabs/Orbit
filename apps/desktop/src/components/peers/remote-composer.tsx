@@ -177,7 +177,11 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                   />
                 ) : null}
                 {canControl ? (
-                  <ModelPicker value={state.model} onValueChange={(m) => m && remote.selectModel(m)} hideRotationOptions />
+                  <ModelPicker
+                    value={state.model}
+                    onValueChange={(m) => m && remote.selectModel(m)}
+                    rotationSource={{ rotations: remote.rotations, selectedId: remote.rotationId, onSelect: remote.selectRotation }}
+                  />
                 ) : null}
                 {canControl && kind === "code" ? (
                   <PermissionModePicker value={state.permission} onValueChange={remote.setPermission} />

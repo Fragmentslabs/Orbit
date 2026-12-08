@@ -15,7 +15,7 @@ import {
   ModelSelectorTrigger,
 } from "@/src/components/ai/model-selector"
 import { ModalityIcons } from "@/src/components/ai/modality-icons"
-import type { CatalogModel, CatalogProvider } from "@shared/chat"
+import type { CatalogModel, CatalogProvider, ModelRotation } from "@shared/chat"
 import { isRuntimeProviderId } from "@shared/agent-runtimes"
 import { KIND_TEXT, KindBadge } from "@/src/components/providers/parts"
 import type { ProviderKind } from "@/src/components/providers/connected"
@@ -44,7 +44,7 @@ const MAX_MODELS_PER_PROVIDER = 40
  * the selection comes from props, the session recents are hidden and `filter` can
  * restrict the listed models (e.g. vision only, tool_call only).
  */
-export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenChangeProp, hideTrigger, triggerClassName, value, onValueChange, filter, nullLabel, hideRotationOptions }: {
+export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenChangeProp, hideTrigger, triggerClassName, value, onValueChange, filter, nullLabel, hideRotationOptions, rotationSource }: {
   sessionId?: string
   /** External control of the dialog (used by the quick settings menu) */
   open?: boolean
@@ -66,6 +66,11 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
    * model for a slot) — showing rotation options there would be a loop.
    */
   hideRotationOptions?: boolean
+  /**
+   * Rotations of ANOTHER machine: the list, the one chosen for this chat and what to do on a
+   * choice. Without it the rotations are this machine's own (and only in the chat's own selector).
+   */
+  rotationSource?: { rotations: ModelRotation[]; selectedId: string | null; onSelect: (id: string | null) => void }
 }) {
   const { t } = useTranslation()
   const [internalOpen, setInternalOpen] = useState(false)
@@ -80,9 +85,12 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
   const onOpenChange = onOpenChangeProp ?? setInternalOpen
   // The models of the machine on screen: another desktop's own when one is the environment.
   const { catalog, connectedProviders, remote: remoteEnv, loading: providersLoading } = useEnvProviders()
-  const rotations = useModelRotationStore((s) => s.rotations)
-  const sessionRotationId = useModelRotationStore((s) => s.sessionOverrides[sessionId ?? ROTATION_DRAFT_KEY])
-  const selectRotation = useModelRotationStore((s) => s.selectRotation)
+  const localRotations = useModelRotationStore((s) => s.rotations)
+  const localRotationId = useModelRotationStore((s) => s.sessionOverrides[sessionId ?? ROTATION_DRAFT_KEY])
+  const selectLocalRotation = useModelRotationStore((s) => s.selectRotation)
+  const rotations = rotationSource?.rotations ?? localRotations
+  const sessionRotationId = rotationSource ? rotationSource.selectedId ?? undefined : localRotationId
+  const selectRotation = (id: string | null) => (rotationSource ? rotationSource.onSelect(id) : selectLocalRotation(sessionId, id))
   // Rotation chosen for this chat (trigger and highlight in the group)
   const activeRotation = sessionRotationId ? rotations.find((r) => r.id === sessionRotationId) ?? null : null
   const sessionSelected = useSessionModel(sessionId)
@@ -145,7 +153,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
     } else {
       selectModel(sessionId, providerId, modelId)
       // Model and rotation are mutually exclusive in the chat
-      selectRotation(sessionId, null)
+      selectRotation(null)
     }
     onOpenChange(false)
   }
@@ -231,7 +239,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
                 <ModelSelectorName>{nullLabel}</ModelSelectorName>
               </ModelSelectorItem>
             )}
-            {!controlled && !hideRotationOptions && !remoteEnv && rotations.length > 0 && (
+            {(rotationSource || (!controlled && !remoteEnv)) && !hideRotationOptions && rotations.length > 0 && (
               <ModelSelectorGroup heading={t("modelPicker.rotation")}>
                 {rotations.map((rotation) => {
                   const isSelectedRotation = sessionRotationId === rotation.id
@@ -242,8 +250,8 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
                         // Choosing the rotation pins the chat to it, like a model
                         // (clearing the pinned model); clicking again undoes it.
                         const isSelected = sessionRotationId === rotation.id
-                        if (!isSelected) clearModel(sessionId ?? ROTATION_DRAFT_KEY)
-                        selectRotation(sessionId, isSelected ? null : rotation.id)
+                        if (!isSelected && !rotationSource) clearModel(sessionId ?? ROTATION_DRAFT_KEY)
+                        selectRotation(isSelected ? null : rotation.id)
                         onOpenChange(false)
                       }}
                       value={`${rotation.name} ${t("modelPicker.rotation")}`}

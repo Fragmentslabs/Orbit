@@ -180,7 +180,7 @@ export function WorktreeSelector({
   )
 }
 
-function WorktreeRow({
+export function WorktreeRow({
   worktree: w,
   current,
   onChoose,

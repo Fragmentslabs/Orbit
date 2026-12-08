@@ -1303,6 +1303,9 @@
     "downloadLink": "Instale agora"
   },
   "branch": {
+    "pull": "Pull",
+    "push": "Push",
+    "syncFailed": "Falha ao sincronizar o git",
     "inUseTitle": "O branch {{branch}} está aberto em outro worktree",
     "inUseDescription": "O git não deixa o mesmo branch em duas cópias de trabalho ao mesmo tempo. Para trabalhar nele, troque este chat para aquele worktree pelo seletor de worktree, ou feche-o lá.",
     "previous": "Ramo anterior",
@@ -2635,6 +2638,7 @@
     "losses": "Será perdido: {{items}}."
   },
   "worktree": {
+    "switchFailed": "Não foi possível trocar de worktree",
     "title": "Worktree",
     "main": "Principal",
     "currentTitle": "Worktree deste chat: {{name}}",
@@ -4684,6 +4688,29 @@
     "noSkillsInFilter": "Nenhuma skill neste filtro."
   },
   "peers": {
+    "git": {
+      "view_files": "Arquivos",
+      "view_git": "Git",
+      "tab_changes": "Alterações",
+      "tab_history": "Commits",
+      "refresh": "Atualizar",
+      "clean": "Nenhuma alteração na árvore de trabalho.",
+      "noCommits": "Ainda não há commits.",
+      "noFolder": "Este chat não tem pasta de projeto.",
+      "notRepo": "Esta pasta não é um repositório git naquele computador.",
+      "noPatch": "Nenhuma alteração em texto para mostrar.",
+      "truncated": "O diff foi cortado no limite de tamanho.",
+      "commit": "Commitar tudo",
+      "commitPlaceholder": "Mensagem do commit",
+      "pushed": "enviado",
+      "local": "local",
+      "loadMore": "Carregar mais",
+      "status_added": "novo",
+      "status_modified": "alterado",
+      "status_deleted": "removido",
+      "status_untracked": "novo",
+      "status_renamed": "renomeado"
+    },
     "title": "Conectar dispositivos",
     "description": "Pareie um celular ou outro computador desta rede.",
     "tabPhone": "Celular",
@@ -4742,6 +4769,11 @@
       "expires": "Expira em {{seconds}}s"
     },
     "env": {
+      "banner": "Controlando {{name}}",
+      "level_control": "Controle total",
+      "level_canSend": "Ver e enviar",
+      "level_viewOnly": "Somente leitura",
+      "backToLocal": "Voltar a este computador",
       "local": "Este computador",
       "connect": "Conectar dispositivos…",
       "label": "Ambiente",
@@ -4773,6 +4805,13 @@
       "sendError": "Não foi possível enviar: {{error}}",
       "pickFolder": "Escolher pasta em {{name}}",
       "useFolder": "Usar esta pasta",
+      "folderHome": "Início",
+      "folderRecent": "Recentes",
+      "folderPlaces": "Locais",
+      "folderFilter": "Filtrar pastas",
+      "folderPath": "Caminho em {{name}}",
+      "folderHidden": "Mostrar pastas ocultas",
+      "folderNoMatch": "Nenhuma pasta corresponde.",
       "noFolder": "Escolher pasta do projeto",
       "attachmentsTooBig": "Os anexos são grandes demais para enviar a outro computador (cerca de 1,3 MB no total).",
       "newRoutine": "Nova rotina em {{name}}"

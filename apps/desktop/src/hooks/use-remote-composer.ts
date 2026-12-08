@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import type { PermissionMode, QueuedMessage, SendMessageOptions } from "@shared/chat"
+import type { ModelRotation, PermissionMode, QueuedMessage, SendMessageOptions } from "@shared/chat"
 import type { ChatModeKey, SyncSnapshotResponse } from "@shared/companion"
 import { peersApi } from "@/src/lib/ipc"
 import { useEnvProviders } from "@/src/hooks/use-env-providers"
@@ -33,6 +33,8 @@ import type { SelectedModel } from "@/src/stores/provider-store"
 
 interface Draft {
   model?: SelectedModel
+  /** undefined = untouched, null = explicitly none. */
+  rotation?: string | null
   modes: Partial<Record<ChatModeKey, boolean>>
   permission?: PermissionMode
   thinking?: { enabled: boolean; variantId?: string }
@@ -40,6 +42,7 @@ interface Draft {
 }
 
 const NO_DRAFT: Draft = { modes: {} }
+const NO_ROTATIONS: ModelRotation[] = []
 
 export function useRemoteComposer(peerId: string, sessionId: string | undefined, kind: ComposerKind, canControl: boolean) {
   const stored = useRemoteSyncStore((s) => s.byPeer[peerId])
@@ -58,6 +61,7 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   const draftMode = !sessionId
 
   const model = (draftMode && draft.model) || remoteModel(sync, sessionId, defaultModel)
+  const rotationId = draftMode ? draft.rotation ?? null : sync.rotation?.sessionOverrides[sessionId] ?? null
   const info = remoteModelInfo(catalog, model)
   const modes = useMemo(() => {
     const out: Record<string, boolean> = {}
@@ -78,13 +82,29 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
 
   const request = useCallback((payload: { type: string; [key: string]: unknown }) => peersApi.request(peerId, payload).catch(() => {}), [peerId])
 
+  /** Pins the chat to a rotation of that machine (null = back to the model). It lives in that machine's renderer. */
+  const selectRotation = useCallback(
+    (id: string | null) => {
+      if (!sessionId) return setDraft((d) => ({ ...d, rotation: id }))
+      const current = sync.rotation ?? { rotations: [], sessionOverrides: {} }
+      const sessionOverrides = { ...current.sessionOverrides }
+      if (id) sessionOverrides[sessionId] = id
+      else delete sessionOverrides[sessionId]
+      apply(peerId, { type: "rotation:change", config: { ...current, sessionOverrides } })
+      void request({ type: "rotation:select", rotationId: id, sessionId })
+    },
+    [sessionId, peerId, sync.rotation, apply, request],
+  )
+
   const selectModel = useCallback(
     (next: SelectedModel) => {
+      // A model and a rotation exclude each other: picking a model leaves the rotation.
+      if (rotationId) selectRotation(null)
       if (!sessionId) return setDraft((d) => ({ ...d, model: next }))
       apply(peerId, { type: "session:model-change", overrides: { ...sync.models, [sessionId]: next } })
       void request({ type: "models:select", ...next, sessionId })
     },
-    [sessionId, peerId, sync.models, apply, request],
+    [sessionId, peerId, sync.models, apply, request, rotationId, selectRotation],
   )
 
   const setMode = useCallback(
@@ -128,6 +148,7 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   const commitDraft = useCallback(
     async (id: string) => {
       const jobs: Promise<unknown>[] = []
+      if (draft.rotation) jobs.push(request({ type: "rotation:select", rotationId: draft.rotation, sessionId: id }))
       if (draft.model) jobs.push(request({ type: "models:select", ...draft.model, sessionId: id }))
       for (const [mode, value] of Object.entries(draft.modes)) jobs.push(request({ type: "modes:select", mode, value, sessionId: id }))
       if (draft.permission) jobs.push(request({ type: "session:prefs-select", sessionId: id, permission: draft.permission }))
@@ -175,6 +196,9 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
     info,
     thinking,
     selectModel,
+    rotations: sync.rotation?.rotations ?? NO_ROTATIONS,
+    rotationId,
+    selectRotation,
     setMode,
     setThinking,
     setPermission,

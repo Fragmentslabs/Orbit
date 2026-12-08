@@ -1,4 +1,5 @@
 import type { AppPreferences, MessageQueueSnapshot, SyncSnapshotResponse } from '@shared/companion'
+import { getRotationConfigCache } from './model-rotation'
 import {
   getSessionModelsCache,
   getSessionModesCache,
@@ -24,5 +25,6 @@ export function buildSyncSnapshot(own: { queues: MessageQueueSnapshot; appPrefs:
     workerConfig: getWorkerConfigCache(),
     appPrefs: own.appPrefs,
     queues: own.queues,
+    rotation: getRotationConfigCache(),
   }
 }

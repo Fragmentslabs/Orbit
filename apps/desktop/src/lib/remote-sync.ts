@@ -19,6 +19,7 @@ export const EMPTY_SYNC: RemoteSync = {
   workerConfig: { workerModel: null, workerReasoning: null, visionModel: null },
   appPrefs: null,
   queues: {},
+  rotation: { rotations: [], sessionOverrides: {} },
 }
 
 export function applySyncEvent(sync: RemoteSync, event: PeerSyncEvent): RemoteSync {
@@ -37,6 +38,8 @@ export function applySyncEvent(sync: RemoteSync, event: PeerSyncEvent): RemoteSy
       return { ...sync, workerConfig: event.config }
     case "prefs:change":
       return { ...sync, appPrefs: event.prefs }
+    case "rotation:change":
+      return { ...sync, rotation: event.config }
     case "queue:change":
       return { ...sync, queues: event.queues }
     default:
