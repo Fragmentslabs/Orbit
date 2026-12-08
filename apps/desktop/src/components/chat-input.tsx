@@ -47,6 +47,7 @@ import { useBrainEnabled, useBrainPrefs, useChatContext, useSkillHints } from "@
 import { useMessageQueueStore } from "@/src/stores/message-queue-store"
 import { useModeActive, useModeOverrides } from "@/src/stores/mode-overrides"
 import { useComputerMode } from "@/src/stores/computer-mode"
+import { toggleComputerMode } from "@/src/stores/computer-setup"
 import { usePanelStore } from "@/src/stores/panel-store"
 import { useSessionStore } from "@/src/stores/session-store"
 import { useSettingsUi } from "@/src/stores/settings-ui"
@@ -171,9 +172,9 @@ export function ChatInput({ onSubmit, status, onStop, sessionId, draftKey, onPro
         setVisionConfigOpen(true)
       },
     },
-    // Computer: only appears with the Preferences switch on.
+    // Computer: always offered; the first use goes through the setup dialog.
     ...(computer.visible
-      ? [{ icon: Monitor, label: t("input.modes.computer.label"), active: computer.active, onChange: (v: boolean) => setModeActive("computer", sessionId, v) }]
+      ? [{ icon: Monitor, label: t("input.modes.computer.label"), active: computer.active, onChange: () => void toggleComputerMode(sessionId, computer.active) }]
       : []),
   ], [web, setWeb, simple, brain, vision, visionModel, computer.visible, computer.active, sessionId, setBrainEnabled, setSimple, setModeActive, setVisionConfigOpen, t])
 
@@ -506,15 +507,15 @@ export function ChatInput({ onSubmit, status, onStop, sessionId, draftKey, onPro
               iconOnly={modeLabelStyle === "icon"}
             />
           )}
-          {/* Computer: in the bar only if enabled in Appearance (default: hidden) and
-              with the Preferences → Computer switch on. */}
+          {/* Computer: always offered on supported platforms (unless hidden in Appearance);
+              the first click opens the permissions setup. */}
           {computer.visible && modesInRow.includes("computer") && (
             <ModeToggle
               icon={Monitor}
               label={t("input.modes.computer.label")}
               description={t("input.modes.computer.description")}
               active={computer.active}
-              onToggle={() => setModeActive("computer", sessionId, !computer.active)}
+              onToggle={() => void toggleComputerMode(sessionId, computer.active)}
               onConfig={() => openSettings("computer")}
               iconOnly={modeLabelStyle === "icon"}
             />

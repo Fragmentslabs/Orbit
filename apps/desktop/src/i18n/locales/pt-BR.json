@@ -4691,6 +4691,14 @@
     }
   },
   "computer": {
+    },
+    "setup": {
+      "title": "Configurar o modo Computador",
+      "description": "O Orbit precisa de duas permissões para ver a tela e agir nos apps. Você pode desligar ou ajustar quando quiser em Preferências → Computador.",
+      "accessibilityWhy": "Lê os apps e envia cliques e teclas.",
+      "screenWhy": "Tira as capturas de tela para o agente saber onde clicar.",
+      "enable": "Ligar o modo Computador",
+      "moreSettings": "Mais configurações"
     "chip": {
       "controlling": "Controlando {{app}}",
       "stop": "Parar",

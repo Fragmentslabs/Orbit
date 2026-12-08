@@ -28,9 +28,9 @@ export const MODE_IDS = [
 export type ModeId = (typeof MODE_IDS)[number]
 /** "brain" stays out of the bar by default: the Memory mode also comes
  *  disabled by default in the preferences (model-mode-prefs) — it only goes into the
- *  bar if the user enables it here or in the "+" menu. "computer" too: besides
- *  being opt-in in Preferences → Computer, controlling the computer is not an
- *  everyday mode, and whoever wants the shortcut in the bar turns it on in Appearance. */
+ *  bar if the user enables it here or in the "+" menu. "computer" is in the bar by
+ *  default so the feature is discoverable: its first click opens the permissions
+ *  setup, and the real opt-in is the consent given there. */
 export const DEFAULT_MODES_IN_ROW: ModeId[] = [
   "search",
   "browser",
@@ -40,6 +40,7 @@ export const DEFAULT_MODES_IN_ROW: ModeId[] = [
   "orchestra",
   "loop",
   "vision",
+  "computer",
 ]
 
 export type TabClosePosition = "left" | "right"

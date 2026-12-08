@@ -49,6 +49,7 @@ import { useSessionDragAndDrop } from "@/src/components/session-drag"
 import { ensureAgentBrowser, evictInactiveWebviews } from "@/src/components/browser/webview-session"
 import { TitleBar } from "@/src/components/titlebar"
 import { SettingsDialogHost } from "@/src/components/settings-dialog"
+import { ComputerSetupDialog } from "@/src/components/computer-setup-dialog"
 import { RotationDialogHost } from "@/src/components/models/rotation-dialog"
 import { WorkspaceSearchDialog } from "@/src/components/workspace-search-dialog"
 import { useWorkspaceSearchStore } from "@/src/stores/workspace-search-store"
@@ -582,6 +583,7 @@ function App() {
             <ChatSearch open={searchOpen} onOpenChange={setSearchOpen} />
             <WorkspaceSearchDialog />
             <SettingsDialogHost />
+            <ComputerSetupDialog />
             <LinkRouter />
             {/* Notifications scheduled by fragments: over any screen, with the fragment's icon. */}
             <FragmentToasts />

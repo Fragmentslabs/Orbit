@@ -4665,6 +4665,14 @@
     }
   },
   "computer": {
+    },
+    "setup": {
+      "title": "Set up Computer mode",
+      "description": "Orbit needs two permissions to see the screen and act on apps. You can turn it off or change it any time in Preferences → Computer.",
+      "accessibilityWhy": "Reads apps and sends clicks and keys.",
+      "screenWhy": "Takes the screenshots so the agent knows where to click.",
+      "enable": "Turn on Computer mode",
+      "moreSettings": "More settings"
     "chip": {
       "controlling": "Controlling {{app}}",
       "stop": "Stop",
