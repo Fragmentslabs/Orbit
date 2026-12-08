@@ -4313,7 +4313,24 @@
       "needsModel": "Baixe um modelo de fala em Configurações → Voz.",
       "setupModel": "Configure o ditado em Configurações → Voz.",
       "polished": "Texto refinado",
-      "undoPolish": "Desfazer"
+      "undoPolish": "Desfazer",
+      "setup": {
+        "title": "Configurar voz",
+        "subtitle": "Só desta vez. Isso também libera a chamada de voz.",
+        "mic": {
+          "granted": "Microfone liberado",
+          "prompt": "O Orbit pede o microfone no primeiro uso",
+          "denied": "Microfone bloqueado. Libere nas configurações do sistema."
+        },
+        "model": "Modelo de transcrição (ditado e chamada)",
+        "tts": "Modelo de voz",
+        "preparing": "Preparando o modelo…",
+        "failed": "Não foi possível baixar o modelo. Tente de novo.",
+        "more": "Mais opções",
+        "later": "Agora não",
+        "start": "Baixar e ativar",
+        "cancel": "Cancelar"
+      }
     },
     "call": {
       "start": "Iniciar chamada de voz",

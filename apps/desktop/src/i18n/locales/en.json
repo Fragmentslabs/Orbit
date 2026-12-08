@@ -4287,7 +4287,24 @@
       "needsModel": "Download a speech model in Settings → Voice.",
       "setupModel": "Set up dictation in Settings → Voice.",
       "polished": "Text polished",
-      "undoPolish": "Undo"
+      "undoPolish": "Undo",
+      "setup": {
+        "title": "Set up voice",
+        "subtitle": "Just this once. This also unlocks voice calls.",
+        "mic": {
+          "granted": "Microphone allowed",
+          "prompt": "Orbit will ask for the microphone on first use",
+          "denied": "Microphone blocked. Allow it in system settings."
+        },
+        "model": "Transcription model (dictation and calls)",
+        "tts": "Voice model",
+        "preparing": "Preparing the model…",
+        "failed": "Couldn't download the model. Try again.",
+        "more": "More options",
+        "later": "Not now",
+        "start": "Download and enable",
+        "cancel": "Cancel"
+      }
     },
     "call": {
       "start": "Start voice call",

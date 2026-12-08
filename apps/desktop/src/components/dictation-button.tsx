@@ -22,6 +22,8 @@ import { useSettingsUi } from "@/src/stores/settings-ui"
 import { useVoiceActivity } from "@/src/stores/voice-activity"
 import { cn } from "@/lib/utils"
 import { Hint } from "@/components/ui/hint"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { DictationSetup } from "@/src/components/dictation-setup"
 import { Truncate } from "@/components/ui/truncated-text"
 
 /**
@@ -213,17 +215,24 @@ export function DictationButton({ className, sessionId }: { className?: string; 
   // click (or Space/Enter) leads to the download, instead of dictating.
   const openVoiceSettings = useCallback(() => openSettings("voice"), [openSettings])
 
-  /**
-   * Opens Preferences on the voice tab — it is what the button does with whoever has no
-   * model yet. It runs on the CLICK (release), not on `pointerdown`, on purpose: the
-   * modal mounts under the still pressed pointer, and the `click` the
-   * browser fires on release falls OUTSIDE it. Base UI dismisses on `click`
-   * (`useDismiss`), so the modal opened and closed in the same gesture.
-   */
-  const openVoiceSettingsOnClick = useCallback(() => {
-    if (!needsModel) return
+  // First-use setup: a popover anchored on the button (see `DictationSetup`). It opens on the
+  // CLICK (the trigger's own toggle), never on `pointerdown`: opening under a pressed pointer
+  // let the release's `click` dismiss it in the same gesture.
+  const [setupOpen, setSetupOpen] = useState(false)
+  const closeSetup = useCallback(() => setSetupOpen(false), [])
+  const moreOptions = useCallback(() => {
+    setSetupOpen(false)
     openVoiceSettings()
-  }, [needsModel, openVoiceSettings])
+  }, [openVoiceSettings])
+  // The setup finished (or the model became usable another way): nothing left to show.
+  useEffect(() => {
+    if (!needsModel) setSetupOpen(false)
+  }, [needsModel])
+  // Downloads and extraction end in main: re-read the target state when it says so.
+  useEffect(() => {
+    if (!dictationSupported()) return
+    return voiceApi.onStatusChanged(() => refreshStatus())
+  }, [refreshStatus])
 
   const beginPress = useCallback(() => {
     // Dictation anchor: what was already in the field at this instant.
@@ -376,36 +385,41 @@ export function DictationButton({ className, sessionId }: { className?: string; 
             </span>
           </Truncate>
       )}
-      <Hint label={title}>
-        <button
-          type="button"
-          aria-label={needsModel ? t("voice.stt.setupModel") : t("voice.stt.dictate")}
-          aria-pressed={active}
-
-          onPointerDown={press}
-          onPointerUp={endPress}
-          onPointerCancel={endPress}
-          onLostPointerCapture={endPress}
-          /* With no dictation target, what opens Preferences is the CLICK (release) and
-             not the press — see `openVoiceSettingsOnClick`. */
-          onClick={openVoiceSettingsOnClick}
-          onKeyDown={keyDown}
-          onKeyUp={(event) => {
-            if (event.key === " " || event.key === "Enter") endPress()
-          }}
-          onContextMenu={(event) => event.preventDefault()}
-          className={cn(
-            "flex size-7 shrink-0 touch-none items-center justify-center rounded-md text-muted-foreground transition-colors select-none",
-            "hover:bg-muted hover:text-foreground",
-            // While recording, the hover does not "turn off" the red: it keeps saying that it is listening.
-            active && "animate-pulse bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive",
-            Boolean(error) && !active && "text-destructive hover:text-destructive",
-            className,
-          )}
-        >
-          <Mic className="size-4" />
-        </button>
-      </Hint>
+      <Popover open={setupOpen && needsModel} onOpenChange={(next) => setSetupOpen(next && needsModel)}>
+        <Hint label={title} disabled={setupOpen}>
+          <PopoverTrigger
+            render={
+              <button
+                type="button"
+                aria-label={needsModel ? t("voice.stt.setupModel") : t("voice.stt.dictate")}
+                aria-pressed={active}
+                onPointerDown={press}
+                onPointerUp={endPress}
+                onPointerCancel={endPress}
+                onLostPointerCapture={endPress}
+                onKeyDown={keyDown}
+                onKeyUp={(event) => {
+                  if (event.key === " " || event.key === "Enter") endPress()
+                }}
+                onContextMenu={(event) => event.preventDefault()}
+                className={cn(
+                  "flex size-7 shrink-0 touch-none items-center justify-center rounded-md text-muted-foreground transition-colors select-none",
+                  "hover:bg-muted hover:text-foreground",
+                  // While recording, the hover does not "turn off" the red: it keeps saying that it is listening.
+                  active && "animate-pulse bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive",
+                  Boolean(error) && !active && "text-destructive hover:text-destructive",
+                  className,
+                )}
+              >
+                <Mic className="size-4" />
+              </button>
+            }
+          />
+        </Hint>
+        <PopoverContent side="top" align="end" sideOffset={8} className="w-80">
+          <DictationSetup onDone={closeSetup} onMoreOptions={moreOptions} />
+        </PopoverContent>
+      </Popover>
     </div>
   )
 }
