@@ -332,7 +332,7 @@ function CallStartButton({
         setPanel(next && !ready ? "setup" : null)
       }}
     >
-      <Hint label={ready ? `${label} · ${t("voice.quickHint")}` : label} disabled={panel !== null} delay={300}>
+      <Hint label={label} description={ready ? t("voice.quickHint") : undefined} disabled={panel !== null} delay={300}>
         <PopoverTrigger
           render={
             <button

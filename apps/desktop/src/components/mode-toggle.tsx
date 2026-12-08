@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { HintBody } from "@/components/ui/hint"
 import { cn } from "@/lib/utils"
 
 /**
@@ -72,10 +73,7 @@ export function ModeToggle({
           )}
         </TooltipTrigger>
         <TooltipContent side="top" align="center" sideOffset={6}>
-          {description}
-          {onConfig && (
-            <span className="mt-1 block opacity-70">{t("input.modes.configureHint")}</span>
-          )}
+          <HintBody label={label} lines={[description, onConfig && t("input.modes.configureHint")]} />
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

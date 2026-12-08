@@ -67,7 +67,7 @@ export function ToolsPopoverView({ servers, selection, onChange, iconOnly }: {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Hint label={t("toolsPopover.title")} side="top" delay={300} disabled={open}>
+      <Hint label={t("toolsPopover.title")} description={t("toolsPopover.quickHint")} side="top" delay={300} disabled={open}>
       <PopoverTrigger
         render={
           <button

@@ -7,6 +7,8 @@ interface HintProps {
   label: string
   side?: "top" | "right" | "bottom" | "left"
   align?: "start" | "center" | "end"
+  /** Secondary line(s) under the label, muted: what the control does, or a hidden gesture such as "right-click to adjust". */
+  description?: string
   /** Does not open the tooltip — for text that only needs it when it is cut. */
   disabled?: boolean
   /** Does not inject `aria-label`: for text already visible, whose name comes from the content. */
@@ -38,7 +40,22 @@ interface HintProps {
  * invisible. Compose the other way around: `<Hint…><DropdownMenuTrigger
  * render={<button>{content}</button>} /></Hint>` — then both triggers end up on the same node.
  */
-function Hint({ label, side = "bottom", align, disabled, injectName = true, delay, children }: HintProps) {
+/** Tooltip body: the label on top, the explanatory lines stacked below it. The tooltip is an inline flex row, so without the column wrapper the lines would sit side by side. */
+function HintBody({ label, lines }: { label: string; lines?: (string | undefined | false)[] }) {
+  const extra = (lines ?? []).filter((line): line is string => !!line)
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span className="font-medium">{label}</span>
+      {extra.map((line) => (
+        <span key={line} className="text-[11px] leading-snug opacity-70">
+          {line}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function Hint({ label, description, side = "bottom", align, disabled, injectName = true, delay, children }: HintProps) {
   if (!label) return children
 
   const hasName = Boolean((children.props as { "aria-label"?: string })?.["aria-label"])
@@ -48,11 +65,11 @@ function Hint({ label, side = "bottom", align, disabled, injectName = true, dela
     <Tooltip disabled={disabled}>
       <TooltipTrigger render={children} {...name} />
       <TooltipContent side={side} align={align}>
-        {label}
+        {description ? <HintBody label={label} lines={[description]} /> : label}
       </TooltipContent>
     </Tooltip>
   )
   return delay === undefined ? tooltip : <TooltipProvider delay={delay}>{tooltip}</TooltipProvider>
 }
 
-export { Hint }
+export { Hint, HintBody }

@@ -420,7 +420,7 @@ export function DictationButton({ className, sessionId }: { className?: string; 
           setPanel(next && needsModel ? "setup" : null)
         }}
       >
-        <Hint label={hinted ? `${title} · ${t("voice.quickHint")}` : title} disabled={panel !== null} delay={300}>
+        <Hint label={title} description={hinted ? t("voice.quickHint") : undefined} disabled={panel !== null} delay={300}>
           <PopoverTrigger
             render={
               <button

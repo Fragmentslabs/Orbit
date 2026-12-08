@@ -1420,6 +1420,7 @@
     "done": "Concluir"
   },
   "toolsPopover": {
+    "quickHint": "Clique com o botão direito para gerenciar MCP e skills",
     "label": "Ferramentas",
     "title": "Ferramentas MCP",
     "scope": "nesta conversa",

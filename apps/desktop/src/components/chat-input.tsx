@@ -515,6 +515,7 @@ export function ChatInput({ onSubmit, status, onStop, sessionId, draftKey, onPro
               description={t("input.modes.computer.description")}
               active={computer.active}
               onToggle={() => setModeActive("computer", sessionId, !computer.active)}
+              onConfig={() => openSettings("computer")}
               iconOnly={modeLabelStyle === "icon"}
             />
           )}

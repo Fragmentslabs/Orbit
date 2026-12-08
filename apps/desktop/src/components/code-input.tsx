@@ -793,6 +793,7 @@ export function CodeInput({ onSubmit, status, onStop, hasMessages, sessionId, on
               description={t("input.modes.computer.description")}
               active={computer.active}
               onToggle={() => setModeActive("computer", sessionId, !computer.active)}
+              onConfig={() => openSettings("computer")}
               iconOnly={modeLabelStyle === "icon"}
             />
           )}

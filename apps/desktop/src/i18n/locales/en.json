@@ -1420,6 +1420,7 @@
     "done": "Done"
   },
   "toolsPopover": {
+    "quickHint": "Right-click to manage MCP and skills",
     "label": "Tools",
     "title": "MCP tools",
     "scope": "this conversation",
