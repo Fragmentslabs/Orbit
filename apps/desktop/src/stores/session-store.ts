@@ -377,6 +377,32 @@ function emitSessionEvent(id: string) {
   if (session) emitChatEvent({ type: "session", sessionId: id, session })
 }
 
+/** Open chat per mode, persisted so a reload — an HMR full reload in dev, a crashed
+ *  renderer, a window rebuilt on wake — comes back to it instead of the new-chat screen. */
+const ACTIVE_IDS_KEY = "orbit-active-sessions"
+
+/** Panels and the overlay have their own store but share the same localStorage: only the
+ *  main window restores and writes the open chat, or the overlay's choice would
+ *  overwrite the one on the window. */
+function isAppWindow(): boolean {
+  return typeof window !== "undefined" && !/(computer-panels|overlay)\.html/.test(window.location.pathname)
+}
+
+function loadSavedActiveIds(): Record<SessionMode, string | null> {
+  if (isAppWindow()) {
+    try {
+      const raw = localStorage.getItem(ACTIVE_IDS_KEY)
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<Record<SessionMode, string | null>>
+        return { chat: saved?.chat ?? null, code: saved?.code ?? null }
+      }
+    } catch {
+      // corrupted JSON or no localStorage: no chat is restored
+    }
+  }
+  return { chat: null, code: null }
+}
+
 export const useSessionStore = create<SessionState>((set, get) => ({
   initialized: false,
   sessions: [],
@@ -391,7 +417,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   dismissRevertNotice: () => set({ revertNotice: null }),
   clearSuggestion: (sessionId) =>
     set((state) => (state.suggestions[sessionId] ? { suggestions: { ...state.suggestions, [sessionId]: undefined } } : state)),
-  activeIds: { chat: null, code: null },
+  activeIds: loadSavedActiveIds(),
   pendingFolderId: null,
   pendingProfile: null,
   orchestration: {},
@@ -423,6 +449,17 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       for (const f of folders) folderById.set(f.id, f)
       return { sessions: mergedSessions, folders: [...folderById.values()] }
     })
+
+    // The restored id may point to a chat deleted while the window was gone (deleted on
+    // another desktop, from the mobile): drop it instead of opening a session that no
+    // longer exists.
+    const knownIds = new Set(get().sessions.map((s) => s.id))
+    const savedIds = get().activeIds
+    const restoredIds = {
+      chat: savedIds.chat && knownIds.has(savedIds.chat) ? savedIds.chat : null,
+      code: savedIds.code && knownIds.has(savedIds.code) ? savedIds.code : null,
+    }
+    if (restoredIds.chat !== savedIds.chat || restoredIds.code !== savedIds.code) set({ activeIds: restoredIds })
 
     // Folders from before the workspace memory (or whose first chat has already been
     // deleted) get theirs on this first load: from the OLDEST chat that
@@ -2093,3 +2130,15 @@ function learnFolderWorkspace(
   persistFolders(next)
   emitChatEvent({ type: "folders", folders: next })
 }
+
+// Every change of the open chat is written, so `initialize` can restore it (see
+// loadSavedActiveIds). Only the main window writes: the overlay and the panels share
+// the same localStorage but are not the workspace.
+useSessionStore.subscribe((state, previous) => {
+  if (state.activeIds === previous.activeIds || !isAppWindow()) return
+  try {
+    localStorage.setItem(ACTIVE_IDS_KEY, JSON.stringify(state.activeIds))
+  } catch {
+    // no storage (quota/private mode): the open chat lives only until the reload
+  }
+})
