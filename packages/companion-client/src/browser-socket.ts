@@ -15,5 +15,6 @@ export function openBrowserSocket(url: string, events: SocketEvents): CoreSocket
     close: () => ws.close(),
     isOpen: () => ws.readyState === WebSocket.OPEN,
     isConnecting: () => ws.readyState === WebSocket.CONNECTING,
+    bufferedAmount: () => ws.bufferedAmount,
   }
 }

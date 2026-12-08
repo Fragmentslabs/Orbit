@@ -37,6 +37,15 @@ export function lastSendInput(sessionId: string): SendMessageInput | null {
   return lastInputs.get(sessionId) ?? null
 }
 
+/**
+ * A voice call turn runs with reasoning OFF: thinking time is dead air on a call, and
+ * the saved preference is left alone because only this turn's copy of the input changes.
+ */
+export function withVoiceCallReasoningOff(input: SendMessageInput): SendMessageInput {
+  if (!input.options.voiceCall || !input.options.reasoning?.enabled) return input
+  return { ...input, options: { ...input.options, reasoning: { enabled: false } } }
+}
+
 /** Applies the mode's rules and hands it to the corresponding engine. */
 export async function dispatchSend(win: BrowserWindow, input: SendMessageInput): Promise<void> {
   lastInputs.set(input.sessionId, input)
@@ -50,6 +59,7 @@ export async function dispatchSend(win: BrowserWindow, input: SendMessageInput):
   // those options, so it has to be applied before it — not only inside the engine.
   const profile = await profileOf(input.sessionId).catch(() => null)
   if (profile) input = restrictInput(input, profile)
+  input = withVoiceCallReasoningOff(input)
   // Name the chat HERE, before the routing: it is the only point every origin
   // goes through (desktop, companion, Orchestra, Loop) and it runs before the
   // attachment preprocessing, which can take tens of seconds. The title used to

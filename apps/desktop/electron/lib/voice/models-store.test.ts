@@ -9,7 +9,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
  * If either of them changes the path or the "installed" rule, the model downloads and
  * never shows up as ready — or worse, the engine thinks it can transcribe with
  * a half-written file. These tests pin the layout and the two completeness
- * rules (exact size of the whisper file; package extracted + VAD).
+ * rules (exact size of the whisper file; the four Parakeet files + VAD).
  */
 
 const userData = path.join(os.tmpdir(), `orbit-voice-store-${process.pid}`)
@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
 }))
 
 const store = await import('./models-store')
-const { getSttModel, PARAKEET_DIR } = await import('./catalog')
+const { getSttModel, sttFilesOf } = await import('./catalog')
 
 const modelsDir = path.join(userData, 'voice', 'models')
 
@@ -46,10 +46,13 @@ describe('paths', () => {
     expect(store.modelFileFor(def)).toBe(path.join(modelsDir, 'whisper-tiny', 'ggml-tiny.bin'))
   })
 
-  it('the Parakeet package lands in its own folder with the URL name', () => {
+  it('the Parakeet files land in <id>/model/, where the engine reads them', () => {
     const def = getSttModel('parakeet-tdt-0.6b-v3')!
-    expect(store.modelFileFor(def)).toBe(
-      path.join(modelsDir, 'parakeet-tdt-0.6b-v3', `${PARAKEET_DIR}.tar.bz2`),
+    expect(store.parakeetFilesDir()).toBe(path.join(modelsDir, 'parakeet-tdt-0.6b-v3', 'model'))
+    expect(def.files.map((f) => store.modelFilePath(def, f.path))).toEqual(
+      ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'].map((name) =>
+        path.join(store.parakeetFilesDir(), name),
+      ),
     )
   })
 
@@ -68,14 +71,15 @@ describe('file completeness', () => {
   it('a missing model is not installed', () => {
     expect(store.isWhisperModelInstalled('whisper-tiny')).toBe(false)
     expect(store.whisperInstalledIds()).toEqual([])
-    expect(store.parakeetArchiveComplete()).toBe(false)
+    expect(store.parakeetFilesComplete()).toBe(false)
     expect(store.isParakeetReady()).toBe(false)
   })
 
   it('fileComplete requires the EXACT size (truncated and oversized do not count)', async () => {
     // Synthetic def (small bytes) so as not to create a 78 MB file in /tmp:
     // the rule under test is the same one the core downloader uses.
-    const def = { ...getSttModel('whisper-tiny')!, bytes: 10 }
+    const tiny = getSttModel('whisper-tiny')!
+    const def = { ...tiny, bytes: 10, files: [{ ...tiny.files[0], bytes: 10 }] }
     const file = store.modelFileFor(def)
     await fsp.mkdir(path.dirname(file), { recursive: true })
 
@@ -89,34 +93,52 @@ describe('file completeness', () => {
     expect(store.fileComplete(def)).toBe(false)
   })
 
-  it('the Parakeet is ready only with the four files and the whole VAD', async () => {
-    const files = store.parakeetFilesDir()
-    await fsp.mkdir(files, { recursive: true })
-    for (const name of ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']) {
-      await fsp.writeFile(path.join(files, name), Buffer.from('x'))
+  /** Writes the four Parakeet files with the sizes the catalog expects (sparse, so it costs no disk). */
+  async function writeParakeetFiles(sizeDelta = 0): Promise<void> {
+    const def = getSttModel('parakeet-tdt-0.6b-v3')!
+    for (const file of sttFilesOf(def)) {
+      const target = store.modelFilePath(def, file.path)
+      await fsp.mkdir(path.dirname(target), { recursive: true })
+      const handle = await fsp.open(target, 'w')
+      await handle.truncate(file.bytes + sizeDelta)
+      await handle.close()
     }
+  }
+
+  it('the Parakeet is ready only with the four files at their EXACT size and the whole VAD', async () => {
+    await writeParakeetFiles()
+    expect(store.parakeetFilesComplete()).toBe(true)
     // Without the VAD it is not possible yet.
     expect(store.isParakeetReady()).toBe(false)
 
     await fsp.writeFile(store.sileroVadPath(), Buffer.alloc(643854))
     expect(store.isParakeetReady()).toBe(true)
   })
+
+  it('files left by an older revision (different size) do not count as installed', async () => {
+    await writeParakeetFiles(41388)
+    await fsp.writeFile(store.sileroVadPath(), Buffer.alloc(643854))
+    expect(store.parakeetFilesComplete()).toBe(false)
+    expect(store.isParakeetReady()).toBe(false)
+  })
 })
 
-describe('Parakeet package extraction', () => {
-  it('with no downloaded package, extraction refuses with the reason (no tar blow-up)', async () => {
-    await expect(store.ensureParakeetExtracted()).rejects.toThrow(/has not been downloaded/)
+describe('Parakeet preparation', () => {
+  it('with no downloaded files, the preparation refuses with the reason', async () => {
+    await expect(store.ensureParakeetPrepared()).rejects.toThrow(/have not been downloaded/)
   })
 
-  it('when it is already ready, it resolves at once without touching the package', async () => {
-    const files = store.parakeetFilesDir()
-    await fsp.mkdir(files, { recursive: true })
-    for (const name of ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']) {
-      await fsp.writeFile(path.join(files, name), Buffer.from('x'))
+  it('when it is already ready, it resolves at once and touches nothing', async () => {
+    const def = getSttModel('parakeet-tdt-0.6b-v3')!
+    for (const file of sttFilesOf(def)) {
+      const target = store.modelFilePath(def, file.path)
+      await fsp.mkdir(path.dirname(target), { recursive: true })
+      const handle = await fsp.open(target, 'w')
+      await handle.truncate(file.bytes)
+      await handle.close()
     }
     await fsp.writeFile(store.sileroVadPath(), Buffer.alloc(643854))
-    await expect(store.ensureParakeetExtracted()).resolves.toBeUndefined()
-    // It left no extraction garbage behind.
+    await expect(store.ensureParakeetPrepared()).resolves.toBeUndefined()
     expect(fs.existsSync(path.join(store.modelDirFor('parakeet-tdt-0.6b-v3'), '.extract'))).toBe(false)
   })
 })

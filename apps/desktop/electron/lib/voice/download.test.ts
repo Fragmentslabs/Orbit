@@ -32,6 +32,11 @@ const fakeModel = {
   bytes: 0,
   url: '',
   sha256: undefined as string | undefined,
+  // The downloader reads the files of a model from its catalog entry; the test mutates
+  // bytes/url/sha256 per case, so the list is derived from them on every read.
+  get files() {
+    return [{ path: 'model.bin', url: this.url, bytes: this.bytes, sha256: this.sha256 }]
+  },
 }
 
 vi.mock('./stt', () => ({ STT_MODELS: [fakeModel] }))

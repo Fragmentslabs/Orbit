@@ -5,6 +5,7 @@ import { ArrowLeft, Check } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_DICTATION_MODE, useDictationPrefsStore, type DictationMode } from '~/stores/dictation-prefs-store'
 import { useVoiceDesktopStore } from '~/stores/voice-desktop-store'
+import { useRealtimeCallPrefs } from '~/stores/realtime-call-prefs-store'
 import { nativeSpeechAvailable } from '~/lib/native-speech'
 import { getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
@@ -23,9 +24,13 @@ export default function DictationScreen() {
   const desktopLoaded = useVoiceDesktopStore((s) => s.loaded)
   const desktopCall = useVoiceDesktopStore((s) => s.callEnabled)
   const refreshDesktop = useVoiceDesktopStore((s) => s.refresh)
+  const desktopRealtime = useVoiceDesktopStore((s) => s.realtimeCall)
+  const realtimeEnabled = useRealtimeCallPrefs((s) => s.enabled)
+  const setRealtimeEnabled = useRealtimeCallPrefs((s) => s.setEnabled)
   const tokens = getThemeTokens(useThemeStore((s) => s.resolved))
   useEffect(() => {
     void refreshDesktop()
+    void useRealtimeCallPrefs.getState().loadPrefs()
   }, [refreshDesktop])
   // A build either has the native module or it does not (the answer is cached).
   const hasNative = nativeSpeechAvailable()
@@ -94,6 +99,19 @@ export default function DictationScreen() {
         </View>
         {desktopLoaded && !desktopCall ? (
           <Text style={[s.helperText, { color: tokens.destructive }]}>{t('dictationScreen.callDesktopOff')}</Text>
+        ) : null}
+
+        <View style={[s.card, { borderColor: tokens.border, backgroundColor: tokens.card, marginTop: 20 }]}>
+          <View style={s.row}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[s.rowText, { color: tokens.foreground, fontWeight: '600' }]}>{t('dictationScreen.realtimeTitle')}</Text>
+              <Text style={[s.hint, { color: tokens.mutedForeground }]}>{t('dictationScreen.realtimeHint')}</Text>
+            </View>
+            <Switch value={realtimeEnabled} onValueChange={(v) => void setRealtimeEnabled(v)} />
+          </View>
+        </View>
+        {desktopLoaded && !desktopRealtime ? (
+          <Text style={[s.helperText, { color: tokens.mutedForeground }]}>{t('dictationScreen.realtimeDesktopOff')}</Text>
         ) : null}
       </ScrollView>
     </SafeScreen>

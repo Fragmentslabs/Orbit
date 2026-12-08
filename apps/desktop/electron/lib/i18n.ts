@@ -773,17 +773,17 @@ export const MESSAGES = {
     'pt-BR': 'baixando…',
     en: 'downloading…',
   },
-  'voice.status.extracting': {
-    'pt-BR': 'extraindo o pacote…',
-    en: 'extracting the package…',
+  'voice.status.preparing': {
+    'pt-BR': 'preparando o modelo (baixando o detector de voz)…',
+    en: 'preparing the model (fetching the voice detector)…',
   },
-  'voice.status.extractFailed': {
-    'pt-BR': 'falha ao extrair o pacote',
-    en: 'failed to extract the package',
+  'voice.status.prepareFailed': {
+    'pt-BR': 'falha ao preparar o modelo',
+    en: 'failed to prepare the model',
   },
-  'voice.status.notExtracted': {
-    'pt-BR': 'o pacote está baixado; falta extrair (e baixar o VAD Silero) antes de usar',
-    en: 'the package is downloaded; it still has to be extracted (and the Silero VAD fetched) before use',
+  'voice.status.notPrepared': {
+    'pt-BR': 'os arquivos estão baixados; falta baixar o detector de voz (Silero VAD) antes de usar',
+    en: 'the files are downloaded; the voice detector (Silero VAD) still has to be fetched before use',
   },
   'voice.status.partial': {
     'pt-BR': 'download incompleto ({{received}} de {{total}} bytes)',

@@ -5,7 +5,7 @@ import type { WorkspaceMode } from "@/lib/workspace-context"
 import { DictationWave } from "@/src/components/dictation-wave"
 import { useVoiceCallHost } from "@/src/components/voice-call-host"
 import { useVoiceStatus } from "@/src/hooks/use-speak"
-import { useVoiceCall } from "@/src/hooks/use-voice-call"
+import { useCallEngine } from "@/src/hooks/use-call-engine"
 import { dictationSupported, resolveVoiceSttSettings, voiceTargetReady } from "@/src/lib/dictation"
 import { isCallOwner } from "@/src/lib/voice-call"
 import { useAppSettings } from "@/src/stores/app-settings"
@@ -41,7 +41,7 @@ function useVoiceCallSetup() {
 export function useVoiceCallControl({ sessionId, submit }: { sessionId?: string; submit: (text: string) => boolean }) {
   const setup = useVoiceCallSetup()
   const { ready, openSettings, available, dictating, callEnabled, sttEnabled } = setup
-  const call = useVoiceCall({ sessionId, submit })
+  const call = useCallEngine({ sessionId, submit })
   const { error, dismissError, active, hangUp, start: startCall } = call
 
   useEffect(() => {
@@ -290,7 +290,15 @@ export function VoiceCallPanel({ control }: { control: HostedVoiceCallControlSta
   const caption = phase === "speaking" ? call.caption : null
   const text = phase === "listening" ? call.partial : phase === "thinking" ? call.heard : call.saying
   const placeholder =
-    phase === "listening" ? t("voice.call.listening") : phase === "thinking" ? t("voice.call.thinking") : t("voice.call.speaking")
+    phase === "listening"
+      ? call.hearing
+        ? t("voice.call.hearing")
+        : t("voice.call.listening")
+      : phase === "thinking"
+        ? t("voice.call.thinking")
+        : t("voice.call.speaking")
+  // Realtime call only: the chat stopped on an approval card or a question, and the call can't take it.
+  const attention = call.attention ? t("voice.call.needsAttention") : null
 
   return (
     // Opaque background: it covers the field text while the call is open. Without the
@@ -314,7 +322,11 @@ export function VoiceCallPanel({ control }: { control: HostedVoiceCallControlSta
       </span>
       {/* Error in the middle of the call (the agent did not answer): it appears in place of the
           preview until the person speaks again, and the call keeps listening. */}
-      {errorText && !text ? (
+      {attention ? (
+        <span role="status" className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-amber-500">
+          {attention}
+        </span>
+      ) : errorText && !text ? (
         <span role="status" className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-destructive">
           {errorText}
         </span>
@@ -342,6 +354,11 @@ export function VoiceCallPanel({ control }: { control: HostedVoiceCallControlSta
             {text || placeholder}
           </span>
         </div>
+      )}
+      {call.debugLine && (
+        <span title="orbit.voice.debug" className="max-w-40 shrink-0 truncate font-mono text-[10px] text-muted-foreground/60">
+          {call.debugLine}
+        </span>
       )}
       {phase !== "listening" && (
         <button

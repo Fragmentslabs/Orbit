@@ -15,6 +15,8 @@ interface VoiceDesktopState {
   /** Nothing answered yet: the call stays hidden until the desktop says it is on. */
   loaded: boolean
   callEnabled: boolean
+  /** The desktop can run the streaming call; false on a desktop that does not say so. */
+  realtimeCall: boolean
   silenceMs: number
   refresh: () => Promise<void>
 }
@@ -28,6 +30,7 @@ export function callAllowedByDesktop(status: VoiceStatusResponse): boolean {
 export const useVoiceDesktopStore = create<VoiceDesktopState>((set) => ({
   loaded: false,
   callEnabled: false,
+  realtimeCall: false,
   silenceMs: DEFAULT_CALL_SILENCE_MS,
 
   refresh: async () => {
@@ -38,6 +41,7 @@ export const useVoiceDesktopStore = create<VoiceDesktopState>((set) => ({
     set({
       loaded: true,
       callEnabled: callAllowedByDesktop(res.data),
+      realtimeCall: res.data.realtimeCall === true,
       silenceMs: res.data.call?.silenceMs ?? DEFAULT_CALL_SILENCE_MS,
     })
   },

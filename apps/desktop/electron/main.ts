@@ -188,6 +188,8 @@ import { readJson as readStorageJson } from './lib/storage'
 import { registerPanelWebContents, unregisterPanelWebContents } from './lib/panel-browser'
 import { registerPanelStateIpc } from './lib/panel-state'
 import { registerVoiceIpc, syncWhisperServer } from './lib/voice'
+import { registerPolishIpc } from './lib/voice/polish-ipc'
+import { registerVoiceCallIpc } from './lib/voice-call/ipc'
 import { registerGitIpc } from './lib/git'
 import { stopWorker as stopEmbeddingWorker } from './lib/memory/embedding'
 import { setupMemoryScheduler } from './lib/memory/scheduler'
@@ -1478,6 +1480,8 @@ app.whenReady().then(async () => {
 
   // Voice core: local TTS (streaming) and the catalog/status of the voice models.
   registerVoiceIpc()
+  registerPolishIpc()
+  registerVoiceCallIpc()
 
   // Provider/model catalog (models.dev)
   ipcMain.handle('catalog:get', () => getCatalog())

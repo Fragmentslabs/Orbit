@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import type { CallSession, CallEvent } from '@orbit/voice-call'
+import type { ChatEvent } from '@shared/chat'
+import { VOICE_DEFAULTS } from '@shared/voice'
+import { CallService, toInt16, type CallHost } from './call-service'
+import { CALL_CHANNELS } from './protocol'
+
+class FakeSession implements CallSession {
+  phase: CallSession['phase'] = 'idle'
+  pushed = 0
+  interrupts = 0
+  hangUps = 0
+  listener: (event: CallEvent) => void = () => {}
+  async start() { this.phase = 'listening' }
+  pushAudio() { this.pushed++ }
+  interrupt() { this.interrupts++ }
+  async hangUp() { this.hangUps++ }
+  subscribe(listener: (event: CallEvent) => void) { this.listener = listener; return () => {} }
+}
+
+function setup(running = false) {
+  const sessions: FakeSession[] = []
+  const logs: string[] = []
+  let chatListener: (event: ChatEvent) => void = () => {}
+  const service = new CallService({
+    compose: async () => { const s = new FakeSession(); sessions.push(s); return s },
+    voiceSettings: () => VOICE_DEFAULTS,
+    isSessionRunning: () => running,
+    subscribeChat: (l) => { chatListener = l; return () => {} },
+    now: () => 0,
+    log: (m) => logs.push(m),
+  })
+  const makeHost = (id: number) => {
+    const sent: Array<{ channel: string; payload: unknown }> = []
+    let gone: () => void = () => {}
+    const host: CallHost = { id, send: (channel, payload) => sent.push({ channel, payload }), onGone: (l) => { gone = l; return () => {} } }
+    return { host, sent, close: () => gone() }
+  }
+  return { service, sessions, logs, makeHost, chat: (e: ChatEvent) => chatListener(e) }
+}
+
+describe('CallService', () => {
+  it('allows one call at a time', async () => {
+    const t = setup()
+    const a = t.makeHost(1)
+    expect(await t.service.start(a.host, { sessionId: 's' })).toEqual({ ok: true })
+    const second = await t.service.start(t.makeHost(2).host, { sessionId: 's2' })
+    expect(second).toMatchObject({ ok: false, code: 'call-active' })
+  })
+
+  it('refuses when the chat session is running', async () => {
+    const t = setup(true)
+    expect(await t.service.start(t.makeHost(1).host, { sessionId: 's' })).toMatchObject({ ok: false, code: 'session-running' })
+    expect(t.service.isActive()).toBe(false)
+  })
+
+  it('routes audio and interrupts only from the owner window', async () => {
+    const t = setup()
+    await t.service.start(t.makeHost(1).host, { sessionId: 's' })
+    t.service.pushAudio(1, new Int16Array(320).buffer)
+    t.service.pushAudio(2, new Int16Array(320).buffer)
+    t.service.interrupt(2)
+    t.service.interrupt(1)
+    expect(t.sessions[0].pushed).toBe(1)
+    expect(t.sessions[0].interrupts).toBe(1)
+  })
+
+  it('hangs up when the window goes away and frees the slot', async () => {
+    const t = setup()
+    const a = t.makeHost(1)
+    await t.service.start(a.host, { sessionId: 's' })
+    a.close()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(t.sessions[0].hangUps).toBe(1)
+    expect(t.service.isActive()).toBe(false)
+  })
+
+  it('forwards events and logs the latency line', async () => {
+    const t = setup()
+    const a = t.makeHost(1)
+    await t.service.start(a.host, { sessionId: 's' })
+    t.sessions[0].listener({ type: 'latency', metrics: { turnId: 't', totalMs: 900, endpointingMs: 300, agentFirstTextMs: 400, voiceFirstAudioMs: 200 } })
+    expect(t.logs).toEqual(['[voice-call] latency total=900ms endpointing=300ms agent=400ms voice=200ms'])
+    expect(a.sent.some((m) => m.channel === CALL_CHANNELS.event)).toBe(true)
+  })
+
+  it('tells the UI when the call chat waits for an approval, and ignores other chats', async () => {
+    const t = setup()
+    const a = t.makeHost(1)
+    await t.service.start(a.host, { sessionId: 's' })
+    t.chat({ type: 'ask:done', sessionId: 's', requestId: 'r' })
+    t.chat({ type: 'question', sessionId: 'other', requestId: 'r', questions: [] })
+    expect(a.sent.filter((m) => m.channel === CALL_CHANNELS.needsAttention)).toHaveLength(0)
+    t.chat({ type: 'question', sessionId: 's', requestId: 'r', questions: [] })
+    expect(a.sent.find((m) => m.channel === CALL_CHANNELS.needsAttention)?.payload).toEqual({ kind: 'question' })
+  })
+})
+
+describe('toInt16', () => {
+  it('accepts ArrayBuffer, Buffer-like views and rejects the rest', () => {
+    expect(toInt16(new Int16Array([1, 2]).buffer)?.length).toBe(2)
+    expect(toInt16(new Uint8Array(new Int16Array([1, 2, 3]).buffer, 2, 4))?.[0]).toBe(2)
+    expect(toInt16('x')).toBeNull()
+  })
+})

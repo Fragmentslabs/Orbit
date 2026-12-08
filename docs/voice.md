@@ -62,13 +62,29 @@ downloaded **on demand, at the user's request**, and stay on the local disk.
 
 ### STT — Parakeet TDT 0.6B v3
 
-- **Origin:** distributed by sherpa-onnx as
-  `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, downloaded on demand from the
-  `https://github.com/k2-fsa/sherpa-onnx/releases` releases (together with Silero VAD).
+- **Origin:** the sherpa-onnx int8 export `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`
+  on Hugging Face (<https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8>),
+  downloaded on demand as four files pinned to a commit. The Silero VAD comes from the
+  sherpa-onnx `asr-models` release and is checked by its sha256.
 - **Model license:** **CC-BY-4.0** — upstream NVIDIA model
   (<https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3>).
 - **Runtime license:** sherpa-onnx is Apache-2.0.
 - **ONNX Runtime** (`onnxruntime` / `onnxruntime-node`): MIT.
+
+### Pinned downloads (rule for every model)
+
+Every model file the app downloads (voice STT/TTS, the memory embedding model) is
+pinned to a **commit** of its origin repository and carries its exact **size** and
+**sha256** (`electron/lib/model-pinning.ts`). A commit never changes, so the same URL
+gives the same bytes; a branch URL (`resolve/main`) or a re-uploaded release asset would
+break the download the day the author republishes — that is how the Parakeet download
+once failed with "incomplete download". `electron/lib/model-catalogs.test.ts` checks every
+catalog, so a model that does not follow the rule fails CI. The one documented exception
+is the Silero VAD (644 KB), which exists only as a release asset and is protected by its
+sha256 instead.
+
+To update a model on purpose: change the `revision` and take the new `bytes` / `sha256` from
+`https://huggingface.co/api/models/<repo>?blobs=true` (the `lfs.sha256` of each file).
 
 The complete license texts and the attribution notices are in the
 [`NOTICE`](../NOTICE) file, in the section "Third-party notices — voice (STT/TTS)".

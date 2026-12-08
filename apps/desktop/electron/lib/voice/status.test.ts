@@ -19,7 +19,7 @@ const state = vi.hoisted(() => ({
   downloading: false,
   received: 0,
   progress: null as { error?: string } | null,
-  extract: { phase: 'idle' as 'idle' | 'extracting' | 'error', error: null as string | null },
+  prepare: { phase: 'idle' as 'idle' | 'preparing' | 'error', error: null as string | null },
   engine: true,
 }))
 
@@ -35,7 +35,7 @@ vi.mock('./download', () => ({
 }))
 
 vi.mock('./models-store', () => ({
-  parakeetExtractPhase: () => state.extract,
+  parakeetPreparePhase: () => state.prepare,
 }))
 
 vi.mock('./tts', () => ({
@@ -55,10 +55,10 @@ vi.mock('./stt', () => ({
       kind: 'stt',
       engine: 'parakeet',
       label: 'Parakeet TDT 0.6B v3',
-      bytes: 487170055,
-      url: 'https://example.org/parakeet.tar.bz2',
+      bytes: 670576784,
+      url: 'https://example.org/parakeet',
       langs: ['pt'],
-      archive: true,
+      prepare: true,
     },
   ],
   sttEngineStatus: async () => [],
@@ -80,7 +80,7 @@ beforeEach(() => {
   state.downloading = false
   state.received = 0
   state.progress = null
-  state.extract = { phase: 'idle', error: null }
+  state.prepare = { phase: 'idle', error: null }
   state.engine = true
 })
 
@@ -89,10 +89,10 @@ describe('voiceModelStatus', () => {
     const st = await voiceModelStatus(modelInfo(PARAKEET)!)
     expect(st).toMatchObject({ downloaded: false, installed: false, state: 'absent' })
     expect(st.reason).toBe('ainda não foi baixado')
-    expect(st.total).toBe(487170055)
+    expect(st.total).toBe(670576784)
   })
 
-  it('a downloaded and not extracted package NEVER shows as installed', async () => {
+  it('downloaded files that are not prepared yet NEVER show as installed', async () => {
     state.downloaded = true
     state.installed = false
     const st = await voiceModelStatus(modelInfo(PARAKEET)!)
@@ -100,25 +100,25 @@ describe('voiceModelStatus', () => {
     expect(st.downloaded).toBe(true)
     expect(st.installed).toBe(false)
     expect(st.state).toBe('downloaded')
-    expect(st.reason).toMatch(/falta extrair/)
+    expect(st.reason).toMatch(/falta baixar o detector de voz/)
   })
 
-  it('extracting the package: an explicit intermediate state', async () => {
+  it('preparing the model: an explicit intermediate state', async () => {
     state.downloaded = true
-    state.extract = { phase: 'extracting', error: null }
+    state.prepare = { phase: 'preparing', error: null }
     const st = await voiceModelStatus(modelInfo(PARAKEET)!)
     expect(st.installed).toBe(false)
-    expect(st.state).toBe('extracting')
-    expect(st.reason).toMatch(/extraindo/)
+    expect(st.state).toBe('preparing')
+    expect(st.reason).toMatch(/preparando/)
   })
 
-  it('extraction failed: becomes an error with the concrete reason', async () => {
+  it('preparation failed: becomes an error with the concrete reason', async () => {
     state.downloaded = true
-    state.extract = { phase: 'error', error: 'falha ao extrair o pacote (tar): bzip2: dados corrompidos' }
+    state.prepare = { phase: 'error', error: 'corrupted file: silero_vad.onnx (sha256 mismatch)' }
     const st = await voiceModelStatus(modelInfo(PARAKEET)!)
     expect(st.state).toBe('error')
     expect(st.installed).toBe(false)
-    expect(st.error).toMatch(/bzip2/)
+    expect(st.error).toMatch(/sha256 mismatch/)
     expect(st.reason).toBe(st.error)
   })
 
@@ -139,7 +139,7 @@ describe('voiceModelStatus', () => {
     state.received = 1024
     const parcial = await voiceModelStatus(modelInfo(PARAKEET)!)
     expect(parcial.state).toBe('partial')
-    expect(parcial.reason).toMatch(/1024 de 487170055/)
+    expect(parcial.reason).toMatch(/1024 de 670576784/)
   })
 
   it('download failure: state error with the reason', async () => {
@@ -154,7 +154,7 @@ describe('voiceModelStatus', () => {
     const scenarios: Array<[VoiceModelState, () => void]> = [
       ['ready', () => ((state.downloaded = true), (state.installed = true))],
       ['downloaded', () => (state.downloaded = true)],
-      ['extracting', () => ((state.downloaded = true), (state.extract = { phase: 'extracting', error: null }))],
+      ['preparing', () => ((state.downloaded = true), (state.prepare = { phase: 'preparing', error: null }))],
       ['error', () => (state.progress = { error: 'falhou' })],
       ['downloading', () => (state.downloading = true)],
       ['partial', () => (state.received = 10)],
@@ -166,7 +166,7 @@ describe('voiceModelStatus', () => {
       state.downloading = false
       state.received = 0
       state.progress = null
-      state.extract = { phase: 'idle', error: null }
+      state.prepare = { phase: 'idle', error: null }
       montar()
       const st = await voiceModelStatus(modelInfo(PARAKEET)!)
       expect(st.state).toBe(expected)

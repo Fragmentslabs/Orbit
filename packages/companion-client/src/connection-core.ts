@@ -23,6 +23,8 @@ export interface CoreSocket {
   close(): void
   isOpen(): boolean
   isConnecting(): boolean
+  /** Bytes accepted by the socket but not yet sent. Transports that cannot tell leave it out. */
+  bufferedAmount?(): number
 }
 
 /** What the core wants to hear from a socket. The factory wires these. */
@@ -160,6 +162,21 @@ export class ConnectionCore {
   request(payload: { type: string; [key: string]: unknown }): Promise<ApiResponse> {
     const msg = { id: newMessageId(), payload } as unknown as WsMessage
     return this.tracker.submit(msg)
+  }
+
+  /**
+   * Fire-and-forget write for high-rate traffic such as call audio frames: no response to
+   * correlate, no timeout, no offline queue. Returns false when the link is not authenticated
+   * and open, so the caller can drop the frame instead of letting it pile up.
+   */
+  notify(payload: { type: string; [key: string]: unknown }): boolean {
+    if (this.status !== 'connected') return false
+    return this.writeRaw(JSON.stringify({ id: newMessageId(), payload }))
+  }
+
+  /** Bytes the socket has accepted but not yet sent (0 when the transport cannot tell). */
+  bufferedAmount(): number {
+    return this.socket?.bufferedAmount?.() ?? 0
   }
 
   /**

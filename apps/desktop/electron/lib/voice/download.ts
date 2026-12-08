@@ -52,15 +52,10 @@ export function modelDir(modelId: string): string {
 }
 
 /**
- * File name of an STT model: the last segment of the URL. The STT models
- * (another worker) are one file per model; the TTS is the only package case.
+ * The files a model must have on disk to be installed. Every file comes from a catalog that
+ * pins the origin to a commit and carries its size and sha256 (see `../model-pinning.ts`), so
+ * a download that does not match is a corrupted or tampered file, never "the origin moved".
  */
-function sttFileName(model: VoiceModelInfo): string {
-  const tail = decodeURIComponent(model.url.split("?")[0].split("/").filter(Boolean).pop() ?? "")
-  return tail && tail.includes(".") ? tail : `${model.id}.bin`
-}
-
-/** The files a model must have on disk to be installed. */
 function expectedFiles(model: VoiceModelInfo): ExpectedFile[] {
   const dir = modelDir(model.id)
   if (isTtsModel(model.id)) {
@@ -71,9 +66,12 @@ function expectedFiles(model: VoiceModelInfo): ExpectedFile[] {
       sha256: file.sha256,
     }))
   }
-  // One file per STT model; the sha256, when the catalog publishes it, is
-  // checked at the end as with the TTS .onnx files (it is a large download, it is worth it).
-  return [{ url: model.url, path: path.join(dir, sttFileName(model)), bytes: model.bytes, sha256: model.sha256 }]
+  return (model.files ?? []).map((file) => ({
+    url: file.url,
+    path: path.join(dir, ...file.path.split("/")),
+    bytes: file.bytes,
+    sha256: file.sha256,
+  }))
 }
 
 function sizeOf(file: string): number {
@@ -99,8 +97,8 @@ export function isDownloading(modelId: string): boolean {
  * left over, file truncated by a full disk) without re-reading 400 MB on every status
  * query. Integrity via sha256 is verified at the end of the download.
  *
- * WARNING: this is "downloaded", not "ready to use". Parakeet's `.tar.bz2`
- * stays downloaded and remains unusable until it is extracted (and the Silero VAD is downloaded)
+ * WARNING: this is "downloaded", not "ready to use". Parakeet's files can be
+ * complete and still unusable until the Silero VAD is fetched
  * — whoever answers "can it be used?" is `voice:status` (see `./status.ts`), which
  * queries the ENGINE. Never use this function to paint an "installed" badge.
  */

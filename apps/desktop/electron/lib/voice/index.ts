@@ -12,7 +12,7 @@ import type { AppSettings } from "@shared/app-settings"
 import { getAppSettings, onAppSettingsChange } from "../app-settings"
 import { VOICE_MODELS, TTS_MODEL_ID, modelInfo } from "./manifest"
 import { cancelDownload, isModelDownloaded, removeModel, startDownload } from "./download"
-import { onParakeetExtractPhaseChange } from "./models-store"
+import { onParakeetPreparePhaseChange } from "./models-store"
 import { speakWithModel } from "./model-tts"
 import { downloadedModelIds, voiceStatusSnapshot } from "./status"
 import { detectHardware } from "./hardware"
@@ -20,6 +20,8 @@ import { shutdownTts, speak, ttsStatus } from "./tts"
 import { shutdownWhisperServers } from "./whisper"
 import { pickSpeechLang } from "./lang-detect"
 import { currentMainLocale } from "../i18n"
+import { AsyncQueue } from "../voice-call/adapters/support/async-queue"
+import { prepareForSpeech } from "@orbit/voice-call"
 import type { SttSegment } from "./engine"
 import {
   STT_SAMPLE_RATE,
@@ -99,10 +101,10 @@ async function emitStatusChanged(): Promise<void> {
 
 /**
  * After the end of a download: announces the new state and, when the model is a
- * PACKAGE (Parakeet's `.tar.bz2`), extracts it right away — "downloaded" never ends up
- * presenting itself as "ready". The extraction may also start on first use
+ * model that needs PREPARING (Parakeet's Silero VAD), prepares it right away — "downloaded" never ends up
+ * presenting itself as "ready". The preparation may also start on first use
  * (inside the engine); both paths go through the same phase notice (see
- * `onParakeetExtractPhaseChange` in ./models-store).
+ * `onParakeetPreparePhaseChange` in ./models-store).
  */
 async function afterDownload(modelId: string, progress: VoiceDownloadProgress): Promise<void> {
   await emitStatusChanged()
@@ -111,9 +113,9 @@ async function afterDownload(modelId: string, progress: VoiceDownloadProgress): 
   if (!model) return
   // Cancellation arrives as `done` without an error: it only prepares what is complete.
   if (!(await isModelDownloaded(modelId))) return
-  if (model.archive) {
+  if (model.prepare) {
     await prepareSttModel(modelId).catch(() => {
-      // the failure is already recorded in the extraction phase (it shows up in the next status)
+      // the failure is already recorded in the preparation phase (it shows up in the next status)
     })
     await emitStatusChanged()
   }
@@ -256,6 +258,12 @@ async function synthesize(
   // "auto" (the default) decides by the text: it is what will be spoken, and the local
   // engine speaks with the accent of the language it receives. A fixed language is forced.
   const lang = pickSpeechLang(payload?.lang ?? getAppSettings().voice.tts.lang, text, fallbackLanguage(), language)
+  // Digits and symbols are read badly by the engines: spell them out here, the single place every
+  // synthesis path goes through (classic call, phone, audio tool, realtime call). It is idempotent,
+  // so text that the realtime call already normalised passes through unchanged.
+  const spoken = prepareForSpeech(text, { language: lang })
+  if (!spoken) return
+  text = spoken
   const request = { voice: payload?.voice, lang, speed: payload?.speed }
   const engine: VoiceTtsEngine = payload?.engine ?? getAppSettings().voice.tts.engine
   if (engine === "model") {
@@ -332,10 +340,10 @@ export function registerVoiceIpc(): void {
     syncWhisperServer(next, prev)
   })
 
-  // The package extraction starts through two paths (right after the download or on
+  // The preparation starts through two paths (right after the download or on
   // first use, inside the engine). A single notice covers both: every
   // phase change publishes the new state on `voice:status-changed`.
-  onParakeetExtractPhaseChange(() => {
+  onParakeetPreparePhaseChange(() => {
     void emitStatusChanged()
   })
 
@@ -378,16 +386,16 @@ export function registerVoiceIpc(): void {
       throw new Error(`unknown model: ${modelId}`)
     }
     // It is already on disk: there is nothing to download, and what may be missing is the PREPARATION of the
-    // package (extraction + VAD), triggered here. Without this, clicking an already
+    // model (the Silero VAD), triggered here. Without this, clicking an already
     // downloaded model did NOTHING: the download ended at once, skipping the complete
     // files, and the screen did not change.
     if (await isModelDownloaded(modelId)) {
       const model = modelInfo(modelId)
-      if (model?.archive) {
+      if (model?.prepare) {
         try {
           await prepareSttModel(modelId)
         } catch (err) {
-          // The error died here (`.catch(() => {})`): the extraction failed in
+          // The error died here (`.catch(() => {})`): the preparation failed in
           // silence and the "Prepare now" button seemed to do nothing. The notice
           // goes through the progress channel, which the model list already shows.
           const failure: VoiceDownloadProgress = {
@@ -405,8 +413,8 @@ export function registerVoiceIpc(): void {
     }
     const started = startDownload(modelId, (progress: VoiceDownloadProgress) => {
       emit("voice:download-progress", progress)
-      // End (or failure) of the download: the state changed — announce it and, if it is a package,
-      // extract right after (see `aposDownload`).
+      // End (or failure) of the download: the state changed — announce it and, if the model
+      // needs preparing, prepare it right after (see `afterDownload`).
       if (progress.done) void afterDownload(modelId, progress)
     })
     // The download started: "absent" became "downloading" just now.
@@ -726,6 +734,66 @@ export async function synthesizeToWav(
   if (!rate || pieces.length === 0) throw new Error("the speech engine returned no audio")
   const all = concatFloat32(pieces)
   return { wav: encodeWavPcm16(all, rate), durationMs: samplesToMs(all.length, rate) }
+}
+
+/** What `synthesizeStream` needs: the text, and the voice settings that override the user's defaults. */
+export interface SynthesisStreamRequest {
+  text: string
+  voice?: string
+  lang?: string
+  speed?: number
+  engine?: VoiceTtsEngine
+}
+
+/**
+ * Text → audio as it is produced, through the same engines as reading aloud (provider route with
+ * the local engine as fallback, per the preferences' audio priority). Unset fields come from the
+ * user's voice settings.
+ *
+ * Aborting `signal`, or leaving the loop early, cancels the synthesis; the iterator then ends
+ * without throwing. Chunks are buffered as the engine emits them (its callback cannot be paused).
+ */
+export async function* synthesizeStream(
+  request: SynthesisStreamRequest,
+  signal: AbortSignal,
+): AsyncIterable<{ pcm: Buffer; sampleRate: number }> {
+  const tts = getAppSettings().voice.tts
+  const payload: SpeechRequest = {
+    voice: request.voice ?? tts.voice,
+    lang: request.lang ?? tts.lang,
+    speed: request.speed ?? tts.speed,
+    engine: request.engine ?? tts.engine,
+  }
+  const inner = new AbortController()
+  const stop = (): void => inner.abort()
+  if (signal.aborted) return
+  signal.addEventListener("abort", stop, { once: true })
+  const queue = new AsyncQueue<{ pcm: Buffer; sampleRate: number }>(stop)
+  const language: { lang?: string } = {}
+  void (async () => {
+    for (const part of splitForSynthesis(request.text)) {
+      await synthesize(
+        part,
+        payload,
+        inner.signal,
+        (chunk) => queue.push({ pcm: chunk.pcm, sampleRate: chunk.sr }),
+        language,
+      )
+    }
+  })().then(
+    () => queue.end(),
+    (err) => (inner.signal.aborted ? queue.end() : queue.fail(err)),
+  )
+  // Aborting must end the iterator even if the engine is slow to notice.
+  const onAbort = (): void => queue.discard()
+  signal.addEventListener("abort", onAbort, { once: true })
+  try {
+    for await (const item of queue) yield item
+  } finally {
+    signal.removeEventListener("abort", stop)
+    signal.removeEventListener("abort", onAbort)
+    inner.abort()
+  }
 }
 
 /**

@@ -7,6 +7,8 @@ import type { Memory } from '@shared/memory'
 import { INDEX_SCHEMA_VERSION, buildRetrievalText, indexSignature } from '@shared/memory-retrieval'
 import { readJson, writeJson } from '../storage'
 import { getAppSettings } from '../app-settings'
+import { hfResolveUrl, matchesPinnedFile } from '../model-pinning'
+import embeddingModel from './embedding-model.json'
 
 /**
  * Memory embedding index, on the main side.
@@ -27,10 +29,15 @@ import { getAppSettings } from '../app-settings'
 /** Production model. a25m was measured and discarded (see docs/contextual-memory.md). */
 export const MEMORY_MODEL_ID = 'bekko-a8m' as const
 export const MEMORY_MODEL_DIM = 256
-/** Public repository the model is downloaded from the first time. */
-const MODEL_REPO = 'hotchpotch/bekko-embedding-v1-a8m'
+/**
+ * Where the model is downloaded from the first time, and exactly what that download is: a
+ * COMMIT of the public repository with the size and sha256 of each file (`embedding-model.json`,
+ * also read by `scripts/memory-model.mjs`). Pinned on purpose — see `../model-pinning.ts`.
+ */
+const MODEL_REPO = embeddingModel.repo
+const MODEL_REVISION = embeddingModel.revision
 /** What a standalone download has to bring: the graph and the source tokenizer. */
-const DOWNLOAD_FILES = ['onnx/model.onnx', 'tokenizer.json']
+export const DOWNLOAD_FILES: { path: string; bytes: number; sha256: string }[] = embeddingModel.files
 
 /** Unused for this long, the worker shuts down (gives back ~400 MB). */
 const IDLE_SHUTDOWN_MS = 5 * 60_000
@@ -171,14 +178,15 @@ export async function downloadModel(onProgress?: DownloadProgress): Promise<bool
   if (bundled && looksComplete(bundled)) return true
   const dir = modelDir()
   await fsp.mkdir(dir, { recursive: true })
-  for (const file of DOWNLOAD_FILES) {
+  for (const { path: file, bytes, sha256 } of DOWNLOAD_FILES) {
     const target = path.join(dir, file)
-    if (fs.existsSync(target)) continue
+    // The exact size means a previous run already verified this copy: no need to read 130 MB again.
+    if (fileSize(target) === bytes) continue
     await fsp.mkdir(path.dirname(target), { recursive: true })
-    const url = `https://huggingface.co/${MODEL_REPO}/resolve/main/${file}`
+    const url = hfResolveUrl(MODEL_REPO, MODEL_REVISION, file)
     const res = await fetch(url, { redirect: 'follow' })
     if (!res.ok || !res.body) throw new Error(`download of ${file} failed (${res.status})`)
-    const total = Number(res.headers.get('content-length') ?? 0)
+    const total = Number(res.headers.get('content-length') ?? bytes)
     const part = `${target}.part`
     const handle = await fsp.open(part, 'w')
     let received = 0
@@ -191,9 +199,23 @@ export async function downloadModel(onProgress?: DownloadProgress): Promise<bool
     } finally {
       await handle.close()
     }
+    // Size and hash BEFORE the file gets its final name: a truncated or different file must
+    // never be promoted to "installed" (the worker would load it and fail much later).
+    if (!(await matchesPinnedFile(part, { bytes, sha256 }))) {
+      await fsp.rm(part, { force: true })
+      throw new Error(`download of ${file} does not match the pinned model (size or sha256)`)
+    }
     await fsp.rename(part, target)
   }
   return true
+}
+
+function fileSize(file: string): number {
+  try {
+    return fs.statSync(file).size
+  } catch {
+    return 0
+  }
 }
 
 // ---------------------------------------------------------------------------

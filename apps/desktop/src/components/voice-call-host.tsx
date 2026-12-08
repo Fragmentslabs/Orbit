@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { WorkspaceMode } from "@/lib/workspace-context"
 import { useWorkspace } from "@/lib/workspace-context"
-import { useVoiceCall } from "@/src/hooks/use-voice-call"
+import { useCallEngine, type CallView } from "@/src/hooks/use-call-engine"
 import { useSessionStore } from "@/src/stores/session-store"
 import { useVoiceActivity } from "@/src/stores/voice-activity"
 
@@ -11,7 +11,7 @@ const ERROR_VISIBLE_MS = 6000
 type VoiceCallSubmit = (text: string) => boolean
 
 export interface VoiceCallHost {
-  call: ReturnType<typeof useVoiceCall>
+  call: CallView
   /** Session that owns the call; null only while there is no call. */
   callSessionId: string | null
   /** Workspace in which the call was born — the "open call" goes back to it. */
@@ -61,7 +61,7 @@ export function VoiceCallProvider({ children }: { children: React.ReactNode }) {
   const submitRef = useRef<VoiceCallSubmit | null>(null)
   const submitToCall = useCallback((text: string) => submitRef.current?.(text) ?? false, [])
 
-  const call = useVoiceCall({ sessionId: callSessionId ?? undefined, submit: submitToCall })
+  const call = useCallEngine({ sessionId: callSessionId ?? undefined, submit: submitToCall })
   const startCall = call.start
 
   const activeRef = useRef(call.active)
@@ -77,7 +77,7 @@ export function VoiceCallProvider({ children }: { children: React.ReactNode }) {
       submitRef.current = submit
       setCallSessionId(sessionId)
       setCallMode(mode)
-      startCall()
+      startCall(sessionId)
     },
     [startCall],
   )

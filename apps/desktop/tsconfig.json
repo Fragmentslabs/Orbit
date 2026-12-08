@@ -22,6 +22,8 @@
       "@shared/*": ["../../packages/shared/src/*"],
       "@orbit/shared": ["../../packages/shared/src/index.ts"],
       "@orbit/shared/*": ["../../packages/shared/src/*"],
+      "@orbit/voice-call": ["../../packages/voice-call/src/index.ts"],
+      "@orbit/voice-call/*": ["../../packages/voice-call/src/*"],
       "@orbit/companion-client": ["../../packages/companion-client/src/index.ts"],
       "@orbit/companion-client/*": ["../../packages/companion-client/src/*"]
     },

@@ -43,12 +43,15 @@ describe('STT_MODELS', () => {
     }
   })
 
-  it('includes a model from each engine, and the Parakeet is the package', () => {
+  it('includes a model from each engine, and the Parakeet is four pinned files that need preparing', () => {
     const engines = new Set(stt.STT_MODELS.map((m) => m.engine))
     expect(engines).toEqual(new Set(['whisper', 'parakeet']))
     const parakeet = stt.STT_MODELS.find((m) => m.id === 'parakeet-tdt-0.6b-v3')!
     expect(parakeet.engine).toBe('parakeet')
-    expect(parakeet.url.endsWith('.tar.bz2')).toBe(true)
+    expect(parakeet.prepare).toBe(true)
+    expect(parakeet.files).toHaveLength(4)
+    expect(parakeet.files!.every((f) => /\/resolve\/[0-9a-f]{40}\//.test(f.url))).toBe(true)
+    expect(parakeet.bytes).toBe(parakeet.files!.reduce((sum, f) => sum + f.bytes, 0))
   })
 
   it('the whisper models carry sha256 (the downloader checks at the end)', () => {

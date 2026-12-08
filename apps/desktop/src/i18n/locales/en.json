@@ -3094,14 +3094,22 @@
       "notRunYetNext": "It has not run yet. The next run is {{when}}."
     },
     "card": {
-      "reason": { "schedule": "scheduled", "manual": "manual", "event": "event" },
+      "reason": {
+        "schedule": "scheduled",
+        "manual": "manual",
+        "event": "event"
+      },
       "workingFor": "running for {{time}}",
       "resultLater": "The summary lands here when the run finishes.",
       "agentWorking": "working…",
       "agentQueued": "queued",
       "agents": "{{count}} agents",
       "agents_one": "1 agent",
-      "status": { "running": "running", "ok": "done", "error": "failed" },
+      "status": {
+        "running": "running",
+        "ok": "done",
+        "error": "failed"
+      },
       "details": "view details",
       "noAnswer": "This run left no written answer.",
       "execution": "Run"
@@ -3464,8 +3472,8 @@
       "title": "Widgets",
       "settings": "Configure widgets",
       "collapse": "Collapse",
-    "pin": "Keep open",
-    "unpin": "Stop keeping open",
+      "pin": "Keep open",
+      "unpin": "Stop keeping open",
       "rail": "Widgets"
     },
     "tab": {
@@ -4159,7 +4167,9 @@
       "listeningTap": "Listening… click to stop (Esc discards)",
       "error": "Could not transcribe the audio.",
       "needsModel": "Download a speech model in Settings → Voice.",
-      "setupModel": "Set up dictation in Settings → Voice."
+      "setupModel": "Set up dictation in Settings → Voice.",
+      "polished": "Text polished",
+      "undoPolish": "Undo"
     },
     "call": {
       "start": "Start voice call",
@@ -4176,7 +4186,15 @@
       "elsewhereOther": "Call in progress in another chat",
       "listeningShort": "Listening…",
       "failed": "The call dropped.",
-      "replyError": "The agent couldn't reply."
+      "replyError": "The agent couldn't reply.",
+      "hearing": "Hearing you…",
+      "needsAttention": "Waiting for your approval in the chat",
+      "realtime": {
+        "call-active": "There is already a call in progress.",
+        "session-running": "This chat is busy with another task. Wait for it to finish and try again.",
+        "failed": "Could not start the call.",
+        "noSession": "No conversation to attach the call to."
+      }
     },
     "settings": {
       "sections": {
@@ -4195,7 +4213,13 @@
         "silenceTitle": "Pause before replying",
         "silenceHint": "How much silence after you speak ends your turn and sends the message.",
         "silenceValue": "{{seconds}} s",
-        "needs": "Calls use the dictation engine and the read-aloud voice set above."
+        "needs": "Calls use the dictation engine and the read-aloud voice set above.",
+        "realtimeTitle": "Realtime engine (beta)",
+        "realtimeHint": "Full-duplex call: the agent starts answering sooner and you can talk over it.",
+        "bargeInTitle": "Interrupt by talking",
+        "bargeInHint": "Speaking while the agent talks cuts it off. Works best with headphones or good echo cancellation.",
+        "smartTurnTitle": "Smart end-of-turn detection",
+        "smartTurnHint": "Uses a small model to tell a pause from the end of your sentence. Downloads an 8 MB model."
       },
       "languages": {
         "auto": "Detect automatically",
@@ -4282,6 +4306,11 @@
         "langHint": "The language you speak. Detect automatically works with both engines.",
         "liveTitle": "Live preview",
         "liveHint": "Shows the text while you speak, before sending it.",
+        "polishTitle": "Polish dictation",
+        "polishHint": "A small model removes filler words, fixes punctuation and resolves self-corrections before the text lands in the input. It sends the transcript to the provider of the model chosen below. Does not apply to voice calls.",
+        "polishModel": "Polish model",
+        "polishModelNone": "Same as the chat",
+        "polishModelHint": "A fast model without reasoning works best here (a mini or flash one); a slow one delays the polished text. It is separate from the auxiliary model.",
         "preloadTitle": "Preload the model",
         "preloadHint": "Loads the model as soon as the download finishes and frees it after a few idle minutes. The first dictation is instant, but the model takes up RAM while it is loaded.",
         "threadsTitle": "Threads",

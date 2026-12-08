@@ -33,6 +33,12 @@ export const voiceApi = {
    * cycle. With a dictation in progress main postpones it, instead of tearing the model down.
    */
   sttRelease: () => window.ipcRenderer.invoke("voice:stt:release") as Promise<unknown>,
+  /**
+   * Optional LLM polish of a dictated text (fillers, punctuation, self-corrections).
+   * Main fails open: any problem answers `polished: false` with the original text.
+   */
+  polish: (input: { text: string; language?: string; model?: { providerId: string; modelId: string } }) =>
+    window.ipcRenderer.invoke("voice:polish", input) as Promise<{ text: string; polished: boolean; original: string }>,
   onDownloadProgress: (listener: (progress: VoiceDownloadProgress) => void) => {
     const wrapper = window.ipcRenderer.on("voice:download-progress", (payload) =>
       listener(payload as VoiceDownloadProgress),

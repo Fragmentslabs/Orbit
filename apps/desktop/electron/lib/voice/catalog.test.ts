@@ -4,17 +4,18 @@ import {
   fileNameOf,
   getSttModel,
   modelsForEngine,
-  PARAKEET_DIR,
+  PARAKEET_FILES,
   SILERO_VAD_BYTES,
   STT_MODEL_DEFS,
+  sttFilesOf,
 } from './catalog'
 
 /**
- * The catalog is not decoration: the core downloader derives the file NAME
- * from the last segment of the URL and only considers the model installed when the size
- * matches EXACTLY. A repeated id, a URL without an extension or a rounded `bytes`
- * break the download in a silent way (it downloads and never becomes "installed").
- * These tests close those invariants.
+ * The catalog is not decoration: the core downloader only considers a model installed when
+ * every file's size matches EXACTLY. A repeated id, a missing file or a `bytes` that does not
+ * add up break the download in a silent way (it downloads and never becomes "installed").
+ * These tests close those invariants; the origin rules (pinned commit, sha256) live in
+ * `../model-catalogs.test.ts`.
  */
 
 describe('STT_MODEL_DEFS', () => {
@@ -35,18 +36,21 @@ describe('STT_MODEL_DEFS', () => {
     for (const id of ids) expect(id.length).toBeGreaterThan(0)
   })
 
-  it('the URL ends in a file name with an extension (the downloader uses that name)', () => {
+  it('every model has files, each with a name and an extension', () => {
     for (const def of STT_MODEL_DEFS) {
-      const name = fileNameOf(def)
-      expect(name).toMatch(/\.(bin|tar\.bz2)$/)
-      expect(def.url.endsWith(name)).toBe(true)
+      expect(def.files.length).toBeGreaterThan(0)
+      for (const file of def.files) expect(file.path).toMatch(/\.[a-z0-9]+$/)
     }
+    expect(fileNameOf(getSttModel('whisper-tiny')!)).toBe('ggml-tiny.bin')
   })
 
-  it('bytes is a positive number (the exact file size at the origin)', () => {
+  it('bytes is the sum of the files (and each file has an exact positive size)', () => {
     for (const def of STT_MODEL_DEFS) {
-      expect(Number.isInteger(def.bytes)).toBe(true)
-      expect(def.bytes).toBeGreaterThan(0)
+      expect(def.bytes).toBe(def.files.reduce((sum, file) => sum + file.bytes, 0))
+      for (const file of def.files) {
+        expect(Number.isInteger(file.bytes)).toBe(true)
+        expect(file.bytes).toBeGreaterThan(0)
+      }
     }
   })
 
@@ -65,16 +69,19 @@ describe('STT_MODEL_DEFS', () => {
     expect(modelsForEngine('parakeet')).toHaveLength(1)
   })
 
-  it('the Parakeet is the only package (the rest are single whisper.cpp files)', () => {
-    const archives = STT_MODEL_DEFS.filter((m) => m.archive)
-    expect(archives.map((m) => m.id)).toEqual(['parakeet-tdt-0.6b-v3'])
-    expect(archives[0].url).toContain(PARAKEET_DIR)
+  it('the Parakeet is the only multi-file model and the only one that needs preparing', () => {
+    expect(STT_MODEL_DEFS.filter((m) => m.prepare).map((m) => m.id)).toEqual(['parakeet-tdt-0.6b-v3'])
+    const parakeet = getSttModel('parakeet-tdt-0.6b-v3')!
+    expect(parakeet.files.map((f) => f.path.split('/').pop()).sort()).toEqual([...PARAKEET_FILES].sort())
+    for (const def of modelsForEngine('whisper')) expect(def.files).toHaveLength(1)
   })
 
-  it('the whisper models come from ggerganov/whisper.cpp and cite sha256', () => {
+  it('the whisper models come from ggerganov/whisper.cpp, at a commit, and cite sha256', () => {
     for (const def of modelsForEngine('whisper')) {
-      expect(def.url.startsWith('https://huggingface.co/ggerganov/whisper.cpp/resolve/main/')).toBe(true)
-      expect(def.sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(def.repo).toBe('ggerganov/whisper.cpp')
+      const [file] = sttFilesOf(def)
+      expect(file.url).toBe(`https://huggingface.co/ggerganov/whisper.cpp/resolve/${def.revision}/${file.path}`)
+      expect(file.sha256).toMatch(/^[0-9a-f]{64}$/)
     }
   })
 })

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   AudioLines,
+  Hand,
   Check,
   ChevronDown,
   Cpu,
@@ -29,6 +30,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
+import { ModelField } from "@/src/components/model-field"
 import { SettingRow, SettingSelect, SettingSwitch } from "@/src/components/settings-row"
 import { VoicePreviewButton } from "@/src/components/voice-preview-button"
 import {
@@ -180,6 +182,9 @@ function phaseBadgeVariant(phase: EnginePhase): "secondary" | "outline" {
 export function VoicePanel() {
   const { t } = useTranslation()
   const { voice, updateVoice } = useVoicePrefs()
+  const dictationPolish = useAppSettings((s) => s.settings.dictationPolish === true)
+  const dictationPolishModel = useAppSettings((s) => s.settings.dictationPolishModel ?? null)
+  const update = useAppSettings((s) => s.update)
   const { tts, stt, call } = voice
   const [hardware, setHardware] = useState<VoiceHardwareInfo | null>(null)
   const [catalog, setCatalog] = useState<VoiceModelInfo[] | null>(null)
@@ -695,6 +700,30 @@ export function VoicePanel() {
         </SettingRow>
 
         <SettingRow
+          icon={Sparkles}
+          title={t("voice.settings.stt.polishTitle")}
+          description={t("voice.settings.stt.polishHint")}
+        >
+          <SettingSwitch
+            checked={dictationPolish}
+            onChange={(next) => update({ dictationPolish: next })}
+            label={t("voice.settings.stt.polishTitle")}
+          />
+        </SettingRow>
+
+        {dictationPolish && (
+          <div className="px-1 pb-2">
+            <ModelField
+              label={t("voice.settings.stt.polishModel")}
+              value={dictationPolishModel}
+              nullLabel={t("voice.settings.stt.polishModelNone")}
+              onChange={(next) => update({ dictationPolishModel: next })}
+            />
+            <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("voice.settings.stt.polishModelHint")}</p>
+          </div>
+        )}
+
+        <SettingRow
           icon={Gauge}
           title={t("voice.settings.stt.preloadTitle")}
           description={t("voice.settings.stt.preloadHint")}
@@ -834,6 +863,45 @@ export function VoicePanel() {
             }))}
           />
         </SettingRow>
+
+        <SettingRow
+          icon={AudioLines}
+          title={t("voice.settings.call.realtimeTitle")}
+          description={t("voice.settings.call.realtimeHint")}
+        >
+          <SettingSwitch
+            checked={call.engine === "realtime"}
+            onChange={(on) => updateVoice({ call: { ...call, engine: on ? "realtime" : "classic" } })}
+            label={t("voice.settings.call.realtimeTitle")}
+          />
+        </SettingRow>
+
+        {call.engine === "realtime" && (
+          <>
+            <SettingRow
+              icon={Hand}
+              title={t("voice.settings.call.bargeInTitle")}
+              description={t("voice.settings.call.bargeInHint")}
+            >
+              <SettingSwitch
+                checked={call.bargeIn}
+                onChange={(bargeIn) => updateVoice({ call: { ...call, bargeIn } })}
+                label={t("voice.settings.call.bargeInTitle")}
+              />
+            </SettingRow>
+            <SettingRow
+              icon={Timer}
+              title={t("voice.settings.call.smartTurnTitle")}
+              description={t("voice.settings.call.smartTurnHint")}
+            >
+              <SettingSwitch
+                checked={call.smartTurn}
+                onChange={(smartTurn) => updateVoice({ call: { ...call, smartTurn } })}
+                label={t("voice.settings.call.smartTurnTitle")}
+              />
+            </SettingRow>
+          </>
+        )}
 
         <p className="px-1 text-[11px] text-muted-foreground/70">{t("voice.settings.call.needs")}</p>
       </div>

@@ -69,16 +69,36 @@ describe('normalizeAppSettings', () => {
   })
 
   it('call mode: fills in what is missing and only accepts the offered pauses', () => {
-    expect(normalizeAppSettings({}).voice.call).toEqual({ enabled: true, silenceMs: 1300 })
+    expect(normalizeAppSettings({}).voice.call).toEqual({ enabled: true, silenceMs: 1300, engine: 'classic', bargeIn: true, smartTurn: false })
     // Settings saved before call mode existed: tts/stt stay, call gets the default.
     const old = normalizeAppSettings({ voice: { tts: { voice: 'M1' }, stt: { engine: 'whisper' } } })
     expect(old.voice.tts.voice).toBe('M1')
-    expect(old.voice.call).toEqual({ enabled: true, silenceMs: 1300 })
+    expect(old.voice.call).toEqual({ enabled: true, silenceMs: 1300, engine: 'classic', bargeIn: true, smartTurn: false })
     expect(normalizeAppSettings({ voice: { call: { enabled: false, silenceMs: 1800 } } }).voice.call).toEqual({
       enabled: false,
       silenceMs: 1800,
+      engine: 'classic',
+      bargeIn: true,
+      smartTurn: false,
     })
     expect(normalizeAppSettings({ voice: { call: { silenceMs: 37 } } }).voice.call.silenceMs).toBe(1300)
+  })
+
+  it('realtime call keys: only valid values are kept', () => {
+    const on = normalizeAppSettings({ voice: { call: { engine: 'realtime', bargeIn: false, smartTurn: true } } }).voice.call
+    expect(on).toMatchObject({ engine: 'realtime', bargeIn: false, smartTurn: true })
+    const bad = normalizeAppSettings({ voice: { call: { engine: 'turbo', bargeIn: 'yes', smartTurn: 1 } } }).voice.call
+    expect(bad).toMatchObject({ engine: 'classic', bargeIn: true, smartTurn: false })
+  })
+})
+
+describe('dictation polish', () => {
+  it('is off by default and only accepts a boolean', () => {
+    expect(normalizeAppSettings(undefined).dictationPolish).toBe(false)
+    expect(normalizeAppSettings({ dictationPolish: true }).dictationPolish).toBe(true)
+    expect(normalizeAppSettings({ dictationPolish: 'yes' }).dictationPolish).toBe(false)
+    expect(normalizeAppSettings({ dictationPolishModel: { providerId: "p", modelId: "m" } }).dictationPolishModel).toEqual({ providerId: "p", modelId: "m" })
+    expect(normalizeAppSettings({ dictationPolishModel: 3 }).dictationPolishModel).toBeNull()
   })
 })
 

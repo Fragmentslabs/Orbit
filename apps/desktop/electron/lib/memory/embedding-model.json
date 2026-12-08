@@ -1,0 +1,17 @@
+{
+  "id": "bekko-a8m",
+  "repo": "hotchpotch/bekko-embedding-v1-a8m",
+  "revision": "c721113d59a1d91b447450324f51c4b3332c924a",
+  "files": [
+    {
+      "path": "onnx/model.onnx",
+      "bytes": 130099079,
+      "sha256": "96d8cc6199e96357b21b2fb12f6d7ffd2d4abc7b182fe94b5468fbd6dc819af7"
+    },
+    {
+      "path": "tokenizer.json",
+      "bytes": 34363442,
+      "sha256": "8bd47075711f75a143d1b78e01a41cc65c1c591b00d3cfeffc23db07adce1392"
+    }
+  ]
+}

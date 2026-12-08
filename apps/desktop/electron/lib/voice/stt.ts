@@ -20,8 +20,8 @@
 import { randomUUID } from 'node:crypto'
 import type { VoiceEngineId, VoiceEngineStatus, VoiceModelInfo } from '@shared/voice'
 import { getAppSettings } from '../app-settings'
-import { getSttModel, STT_MODEL_DEFS } from './catalog'
-import { ensureParakeetExtracted, fileComplete, isParakeetReady } from './models-store'
+import { getSttModel, STT_MODEL_DEFS, sttFilesOf } from './catalog'
+import { ensureParakeetPrepared, fileComplete, isParakeetReady } from './models-store'
 import { parakeetEngine } from './parakeet'
 import { whisperAutoModelId, whisperEngine } from './whisper'
 import { pcm16ToFloat32, samplesToMs, STT_SAMPLE_RATE, StreamResampler } from './audio'
@@ -39,9 +39,11 @@ export const STT_MODELS: VoiceModelInfo[] = STT_MODEL_DEFS.map((m) => ({
   label: m.label,
   bytes: m.bytes,
   url: m.url,
-  sha256: m.sha256,
+  // A single-file model publishes its hash here; a multi-file one has one per file (see the catalog).
+  sha256: m.files.length === 1 ? m.files[0].sha256 : undefined,
+  files: sttFilesOf(m),
   langs: m.langs,
-  archive: m.archive,
+  prepare: m.prepare,
 }))
 
 const ENGINES: Record<VoiceEngineId, SttEngine> = {
@@ -51,25 +53,25 @@ const ENGINES: Record<VoiceEngineId, SttEngine> = {
 
 /**
  * The model is USABLE by the engine right now — it is the answer `voice:status`
- * publishes as `installed`. For Parakeet it is the EXTRACTED package with the
- * Silero VAD present; for whisper it is the complete file (there is no extraction).
+ * publishes as `installed`. For Parakeet it is its four files with the
+ * Silero VAD present; for whisper it is the complete file.
  */
 export function sttModelInstalled(modelId: string): boolean {
   const def = getSttModel(modelId)
   if (!def) return false
-  if (def.archive) return isParakeetReady()
+  if (def.prepare) return isParakeetReady()
   return fileComplete(def)
 }
 
 /**
- * Makes an already downloaded model ready for use (extracts the package when
- * that is the case). Idempotent: a ready model resolves at once, without touching the file.
+ * Makes an already downloaded model ready for use (fetches the Silero VAD for Parakeet).
+ * Idempotent: a ready model resolves at once, without touching the files.
  * The core's download calls this as soon as it finishes; the engine also calls it on
- * first use, so extraction never depends on a single path.
+ * first use, so the preparation never depends on a single path.
  */
 export async function prepareSttModel(modelId: string): Promise<void> {
   const def = getSttModel(modelId)
-  if (def?.archive) await ensureParakeetExtracted()
+  if (def?.prepare) await ensureParakeetPrepared()
 }
 
 /**

@@ -127,6 +127,19 @@ export class CompanionWebSocket {
     return this.core.request(request as { type: string })
   }
 
+  /**
+   * Sends a message without waiting for a response and without queueing it while offline —
+   * for streams such as call audio. Returns false when it could not be written.
+   */
+  notify(request: CompanionRequest): boolean {
+    return this.core.notify(request as { type: string })
+  }
+
+  /** Bytes still waiting in the socket's send buffer (back-pressure signal for streams). */
+  bufferedAmount(): number {
+    return this.core.bufferedAmount()
+  }
+
   /** Subscribes to an event type from the server. */
   subscribe(eventType: string, handler: EventHandler): () => void {
     if (!this.eventHandlers.has(eventType)) this.eventHandlers.set(eventType, new Set())

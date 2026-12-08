@@ -251,7 +251,10 @@
       "call_thinking": "Thinking",
       "call_speaking": "Speaking",
       "call_interrupt": "Interrupt",
-      "call_hangUp": "Hang up"
+      "call_hangUp": "Hang up",
+      "realtimeUnavailable": "The real-time call is not available on this desktop",
+      "realtimeDropped": "The real-time call dropped: connection lost",
+      "realtimeEnded": "The call was ended by the desktop"
     },
     "modes": {
       "research": "Research",
@@ -2190,7 +2193,10 @@
     "unavailable": "This build of the app does not include the phone recognizer yet — it needs a new build. The desktop is used meanwhile.",
     "callTitle": "Voice call",
     "callHint": "Shows the call button next to the microphone. The desktop does the transcription and the voice.",
-    "callDesktopOff": "The call is turned off on the desktop. Turn it on there for the button to come back here."
+    "callDesktopOff": "The call is turned off on the desktop. Turn it on there for the button to come back here.",
+    "realtimeTitle": "Real-time call",
+    "realtimeHint": "Continuous voice conversation: audio goes both ways through the desktop without waiting for you to finish. While the agent talks the microphone is closed; use Interrupt to cut it off.",
+    "realtimeDesktopOff": "This desktop does not offer the real-time call yet; the regular call will be used."
   },
   "chat": {
     "empty": {

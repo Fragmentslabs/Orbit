@@ -128,6 +128,18 @@ export interface AppSettings {
   }
   /** Voice core (local TTS and dictation/STT). See voice.ts. */
   voice: VoiceSettings
+  /**
+   * Dictation polish: a small model removes fillers, fixes punctuation and
+   * self-corrections of the dictated text before it settles in the input. Off by
+   * default — it sends the transcript to a model provider. Dictation only (the
+   * real-time call never uses it).
+   */
+  dictationPolish: boolean
+  /**
+   * Model that polishes the dictation, separate from the auxiliary one (titles, compaction):
+   * a fast model without reasoning fits here. null = the model of the chat being dictated to.
+   */
+  dictationPolishModel: { providerId: string; modelId: string } | null
   /** Computer control (Preferences → Computer). */
   computer: {
     /** Master switch — without it the tools do not even exist, even with the mode on in the conversation. */
@@ -198,6 +210,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   // Own copy of the defaults: the voice.ts object is a shared constant and
   // cannot become the target of an accidental edit by the UI.
   voice: { tts: { ...VOICE_DEFAULTS.tts }, stt: { ...VOICE_DEFAULTS.stt }, call: { ...VOICE_DEFAULTS.call } },
+  // Off: the transcript would leave the machine for a provider without the user asking.
+  dictationPolish: false,
+  dictationPolishModel: null,
   // Controlling the computer is an explicit opt-in; the real pointer, another opt-in.
   computer: {
     enabled: false,
@@ -274,6 +289,9 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
       silenceMs: (VOICE_CALL_SILENCE_OPTIONS as readonly number[]).includes(call.silenceMs as number)
         ? (call.silenceMs as number)
         : d.call.silenceMs,
+      engine: call.engine === 'realtime' || call.engine === 'classic' ? call.engine : d.call.engine,
+      bargeIn: typeof call.bargeIn === 'boolean' ? call.bargeIn : d.call.bargeIn,
+      smartTurn: typeof call.smartTurn === 'boolean' ? call.smartTurn : d.call.smartTurn,
     },
   }
 }
@@ -365,6 +383,8 @@ export function normalizeAppSettings(raw: unknown): AppSettings {
       return local === 'custom' && !folder ? { local: d.worktrees.local, folder: null } : { local, folder }
     })(),
     voice: voiceSettings(value.voice, d.voice),
+    dictationPolish: typeof value.dictationPolish === 'boolean' ? value.dictationPolish : d.dictationPolish,
+    dictationPolishModel: model(value.dictationPolishModel),
     computer: (() => {
       const c = (value.computer && typeof value.computer === 'object' ? value.computer : {}) as Partial<AppSettings['computer']>
       return {

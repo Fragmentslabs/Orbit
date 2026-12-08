@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orbit voice clip recorder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; background: #111; color: #eee; display: flex; flex-direction: column; min-height: 100vh; }
+  header, footer { padding: 12px 20px; background: #1a1a1a; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  main { flex: 1; padding: 24px 20px; max-width: 900px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+  #phrase { font-size: 2.2rem; line-height: 1.3; margin: 12px 0; min-height: 3em; }
+  #phrase mark { background: #b8860b; color: #fff; border-radius: 6px; padding: 0 8px; font-size: .6em; vertical-align: middle; }
+  #instruction { color: #9ad; min-height: 1.4em; }
+  #meta, #status { color: #999; font-size: .9rem; }
+  .buttons { display: flex; gap: 12px; margin: 20px 0; flex-wrap: wrap; }
+  button { font-size: 1.3rem; padding: 16px 28px; border: 0; border-radius: 10px; background: #333; color: #eee; cursor: pointer; }
+  button:hover:not(:disabled) { background: #444; }
+  button:disabled { opacity: .35; cursor: default; }
+  #record { background: #b3261e; } #stop { background: #1f6f3f; }
+  #meter { height: 22px; background: #222; border-radius: 6px; overflow: hidden; }
+  #bar { height: 100%; width: 0; background: #3c9; transition: width 60ms linear; }
+  #bar.hot { background: #e55; }
+  #list { font-size: .85rem; color: #aaa; columns: 2; margin-top: 24px; padding-left: 18px; }
+  #list li.done { color: #6c6; }
+  #list li.current { color: #fff; font-weight: bold; }
+  audio { width: 100%; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Orbit voice clip recorder</strong>
+  <label>Script file: <input type="file" id="scriptFile" accept=".json"></label>
+  <span id="status"></span>
+</header>
+<main>
+  <div id="meta"></div>
+  <div id="phrase">Press "Enable microphone".</div>
+  <div id="instruction"></div>
+  <div id="meter"><div id="bar"></div></div>
+  <div class="buttons">
+    <button id="enable">Enable microphone</button>
+    <button id="record" disabled>Record</button>
+    <button id="stop" disabled>Stop</button>
+    <button id="redo" disabled>Redo</button>
+    <button id="prev" disabled>Previous</button>
+    <button id="next" disabled>Next</button>
+  </div>
+  <audio id="player" controls hidden></audio>
+  <ol id="list"></ol>
+</main>
+<footer>
+  <button id="export" disabled>Export (WAV files + manifest.json)</button>
+  <span id="exportStatus"></span>
+</footer>
+<script>
+'use strict';
+var EMBEDDED_SCRIPT = {"version":1,"language":"pt","instructions":"Leave about half a second of silence before you start and after you finish. Read the phrase naturally. Where you see [pause], take a breath for roughly half a second, then carry on.","phrases":[{"id":"short-01","text":"Abre o projeto.","tags":["short"],"expectedTurns":1},{"id":"short-02","text":"Roda os testes.","tags":["short"],"expectedTurns":1},{"id":"short-03","text":"Para.","tags":["short"],"expectedTurns":1},{"id":"short-04","text":"Qual é o próximo passo?","tags":["short"],"expectedTurns":1},{"id":"short-05","text":"Volta para a tela inicial.","tags":["short"],"expectedTurns":1},{"id":"long-01","text":"Eu queria que você olhasse o arquivo de configuração e me dissesse se alguma coisa está estranha antes de eu subir essa alteração.","tags":["long"],"expectedTurns":1},{"id":"long-02","text":"Quando eu terminar de explicar o problema, me faça duas perguntas e só depois sugira uma solução para o erro que aparece no console.","tags":["long"],"expectedTurns":1},{"id":"breath-01","text":"Quero saber o preço [pause] do plano mensal da assinatura.","tags":["breath-pause"],"expectedTurns":1},{"id":"breath-02","text":"Cria uma função nova [pause] que receba a lista de usuários e devolva só os ativos.","tags":["breath-pause"],"expectedTurns":1},{"id":"breath-03","text":"Antes de fazer o commit [pause] revisa se os testes da pasta de voz continuam passando.","tags":["breath-pause","jargon"],"expectedTurns":1},{"id":"breath-04","text":"Marca uma reunião para amanhã [pause] às quatro e meia da tarde com o time de design.","tags":["breath-pause"],"expectedTurns":1},{"id":"breath-05","text":"Eu estava pensando [pause] em trocar o modelo de transcrição [pause] mas não sei se vale a pena agora.","tags":["breath-pause","long"],"expectedTurns":1},{"id":"num-01","text":"Transfere 1.250 reais para a conta de ontem.","tags":["numbers"],"expectedTurns":1},{"id":"num-02","text":"O pedido número 48.392 chegou no dia 15 de março de 2026.","tags":["numbers"],"expectedTurns":1},{"id":"num-03","text":"Me acorda às 6:45 da manhã.","tags":["numbers"],"expectedTurns":1},{"id":"num-04","text":"A reunião é na sala 302, às 14h30.","tags":["numbers"],"expectedTurns":1},{"id":"num-05","text":"O total deu R$ 3.499,90 com 12% de desconto.","tags":["numbers"],"expectedTurns":1},{"id":"num-06","text":"Meu telefone é 11 98765 4321.","tags":["numbers"],"expectedTurns":1},{"id":"jargon-01","text":"Abre o Orbit e muda para a branch homolog.","tags":["jargon"],"expectedTurns":1},{"id":"jargon-02","text":"Faz um commit com a mensagem corrigindo o download do Parakeet.","tags":["jargon"],"expectedTurns":1},{"id":"jargon-03","text":"O Supertonic está falando devagar demais nessa frase.","tags":["jargon"],"expectedTurns":1},{"id":"jargon-04","text":"Abre um pull request da homolog para a main.","tags":["jargon"],"expectedTurns":1},{"id":"jargon-05","text":"O Electron travou quando o renderer pediu o microfone.","tags":["jargon"],"expectedTurns":1},{"id":"jargon-06","text":"Roda o typecheck e o vitest no pacote voice-call.","tags":["jargon"],"expectedTurns":1},{"id":"back-01","text":"Aham.","tags":["backchannel"],"expectedTurns":0,"agentReplyMs":6000,"interruptsAtMs":1200,"instruction":"Say it softly, as if you were listening to someone. The replay harness plays an agent answer under it."},{"id":"back-02","text":"É.","tags":["backchannel"],"expectedTurns":0,"agentReplyMs":6000,"interruptsAtMs":1500,"instruction":"A short agreement noise while \"the agent\" talks."},{"id":"back-03","text":"Hm.","tags":["backchannel"],"expectedTurns":0,"agentReplyMs":6000,"interruptsAtMs":1000,"instruction":"A thinking hum. Do not say a word."},{"id":"back-04","text":"","tags":["backchannel","short"],"expectedTurns":0,"agentReplyMs":6000,"interruptsAtMs":1000,"instruction":"Cough once (or clear your throat). Leave the reference text empty."},{"id":"int-01","text":"Espera, não é isso que eu pedi.","tags":["interruption"],"expectedTurns":1,"agentReplyMs":8000,"interruptsAtMs":1500,"instruction":"Start speaking as if the agent audio were already playing. The replay harness simulates the agent; just speak the phrase."},{"id":"int-02","text":"Para um pouco e me explica de novo o último passo.","tags":["interruption"],"expectedTurns":1,"agentReplyMs":8000,"interruptsAtMs":2500,"instruction":"Same as before: cut in firmly, as you would on a real call."},{"id":"int-03","text":"Na verdade eu quero outra coisa, abre o arquivo de configuração.","tags":["interruption","long"],"expectedTurns":1,"agentReplyMs":8000,"interruptsAtMs":1000,"instruction":"Cut in early in the agent answer."}]};
+var TARGET_RATE = 16000;
+var script = EMBEDDED_SCRIPT;
+var index = 0;
+var recordings = {};            // phrase id -> Int16Array at 16 kHz
+var ctx = null, stream = null, sourceNode = null, workletNode = null, procNode = null;
+var capturing = false, chunks = [];
+
+function $(id) { return document.getElementById(id); }
+function status(text) { $('status').textContent = text; }
+
+function referenceText(text) { return text.replace(/\[pause\]/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+function render() {
+  var phrase = script.phrases[index];
+  $('meta').textContent = 'Phrase ' + (index + 1) + ' of ' + script.phrases.length + '  |  ' + phrase.id + '  |  ' + phrase.tags.join(', ');
+  var shown = phrase.text === '' ? '(no words: make the sound)' : phrase.text;
+  var holder = $('phrase');
+  holder.textContent = '';
+  shown.split(/(\[pause\])/).forEach(function (piece) {
+    if (piece === '[pause]') { var m = document.createElement('mark'); m.textContent = 'pause ~0.5 s'; holder.appendChild(m); }
+    else holder.appendChild(document.createTextNode(piece));
+  });
+  $('instruction').textContent = phrase.instruction || script.instructions || '';
+  var done = !!recordings[phrase.id];
+  $('redo').disabled = !done || capturing;
+  $('record').disabled = !ctx || capturing;
+  $('prev').disabled = index === 0 || capturing;
+  $('next').disabled = index >= script.phrases.length - 1 || capturing;
+  $('stop').disabled = !capturing;
+  var player = $('player');
+  if (done) { player.hidden = false; player.src = URL.createObjectURL(new Blob([encodeWav(recordings[phrase.id], TARGET_RATE)], { type: 'audio/wav' })); }
+  else { player.hidden = true; player.removeAttribute('src'); }
+  var list = $('list');
+  list.textContent = '';
+  script.phrases.forEach(function (p, i) {
+    var li = document.createElement('li');
+    li.textContent = p.id + (recordings[p.id] ? '  (recorded)' : '');
+    li.className = (recordings[p.id] ? 'done ' : '') + (i === index ? 'current' : '');
+    li.onclick = function () { if (!capturing) { index = i; render(); } };
+    list.appendChild(li);
+  });
+  var count = Object.keys(recordings).length;
+  $('export').disabled = count === 0 || capturing;
+  $('exportStatus').textContent = count + ' of ' + script.phrases.length + ' recorded';
+}
+
+function useScript(next) {
+  if (!next || !Array.isArray(next.phrases) || next.phrases.length === 0) { status('Invalid script: needs a "phrases" array'); return; }
+  script = next; index = 0; recordings = {}; render(); status('Script loaded: ' + next.phrases.length + ' phrases');
+}
+
+$('scriptFile').onchange = function (event) {
+  var file = event.target.files[0];
+  if (!file) return;
+  file.text().then(function (text) { useScript(JSON.parse(text)); }).catch(function (e) { status('Could not read script: ' + e.message); });
+};
+
+// --- audio capture: raw signal, like production (no echo cancellation, no noise suppression, no AGC)
+var WORKLET_SOURCE = 'class Tap extends AudioWorkletProcessor { process(inputs) { var c = inputs[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } } registerProcessor("tap", Tap);';
+
+function enableMic() {
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } })
+    .then(function (s) {
+      stream = s;
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      sourceNode = ctx.createMediaStreamSource(stream);
+      return startTap();
+    })
+    .then(function () { $('enable').disabled = true; status('Microphone on at ' + ctx.sampleRate + ' Hz (raw, no processing)'); render(); })
+    .catch(function (e) { status('Microphone error: ' + e.message); });
+}
+
+function onSamples(data) {
+  var peak = 0;
+  for (var i = 0; i < data.length; i++) { var a = Math.abs(data[i]); if (a > peak) peak = a; }
+  var bar = $('bar');
+  bar.style.width = Math.min(100, Math.round(peak * 100)) + '%';
+  bar.className = peak > 0.95 ? 'hot' : '';
+  if (capturing) chunks.push(data);
+}
+
+function startTap() {
+  var silent = ctx.createGain(); silent.gain.value = 0; silent.connect(ctx.destination);
+  var viaScriptProcessor = function () {
+    procNode = ctx.createScriptProcessor(2048, 1, 1);
+    procNode.onaudioprocess = function (e) { onSamples(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    sourceNode.connect(procNode); procNode.connect(silent);
+  };
+  if (!ctx.audioWorklet) { viaScriptProcessor(); return Promise.resolve(); }
+  var url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
+  return ctx.audioWorklet.addModule(url).then(function () {
+    workletNode = new AudioWorkletNode(ctx, 'tap');
+    workletNode.port.onmessage = function (e) { onSamples(e.data); };
+    sourceNode.connect(workletNode); workletNode.connect(silent);
+  }).catch(viaScriptProcessor);
+}
+
+function downsample(float32, fromRate) {
+  var ratio = fromRate / TARGET_RATE;
+  var length = Math.floor(float32.length / ratio);
+  var out = new Int16Array(length);
+  for (var i = 0; i < length; i++) {
+    var start = Math.floor(i * ratio), end = Math.min(float32.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    var sum = 0;
+    for (var j = start; j < end; j++) sum += float32[j];
+    var v = Math.max(-1, Math.min(1, sum / (end - start)));
+    out[i] = Math.round(v < 0 ? v * 32768 : v * 32767);
+  }
+  return out;
+}
+
+function startRecording() { chunks = []; capturing = true; status('Recording... wait half a second, speak, wait half a second, press Stop'); render(); }
+
+function stopRecording() {
+  capturing = false;
+  var total = 0; chunks.forEach(function (c) { total += c.length; });
+  var all = new Float32Array(total), at = 0;
+  chunks.forEach(function (c) { all.set(c, at); at += c.length; });
+  chunks = [];
+  recordings[script.phrases[index].id] = downsample(all, ctx.sampleRate);
+  status('Recorded ' + (total / ctx.sampleRate).toFixed(1) + ' s');
+  render();
+}
+
+// --- WAV and export
+function encodeWav(samples, rate) {
+  var buffer = new ArrayBuffer(44 + samples.length * 2), view = new DataView(buffer);
+  function str(o, s) { for (var i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); }
+  str(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  str(36, 'data'); view.setUint32(40, samples.length * 2, true);
+  for (var i = 0; i < samples.length; i++) view.setInt16(44 + i * 2, samples[i], true);
+  return buffer;
+}
+
+function download(name, blob) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+}
+
+function exportAll() {
+  var done = script.phrases.filter(function (p) { return recordings[p.id]; });
+  var manifest = { version: 1, clips: done.map(function (p) {
+    var clip = { id: p.id, file: p.id + '.wav', text: referenceText(p.text), language: script.language || 'pt', expectedTurns: p.expectedTurns, tags: p.tags };
+    if (p.agentReplyMs !== undefined) clip.agentReplyMs = p.agentReplyMs;
+    if (p.interruptsAtMs !== undefined) clip.interruptsAtMs = p.interruptsAtMs;
+    return clip;
+  }) };
+  var jobs = done.map(function (p) { return function () { download(p.id + '.wav', new Blob([encodeWav(recordings[p.id], TARGET_RATE)], { type: 'audio/wav' })); }; });
+  jobs.push(function () { download('manifest.json', new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' })); });
+  var n = 0;
+  (function next() {
+    if (n >= jobs.length) { $('exportStatus').textContent = 'Exported ' + done.length + ' clips + manifest.json (check your downloads folder; allow multiple downloads if asked)'; return; }
+    jobs[n++](); $('exportStatus').textContent = 'Downloading ' + n + ' of ' + jobs.length + '...';
+    setTimeout(next, 350);
+  })();
+}
+
+$('enable').onclick = enableMic;
+$('record').onclick = startRecording;
+$('stop').onclick = stopRecording;
+$('redo').onclick = function () { delete recordings[script.phrases[index].id]; startRecording(); };
+$('prev').onclick = function () { index--; render(); };
+$('next').onclick = function () { index++; render(); };
+$('export').onclick = exportAll;
+render();
+</script>
+</body>
+</html>

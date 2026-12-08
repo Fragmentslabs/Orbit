@@ -128,6 +128,8 @@ import { desktopMayRequest, isDesktopOnlyRequest } from './peers/permissions'
 import { receivesMemoryEvents, receivesNotifications, receivesSyncEvents, receivesWorkEvents } from './client-capabilities'
 import { buildSyncSnapshot } from './sync-snapshot'
 import { handleDesktopOnlyRequest, sanitizeDesktopSend } from './peers/desktop-requests'
+import { publishChatEvent } from './chat-event-bus'
+import { companionCallHub, isCallRequest, type CallPeerIo } from './voice-call/transport'
 
 const execFileAsync = promisify(execFile)
 
@@ -499,6 +501,22 @@ function runningSessionIds(): Set<string> {
 
 // ─── Request Handlers ────────────────────────────────────────────────────────
 
+const callIos = new WeakMap<ConnectedClient, CallPeerIo>()
+
+/** The socket's side of the streaming call, built once per client (frames arrive 25-50 times a second). */
+function callIoOf(client: ConnectedClient): CallPeerIo {
+  let io = callIos.get(client)
+  if (!io) {
+    io = {
+      send: (event) => send(client.ws, event),
+      respond: (requestId, ok, data, error) => sendResponse(client.ws, requestId, ok, data, error),
+      bufferedAmount: () => client.ws.bufferedAmount,
+    }
+    callIos.set(client, io)
+  }
+  return io
+}
+
 async function handleRequest(client: ConnectedClient, requestId: string, req: CompanionRequest) {
   const { ws } = client
 
@@ -581,6 +599,12 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
   // Every other request requires authentication
   if (!client.authenticated) {
     sendResponse(ws, requestId, false, undefined, tNow('companion.server.notAuthenticated'))
+    return
+  }
+
+  // Streaming voice call: audio frames, playback reports, interrupt, hangup (voice-call/transport).
+  if (isCallRequest(req)) {
+    void companionCallHub.handle(client, callIoOf(client), requestId, req)
     return
   }
 
@@ -1972,6 +1996,7 @@ function clientHostFromReq(req: IncomingMessage): string {
  * every authenticated companion.
  */
 export function forwardChatEvent(event: ChatEvent): void {
+  publishChatEvent(event)
   // The piece tools carry no id in their input or result: the main resolves it against the
   // registry (the phone cannot), which is async. Only events with such a part wait for it.
   const pending =
@@ -2348,12 +2373,14 @@ export function startCompanionServer(): { port: number; ip: string; pin: string;
 
     ws.on('close', () => {
       clients.delete(client)
+      void companionCallHub.closePeer(client)
       console.log(`[Companion] Client disconnected: ${client.deviceName}`)
     })
 
     ws.on('error', (err: Error) => {
       console.error('[Companion] WebSocket error:', err)
       clients.delete(client)
+      void companionCallHub.closePeer(client)
     })
   })
 

@@ -6,7 +6,7 @@ import type {
 } from "@shared/voice"
 import { TTS_MODEL_ID, VOICE_MODELS } from "./manifest"
 import { isDownloading, isModelDownloaded, progressOf, receivedBytes } from "./download"
-import { parakeetExtractPhase } from "./models-store"
+import { parakeetPreparePhase } from "./models-store"
 import { modelTtsStatus } from "./model-tts"
 import { sttEngineStatus, sttModelInstalled } from "./stt"
 import { enginePresent } from "./tts"
@@ -24,7 +24,7 @@ import { t } from "../i18n"
  * Here both things come out of the SAME snapshot, per model:
  *   - `downloaded`: bytes complete and checked on disk (only the downloader knows);
  *   - `installed` : the engine can use it now (only the engine knows).
- * A package downloaded and not yet extracted stays `downloaded: true`,
+ * A model downloaded and not yet prepared (Parakeet without its VAD) stays `downloaded: true`,
  * `installed: false`, `state: "downloaded"` — honest and unambiguous.
  */
 
@@ -35,10 +35,10 @@ export async function voiceModelStatus(model: VoiceModelInfo): Promise<VoiceMode
   const total = model.bytes
   const received = await receivedBytes(model.id)
   const downloaded = await isModelDownloaded(model.id)
-  const archive = model.archive === true
-  // Only the package (Parakeet) has extraction; for the others `installed` = `downloaded`.
-  const extract = archive ? parakeetExtractPhase() : { phase: "idle" as const, error: null }
-  const installed = downloaded && (!archive || sttModelInstalled(model.id))
+  const prepare = model.prepare === true
+  // Only Parakeet has a preparation step; for the others `installed` = `downloaded`.
+  const preparing = prepare ? parakeetPreparePhase() : { phase: "idle" as const, error: null }
+  const installed = downloaded && (!prepare || sttModelInstalled(model.id))
 
   let state: VoiceModelState
   let reason: string | undefined
@@ -49,17 +49,17 @@ export async function voiceModelStatus(model: VoiceModelInfo): Promise<VoiceMode
   } else if (isDownloading(model.id)) {
     state = "downloading"
     reason = await t("voice.status.downloading")
-  } else if (archive && downloaded && extract.phase === "extracting") {
-    state = "extracting"
-    reason = await t("voice.status.extracting")
-  } else if (archive && downloaded && extract.phase === "error") {
+  } else if (prepare && downloaded && preparing.phase === "preparing") {
+    state = "preparing"
+    reason = await t("voice.status.preparing")
+  } else if (prepare && downloaded && preparing.phase === "error") {
     state = "error"
-    error = extract.error ?? (await t("voice.status.extractFailed"))
+    error = preparing.error ?? (await t("voice.status.prepareFailed"))
     reason = error
   } else if (downloaded) {
-    // Only the package gets here: downloaded and not yet extracted.
+    // Only Parakeet gets here: downloaded and not yet prepared.
     state = "downloaded"
-    reason = archive ? await t("voice.status.notExtracted") : undefined
+    reason = prepare ? await t("voice.status.notPrepared") : undefined
   } else {
     const failure = progressOf(model.id)?.error
     if (failure) {
@@ -97,8 +97,8 @@ export async function voiceStatusSnapshot(): Promise<VoiceStatusSnapshot> {
 
 /**
  * ids with the complete bytes on disk — it feeds the "not downloaded yet" warning of
- * `voice:hardware`. It is "downloaded" on purpose: Parakeet already counts as soon as the
- * package arrives, because the extraction is automatic.
+ * `voice:hardware`. It is "downloaded" on purpose: Parakeet already counts as soon as its
+ * files arrive, because the preparation is automatic.
  */
 export async function downloadedModelIds(): Promise<string[]> {
   const ids: string[] = []

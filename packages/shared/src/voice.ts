@@ -52,15 +52,20 @@ export interface VoiceModelInfo {
   bytes: number
   /** Origin of the files (the file, or the model page when it is a bundle). */
   url: string
-  /** sha256 of the file, when the origin publishes one per model. */
+  /** sha256 of the file, when the origin publishes one per model (a single-file model). */
   sha256?: string
+  /**
+   * Every file of an STT model with its origin URL (pinned to a commit), exact size and sha256 —
+   * what the downloader fetches and checks. The TTS package lists its own assets in its manifest.
+   */
+  files?: { path: string; url: string; bytes: number; sha256?: string }[]
   /** Languages covered (short ISO/BCP-47 codes), when the model limits them. */
   langs?: string[]
   /**
-   * The model comes as a BUNDLE (e.g. the Parakeet `.tar.bz2`) and has to be
-   * EXTRACTED before the engine uses it. A downloaded bundle is not "ready" yet.
+   * The model needs a PREPARATION step after the download before the engine can use it
+   * (Parakeet fetches the Silero VAD). Downloaded files that still need it are not "ready" yet.
    */
-  archive?: boolean
+  prepare?: boolean
 }
 
 /** Progress of a download in progress (event `voice:download-progress`). */
@@ -126,17 +131,17 @@ export interface VoiceEngineStatus {
  *   partial     interrupted/canceled download (there are bytes, not the whole model)
  *   downloading download in progress
  *   downloaded  complete and checked bytes, but the engine CANNOT use them yet
- *               (it is the case of the bundle still to be extracted)
- *   extracting  bundle extraction in progress
+ *               (it is the case of a model still to be prepared)
+ *   preparing   the preparation step (e.g. fetching the VAD) is in progress
  *   ready       the engine can use it NOW (equivalent to `installed`)
- *   error       the last operation failed (download or extraction)
+ *   error       the last operation failed (download or preparation)
  */
 export type VoiceModelState =
   | "absent"
   | "partial"
   | "downloading"
   | "downloaded"
-  | "extracting"
+  | "preparing"
   | "ready"
   | "error"
 
@@ -255,7 +260,15 @@ export interface VoiceCallSettings {
   enabled: boolean
   /** Silence (ms) after the speech that ends your turn and sends the message. */
   silenceMs: number
+  /** Which call implementation runs: the half-duplex `classic` one or the full-duplex `realtime` engine. */
+  engine: VoiceCallEngine
+  /** Realtime engine: the person may cut the agent off by talking over it. */
+  bargeIn: boolean
+  /** Realtime engine: decide the end of the turn with the Smart Turn model (8 MB, downloaded on demand). */
+  smartTurn: boolean
 }
+
+export type VoiceCallEngine = 'classic' | 'realtime'
 
 export interface VoiceSettings {
   tts: VoiceTtsSettings
@@ -270,5 +283,5 @@ export interface VoiceSettings {
 export const VOICE_DEFAULTS: VoiceSettings = {
   tts: { enabled: true, voice: "F2", lang: "auto", speed: 1, engine: "model" },
   stt: { enabled: true, engine: "parakeet", modelId: null, language: "auto", live: true, threads: 4, preload: true, micDeviceId: null },
-  call: { enabled: true, silenceMs: 1300 },
+  call: { enabled: true, silenceMs: 1300, engine: "classic", bargeIn: true, smartTurn: false },
 }

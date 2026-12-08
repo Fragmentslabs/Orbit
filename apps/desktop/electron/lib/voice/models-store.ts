@@ -6,8 +6,8 @@
  * progress, sha256), and it already existed when this engine was written. This module
  * only AGREES with it on the layout and checks what arrived:
  *
- *   <userData>/voice/models/<id>/<URL file>   # the core's download
- *   <userData>/voice/models/<id>/model/             # Parakeet extracted (by this engine)
+ *   <userData>/voice/models/<id>/<file>             # whisper: one ggml file (the core's download)
+ *   <userData>/voice/models/<id>/model/<file>       # Parakeet: its four files (the core's download)
  *   <userData>/voice/models/silero_vad.onnx         # Parakeet VAD (by this engine)
  *
  * The "installed" check repeats the downloader's rule (EXACT file size),
@@ -25,19 +25,17 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { execFile } from 'node:child_process'
 import {
-  fileNameOf,
   getSttModel,
   modelsForEngine,
-  PARAKEET_DIR,
-  PARAKEET_EXTRACT_DIR,
-  PARAKEET_FILES,
+  PARAKEET_SUBDIR,
   SILERO_VAD_BYTES,
   SILERO_VAD_FILE,
+  SILERO_VAD_SHA256,
   SILERO_VAD_URL,
   type SttModelDef,
 } from './catalog'
+import { sha256OfFile } from '../model-pinning'
 
 export const PARAKEET_ID = 'parakeet-tdt-0.6b-v3'
 
@@ -56,14 +54,19 @@ export function modelDirFor(id: string): string {
   return path.join(modelsDir(), id)
 }
 
-/** Path of the downloaded file (for Parakeet, the `.tar.bz2` itself). */
-export function modelFileFor(def: SttModelDef): string {
-  return path.join(modelDirFor(def.id), fileNameOf(def))
+/** Path of one file of a model, from its catalog path (relative to the model folder). */
+export function modelFilePath(def: SttModelDef, relative: string): string {
+  return path.join(modelDirFor(def.id), ...relative.split('/'))
 }
 
-/** Where the Parakeet files live after being extracted. */
+/** Path of the downloaded file of a single-file model (a whisper `ggml-*.bin`). */
+export function modelFileFor(def: SttModelDef): string {
+  return modelFilePath(def, def.files[0].path)
+}
+
+/** Where the Parakeet files live. */
 export function parakeetFilesDir(id: string = PARAKEET_ID): string {
-  return path.join(modelDirFor(id), PARAKEET_EXTRACT_DIR)
+  return path.join(modelDirFor(id), PARAKEET_SUBDIR)
 }
 
 /** Path of the Silero VAD (shared among Parakeet models). */
@@ -97,9 +100,9 @@ function sizeOf(file: string): number {
   }
 }
 
-/** File downloaded in full (same rule as the core downloader). */
+/** Every file of the model downloaded in full (same rule as the core downloader). */
 export function fileComplete(def: SttModelDef): boolean {
-  return sizeOf(modelFileFor(def)) === def.bytes
+  return def.files.every((file) => sizeOf(modelFilePath(def, file.path)) === file.bytes)
 }
 
 /** A whisper model is ready for the server to load. */
@@ -116,27 +119,26 @@ export function whisperInstalledIds(): string[] {
     .map((def) => def.id)
 }
 
-/** The Parakeet package is on disk (downloaded by the core downloader). */
-export function parakeetArchiveComplete(): boolean {
+/** The four Parakeet files are on disk (downloaded by the core downloader). */
+export function parakeetFilesComplete(): boolean {
   const def = getSttModel(PARAKEET_ID)
   return Boolean(def && fileComplete(def))
 }
 
-/** Parakeet is extracted and the VAD present — it can transcribe right now. */
+/** Parakeet's files and the VAD are present — it can transcribe right now. */
 export function isParakeetReady(): boolean {
-  const dir = parakeetFilesDir()
-  if (!PARAKEET_FILES.every((f) => sizeOf(path.join(dir, f)) > 0)) return false
+  if (!parakeetFilesComplete()) return false
   return sizeOf(sileroVadPath()) === SILERO_VAD_BYTES
 }
 
 // ---------------------------------------------------------------------------
-// Parakeet preparation (package extraction + VAD)
+// Parakeet preparation (the Silero VAD)
 // ---------------------------------------------------------------------------
 
 async function fetchFile(url: string, dest: string): Promise<void> {
   await fsp.mkdir(path.dirname(dest), { recursive: true })
   const res = await fetch(url, { redirect: 'follow' })
-  if (!res.ok || !res.body) throw new Error(`${url} respondeu HTTP ${res.status}`)
+  if (!res.ok || !res.body) throw new Error(`${url} answered HTTP ${res.status}`)
   const out = fs.createWriteStream(`${dest}.part`)
   try {
     // `getReader()` and not `for await`: the `ReadableStream` exposed by `fetch`'s
@@ -151,6 +153,14 @@ async function fetchFile(url: string, dest: string): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       out.end((err?: Error | null) => (err ? reject(err) : resolve()))
     })
+    // Size and hash BEFORE the file gets its final name: a republished asset must not
+    // be promoted to "installed".
+    if (sizeOf(`${dest}.part`) !== SILERO_VAD_BYTES) {
+      throw new Error(`the Silero VAD downloaded with the wrong size (${sizeOf(`${dest}.part`)} of ${SILERO_VAD_BYTES} bytes)`)
+    }
+    if ((await sha256OfFile(`${dest}.part`)) !== SILERO_VAD_SHA256) {
+      throw new Error('corrupted file: silero_vad.onnx (sha256 mismatch — the origin published a different file)')
+    }
     await fsp.rename(`${dest}.part`, dest)
   } catch (err) {
     out.destroy()
@@ -164,116 +174,95 @@ export async function ensureSileroVad(): Promise<string> {
   const dest = sileroVadPath()
   if (sizeOf(dest) === SILERO_VAD_BYTES) return dest
   await fetchFile(SILERO_VAD_URL, dest)
-  if (sizeOf(dest) !== SILERO_VAD_BYTES) {
-    await fsp.rm(dest, { force: true }).catch(() => {})
-    throw new Error('the Silero VAD downloaded with the wrong size')
-  }
   return dest
 }
 
-function extractTarBz2(archive: string, destDir: string): Promise<void> {
-  // `tar` with bzip2 exists on macOS, on Linux and on Windows 10+ (bsdtar).
-  return new Promise((resolve, reject) => {
-    execFile('tar', ['-xjf', archive, '-C', destDir], { timeout: 600_000 }, (err, _o, stderr) =>
-      err ? reject(new Error(`failed to extract the package (tar): ${stderr || err.message}`)) : resolve(),
-    )
-  })
+/**
+ * What the old release of the app left behind: the 487 MB `.tar.bz2` and its extraction
+ * folder. The catalog no longer uses them (the files are downloaded one by one from a pinned
+ * commit), so they would just sit on the disk.
+ */
+async function removeLegacyParakeetPackage(): Promise<void> {
+  const dir = modelDirFor(PARAKEET_ID)
+  await fsp.rm(path.join(dir, 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2'), { force: true }).catch(() => {})
+  await fsp.rm(path.join(dir, 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2.part'), { force: true }).catch(() => {})
+  await fsp.rm(path.join(dir, '.extract'), { recursive: true, force: true }).catch(() => {})
 }
 
-let extractInFlight: Promise<void> | null = null
+let prepareInFlight: Promise<void> | null = null
 
 // ---------------------------------------------------------------------------
-// Extraction phase (`voice:status` publishes this; see `./status.ts`)
+// Preparation phase (`voice:status` publishes this; see `./status.ts`)
 // ---------------------------------------------------------------------------
 
-/** Phase of the Parakeet package extraction. */
-export type ExtractPhase = 'idle' | 'extracting' | 'error'
+/** Phase of the Parakeet preparation. */
+export type PreparePhase = 'idle' | 'preparing' | 'error'
 
-let extractPhase: ExtractPhase = 'idle'
-let extractError: string | null = null
-const extractListeners = new Set<(phase: ExtractPhase, error: string | null) => void>()
+let preparePhase: PreparePhase = 'idle'
+let prepareError: string | null = null
+const prepareListeners = new Set<(phase: PreparePhase, error: string | null) => void>()
 
-/** Current extraction phase (`idle` when there is no extraction in progress). */
-export function parakeetExtractPhase(): { phase: ExtractPhase; error: string | null } {
-  return { phase: extractPhase, error: extractError }
+/** Current preparation phase (`idle` when there is none in progress). */
+export function parakeetPreparePhase(): { phase: PreparePhase; error: string | null } {
+  return { phase: preparePhase, error: prepareError }
 }
 
 /**
- * Notifies on EVERY extraction phase change (start, end, error). It is through here that
- * the core emits `voice:status-changed` even when the extraction is triggered on
+ * Notifies on EVERY preparation phase change (start, end, error). It is through here that
+ * the core emits `voice:status-changed` even when the preparation is triggered on
  * first use (inside the engine), and not only right after the download.
  */
-export function onParakeetExtractPhaseChange(
-  listener: (phase: ExtractPhase, error: string | null) => void,
+export function onParakeetPreparePhaseChange(
+  listener: (phase: PreparePhase, error: string | null) => void,
 ): () => void {
-  extractListeners.add(listener)
+  prepareListeners.add(listener)
   return () => {
-    extractListeners.delete(listener)
+    prepareListeners.delete(listener)
   }
 }
 
-function setExtractPhase(phase: ExtractPhase, error: string | null = null): void {
-  extractPhase = phase
-  extractError = error
-  for (const listener of extractListeners) {
+function setPreparePhase(phase: PreparePhase, error: string | null = null): void {
+  preparePhase = phase
+  prepareError = error
+  for (const listener of prepareListeners) {
     try {
       listener(phase, error)
     } catch {
-      // a faulty listener cannot take the extraction down
+      // a faulty listener cannot take the preparation down
     }
   }
 }
 
 /**
- * Extracts the Parakeet package to `<models>/<id>/model/`.
+ * Makes the downloaded Parakeet usable: fetches the Silero VAD (the four model files already
+ * come complete from the core downloader — there is nothing to extract any more).
  *
- * The core downloader does not unpack STT packages, so the extraction belongs to the
- * engine. It goes to a temporary folder and only changes name at the end: with the
- * files appearing little by little, an optimistic `status` would say "ready" with the
- * encoder half written (that is exactly what happened in the laboratory).
- *
- * The phase lives in `parakeetExtractPhase()` — "downloaded" never presents itself as
- * "ready": while the package is not extracted the state is `downloaded` or
- * `extracting`, and that is what `voice:status` publishes.
+ * "Downloaded" never presents itself as "ready": until the VAD is on disk the state is
+ * `downloaded` or `preparing`, and that is what `voice:status` publishes.
  */
-export function ensureParakeetExtracted(): Promise<void> {
+export function ensureParakeetPrepared(): Promise<void> {
   if (isParakeetReady()) return Promise.resolve()
-  if (extractInFlight) return extractInFlight
+  if (prepareInFlight) return prepareInFlight
 
   const def = getSttModel(PARAKEET_ID)
   if (!def) return Promise.reject(new Error('the Parakeet model is not in the catalog'))
 
-  extractInFlight = (async () => {
+  prepareInFlight = (async () => {
     if (!fileComplete(def)) {
-      throw new Error(`the Parakeet package has not been downloaded yet (${def.bytes} bytes at <userData>/voice/models/${PARAKEET_ID})`)
+      throw new Error(`the Parakeet files have not been downloaded yet (${def.bytes} bytes at <userData>/voice/models/${PARAKEET_ID})`)
     }
-    const archive = modelFileFor(def)
-    const dir = modelDirFor(def.id)
-    const tmp = path.join(dir, '.extract')
-    setExtractPhase('extracting')
+    setPreparePhase('preparing')
     try {
-      await fsp.rm(tmp, { recursive: true, force: true })
-      await fsp.mkdir(tmp, { recursive: true })
-      await extractTarBz2(archive, tmp)
-      const inner = path.join(tmp, PARAKEET_DIR)
-      const source = fs.existsSync(inner) ? inner : tmp
-      const target = parakeetFilesDir()
-      await fsp.rm(target, { recursive: true, force: true })
-      await fsp.rename(source, target)
-      if (!PARAKEET_FILES.every((f) => sizeOf(path.join(target, f)) > 0)) {
-        throw new Error(`the package did not bring ${PARAKEET_FILES.join(', ')}`)
-      }
+      await removeLegacyParakeetPackage()
       await ensureSileroVad()
     } catch (err) {
-      setExtractPhase('error', (err as Error).message ?? String(err))
+      setPreparePhase('error', (err as Error).message ?? String(err))
       throw err
-    } finally {
-      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {})
     }
-    setExtractPhase('idle')
+    setPreparePhase('idle')
   })().finally(() => {
-    extractInFlight = null
+    prepareInFlight = null
   })
 
-  return extractInFlight
+  return prepareInFlight
 }

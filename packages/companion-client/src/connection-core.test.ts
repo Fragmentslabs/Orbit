@@ -223,3 +223,44 @@ describe('handshake', () => {
     expect(t.sockets.length).toBe(2)
   })
 })
+
+describe('notify (fire-and-forget writes)', () => {
+  it('writes an id-stamped message to the socket without tracking a request', () => {
+    const t = setup()
+    t.connect()
+    const socket = t.last()
+    const before = socket.sent.length
+    expect(t.core.notify({ type: 'call:audio', callId: 'c1', seq: 1 })).toBe(true)
+    const sent = socket.sent.slice(before)
+    expect(sent).toHaveLength(1)
+    expect(sent[0].payload).toMatchObject({ type: 'call:audio', callId: 'c1', seq: 1 })
+    expect(sent[0].id).not.toBe('')
+    // No request is tracked, so nothing is retransmitted when time passes (the heartbeat may drop
+    // this fake socket; that is why the assertion reads the original socket, not `last()`).
+    vi.advanceTimersByTime(60_000)
+    expect(socket.sent.filter((m) => m.payload.type === 'call:audio')).toHaveLength(1)
+  })
+
+  it('returns false and writes nothing while the link is not authenticated', () => {
+    const t = setup()
+    t.core.start()
+    t.last().accept()
+    expect(t.core.notify({ type: 'call:audio' })).toBe(false)
+    expect(t.last().sent.some((m) => m.payload.type === 'call:audio')).toBe(false)
+  })
+
+  it('returns false after the socket drops, and does not queue for later', () => {
+    const t = setup()
+    t.connect()
+    t.last().drop()
+    expect(t.core.notify({ type: 'call:audio' })).toBe(false)
+  })
+
+  it('reports the socket buffer, and 0 when the transport cannot tell', () => {
+    const t = setup()
+    t.connect()
+    expect(t.core.bufferedAmount()).toBe(0)
+    ;(t.last() as FakeSocket & { bufferedAmount?: () => number }).bufferedAmount = () => 4096
+    expect(t.core.bufferedAmount()).toBe(4096)
+  })
+})

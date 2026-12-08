@@ -47,6 +47,7 @@ import { getSlides } from './slides/slides-store'
 import { mediaKind, type MediaEntry } from '@shared/media'
 
 import { transcribePcm, voiceStatus } from './voice'
+import { isRealtimeCallAvailable } from './voice-call/transport'
 import { speakToFile } from './voice/speech-file'
 import { getAppSettings } from './app-settings'
 
@@ -855,7 +856,7 @@ async function handlePostVoiceTranscribe(req: IncomingMessage, res: ServerRespon
 /** State of the desktop's voice engines — the app decides whether to show the microphone. */
 async function handleGetVoiceStatus(_req: IncomingMessage, res: ServerResponse) {
   try {
-    jsonResponse(res, 200, await voiceStatus())
+    jsonResponse(res, 200, { ...(await voiceStatus()), realtimeCall: isRealtimeCallAvailable() })
   } catch (err) {
     jsonResponse(res, 503, {
       error: tNow('companion.http.voiceUnavailable'),

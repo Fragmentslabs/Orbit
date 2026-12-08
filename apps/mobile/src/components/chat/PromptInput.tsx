@@ -17,7 +17,7 @@ import { SlashPalette } from './SlashPalette'
 import { useSlashCommands, useReferenceCommands } from '~/hooks/useSlashCommands'
 import { useDictation } from '~/hooks/useDictation'
 import { useCallAvailability } from '~/hooks/useCallAvailability'
-import { useVoiceCall } from '~/hooks/useVoiceCall'
+import { useCallEngine } from '~/hooks/useCallEngine'
 import { CallCaption } from './CallCaption'
 import { CallStrip } from './CallStrip'
 import { insertTranscript, type TextSelection } from '~/lib/dictation-logic'
@@ -556,7 +556,7 @@ export function PromptInput({
     [disabled, sendDisabled, submitText],
   )
   const callAvailability = useCallAvailability()
-  const call = useVoiceCall({ sessionId, submit: submitCall, silenceMs: callAvailability.silenceMs })
+  const call = useCallEngine({ sessionId, submit: submitCall, silenceMs: callAvailability.silenceMs })
   const liveActive = call.active
   // The call switched off meanwhile (on the desktop or here): it ends, like on the desktop.
   const hangUpCall = call.hangUp

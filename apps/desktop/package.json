@@ -31,6 +31,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "memory:model": "node scripts/memory-model.mjs",
+    "voice:battery": "npx tsx scripts/voice-battery.mts",
     "memory:bundle": "node scripts/bundle-memory-model.mjs"
   },
   "dependencies": {

@@ -6,6 +6,12 @@ import type { SendMessageInput } from '@shared/chat'
  * short answers without formatting — and only when the option comes turned on.
  */
 
+vi.mock('electron', () => ({
+  app: { getPath: () => '.', getName: () => 'orbit', getVersion: () => '0.0.0', isPackaged: false },
+  ipcMain: { handle: () => {}, on: () => {} },
+  safeStorage: { isEncryptionAvailable: () => false },
+  BrowserWindow: class {},
+}))
 vi.mock('./memory/service', () => ({ loadPromptContext: async () => null }))
 vi.mock('./skills', () => ({ loadSkills: async () => [] }))
 vi.mock('./mcp', () => ({ listMcpToolDescriptions: () => [] }))
@@ -47,9 +53,27 @@ describe('call mode in the system prompt', () => {
   it('asks for a spoken, short answer without Markdown', async () => {
     const prompt = await buildSystemPrompt(turn(true))
     expect(prompt).toContain('VOICE CALL ACTIVE')
-    expect(prompt).toMatch(/no Markdown/i)
+    expect(prompt).toMatch(/NEVER use Markdown/)
     // Before tools, a short sentence so the call does not go mute.
     expect(prompt).toMatch(/before any tool call/i)
+  })
+
+  it('covers transcription errors, numbers, examples and stays small', async () => {
+    const prompt = await buildSystemPrompt(turn(true))
+    expect(prompt).toMatch(/Speech recognition errors/)
+    expect(prompt).toMatch(/digits and symbols/)
+    expect(prompt).toMatch(/Examples:/)
+    expect(prompt).toContain('Good:')
+    const block = prompt.slice(prompt.indexOf('VOICE CALL ACTIVE'))
+    const end = block.indexOf('Good: "Staging or production?"')
+    expect(end).toBeGreaterThan(0)
+    expect(block.slice(0, end).split(/\s+/).length).toBeLessThan(520)
+  })
+
+  it('adds the vocabulary line only in the call', async () => {
+    const withDir = { ...turn(true), directory: 'C:\Projects\Orbit' } as SendMessageInput
+    expect(await buildSystemPrompt(withDir)).toContain('likely to be misheard')
+    expect(await buildSystemPrompt({ ...withDir, options: { voiceCall: false } } as SendMessageInput)).not.toContain('likely to be misheard')
   })
 
   it('outside the call it does not show up', async () => {

@@ -3094,14 +3094,22 @@
       "notRunYetNext": "Ainda não rodou. A próxima execução é {{when}}."
     },
     "card": {
-      "reason": { "schedule": "agendada", "manual": "manual", "event": "evento" },
+      "reason": {
+        "schedule": "agendada",
+        "manual": "manual",
+        "event": "evento"
+      },
       "workingFor": "rodando há {{time}}",
       "resultLater": "O resumo entra aqui quando a execução terminar.",
       "agentWorking": "trabalhando…",
       "agentQueued": "na fila",
       "agents": "{{count}} agentes",
       "agents_one": "1 agente",
-      "status": { "running": "rodando", "ok": "concluída", "error": "falhou" },
+      "status": {
+        "running": "rodando",
+        "ok": "concluída",
+        "error": "falhou"
+      },
       "details": "ver detalhes",
       "noAnswer": "Esta execução não deixou resposta escrita.",
       "execution": "Execução"
@@ -3464,8 +3472,8 @@
       "title": "Widgets",
       "settings": "Configurar widgets",
       "collapse": "Recolher",
-    "pin": "Deixar fixado",
-    "unpin": "Não deixar fixado",
+      "pin": "Deixar fixado",
+      "unpin": "Não deixar fixado",
       "rail": "Widgets"
     },
     "tab": {
@@ -4159,7 +4167,9 @@
       "listeningTap": "Ouvindo… clique para parar (Esc descarta)",
       "error": "Não foi possível transcrever o áudio.",
       "needsModel": "Baixe um modelo de fala em Configurações → Voz.",
-      "setupModel": "Configure o ditado em Configurações → Voz."
+      "setupModel": "Configure o ditado em Configurações → Voz.",
+      "polished": "Texto refinado",
+      "undoPolish": "Desfazer"
     },
     "call": {
       "start": "Iniciar chamada de voz",
@@ -4176,7 +4186,15 @@
       "elsewhereOther": "Chamada em andamento em outra conversa",
       "listeningShort": "Ouvindo…",
       "failed": "A chamada caiu.",
-      "replyError": "O agente não conseguiu responder."
+      "replyError": "O agente não conseguiu responder.",
+      "hearing": "Ouvindo você…",
+      "needsAttention": "Aguardando sua aprovação no chat",
+      "realtime": {
+        "call-active": "Já existe uma chamada em andamento.",
+        "session-running": "Este chat está ocupado com outra tarefa. Espere terminar e tente de novo.",
+        "failed": "Não foi possível iniciar a chamada.",
+        "noSession": "Não há conversa para ligar a chamada."
+      }
     },
     "settings": {
       "sections": {
@@ -4195,7 +4213,13 @@
         "silenceTitle": "Pausa para responder",
         "silenceHint": "Quanto silêncio depois da sua fala encerra a sua vez e envia a mensagem.",
         "silenceValue": "{{seconds}} s",
-        "needs": "A chamada usa o motor de ditado e a leitura em voz alta configurados acima."
+        "needs": "A chamada usa o motor de ditado e a leitura em voz alta configurados acima.",
+        "realtimeTitle": "Motor em tempo real (beta)",
+        "realtimeHint": "Chamada full-duplex: o agente começa a responder mais cedo e você pode falar por cima dele.",
+        "bargeInTitle": "Interromper falando",
+        "bargeInHint": "Falar enquanto o agente fala corta a resposta. Funciona melhor com fones ou bom cancelamento de eco.",
+        "smartTurnTitle": "Detecção inteligente de fim de fala",
+        "smartTurnHint": "Usa um modelo pequeno para distinguir uma pausa do fim da frase. Baixa um modelo de 8 MB."
       },
       "languages": {
         "auto": "Detectar automaticamente",
@@ -4282,6 +4306,11 @@
         "langHint": "O idioma que você fala. Detectar automaticamente funciona com os dois motores.",
         "liveTitle": "Prévia ao vivo",
         "liveHint": "Mostra o texto enquanto você fala, antes de enviar.",
+        "polishTitle": "Refinar o ditado",
+        "polishHint": "Um modelo pequeno tira vícios de fala, ajusta a pontuação e resolve correções antes do texto entrar no campo. Envia a transcrição ao provedor do modelo escolhido abaixo. Não vale para a chamada de voz.",
+        "polishModel": "Modelo do refinador",
+        "polishModelNone": "O mesmo do chat",
+        "polishModelHint": "Um modelo rápido e sem raciocínio funciona melhor aqui (um mini ou flash); um lento atrasa o texto refinado. É separado do modelo auxiliar.",
         "preloadTitle": "Pré-carregar o modelo",
         "preloadHint": "Carrega o modelo assim que o download termina e o solta depois de alguns minutos sem ditado. O primeiro ditado fica instantâneo, mas o modelo ocupa RAM enquanto está carregado.",
         "threadsTitle": "Threads",

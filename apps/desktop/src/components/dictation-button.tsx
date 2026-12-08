@@ -4,6 +4,7 @@ import { Mic } from "lucide-react"
 import { usePromptInputController } from "@/src/components/ai/prompt-input"
 import { DictationWave, type WaveLevels } from "@/src/components/dictation-wave"
 import { useDictation } from "@/src/hooks/use-dictation"
+import { useDictationPolish } from "@/src/hooks/use-dictation-polish"
 import {
   appendDictation,
   dictationSupported,
@@ -67,6 +68,8 @@ export function DictationButton({ className, sessionId }: { className?: string; 
   // `live` is read here (and not from the hook's return) because the callbacks below
   // need it BEFORE the hook exists.
   const live = useAppSettings((s) => resolveVoiceSttSettings(s.settings).live)
+  const polishEnabled = useAppSettings((s) => s.settings.dictationPolish === true)
+  const sttLanguage = useAppSettings((s) => resolveVoiceSttSettings(s.settings).language)
   const openSettings = useSettingsUi((s) => s.openSettings)
   // The voice tab is where the model is downloaded: closing it is the signal to re-evaluate
   // the state of the target (there is no reactive voice status event yet).
@@ -104,6 +107,15 @@ export function DictationButton({ className, sessionId }: { className?: string; 
     [controller, live],
   )
 
+  const polish = useDictationPolish({
+    enabled: polishEnabled,
+    language: sttLanguage,
+    model: selected ? { providerId: selected.providerId, modelId: selected.modelId } : null,
+    value: controller.textInput.value,
+    setValue: controller.textInput.setInput,
+  })
+  const { polishAfterFinal } = polish
+
   const handleFinal = useCallback(
     (text: string) => {
       setPartial("")
@@ -119,8 +131,11 @@ export function DictationButton({ className, sessionId }: { className?: string; 
       const next = appendDictation(base, text)
       appliedRef.current = next
       controller.textInput.setInput(next)
+      // The raw text is already in the field; the polished one replaces it if it arrives
+      // while the field is untouched.
+      polishAfterFinal(base, text, next)
     },
-    [controller, live],
+    [controller, live, polishAfterFinal],
   )
 
   // Microphone levels for the wave: ref, not state — they arrive every ~64 ms and the
@@ -341,6 +356,17 @@ export function DictationButton({ className, sessionId }: { className?: string; 
             {partial}
           </span>
         </Truncate>
+      )}
+      {polish.canUndo && !active && (
+        <button
+          type="button"
+          onClick={polish.undoPolish}
+          className="flex h-6 items-center gap-1 rounded-md bg-muted px-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <span>{t("voice.stt.polished")}</span>
+          <span aria-hidden>·</span>
+          <span className="font-medium text-foreground">{t("voice.stt.undoPolish")}</span>
+        </button>
       )}
       {error && !active && (
         

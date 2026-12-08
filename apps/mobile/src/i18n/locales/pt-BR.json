@@ -251,7 +251,10 @@
       "call_thinking": "Pensando",
       "call_speaking": "Falando",
       "call_interrupt": "Interromper",
-      "call_hangUp": "Encerrar"
+      "call_hangUp": "Encerrar",
+      "realtimeUnavailable": "A ligação em tempo real não está disponível neste desktop",
+      "realtimeDropped": "A ligação em tempo real caiu: conexão perdida",
+      "realtimeEnded": "A ligação foi encerrada pelo desktop"
     },
     "modes": {
       "research": "Pesquisa",
@@ -2190,7 +2193,10 @@
     "unavailable": "Esta versão do app ainda não inclui o reconhecedor do celular — é preciso gerar um novo build. Enquanto isso, o desktop é usado.",
     "callTitle": "Ligação por voz",
     "callHint": "Mostra o botão de ligação ao lado do microfone. O desktop faz a transcrição e a voz.",
-    "callDesktopOff": "A ligação está desligada no desktop. Ative lá para o botão voltar a aparecer aqui."
+    "callDesktopOff": "A ligação está desligada no desktop. Ative lá para o botão voltar a aparecer aqui.",
+    "realtimeTitle": "Ligação em tempo real",
+    "realtimeHint": "Conversa por voz contínua: o áudio vai e volta pelo desktop sem esperar você terminar de falar. Enquanto o agente fala, o microfone fica fechado; use Interromper para cortá-lo.",
+    "realtimeDesktopOff": "Este desktop ainda não oferece a ligação em tempo real; a ligação comum será usada."
   },
   "chat": {
     "empty": {

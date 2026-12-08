@@ -31,9 +31,9 @@ import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import {
-  ensureParakeetExtracted,
+  ensureParakeetPrepared,
   isParakeetReady,
-  parakeetArchiveComplete,
+  parakeetFilesComplete,
   parakeetFilesDir,
   PARAKEET_ID,
   sileroVadPath,
@@ -181,7 +181,7 @@ function warmRecognizer(threads: number): Promise<SherpaRecognizer> {
 }
 
 /**
- * Warms the recognizer WITHOUT opening a session: extracts the package (if needed) and loads
+ * Warms the recognizer WITHOUT opening a session: prepares the model (VAD, if needed) and loads
  * the model, including the first inference that initialises the ONNX Runtime.
  *
  * It is what takes the loading off the user's path — without it, holding the
@@ -193,7 +193,7 @@ function warmRecognizer(threads: number): Promise<SherpaRecognizer> {
 export async function warm(modelId?: string | null, threads = DEFAULT_THREADS): Promise<void> {
   if (modelId && modelId !== DEFAULT_MODEL_ID) return
   try {
-    await ensureParakeetExtracted()
+    await ensureParakeetPrepared()
     await warmRecognizer(THREADS.includes(threads) ? threads : DEFAULT_THREADS)
   } catch {
     // no engine or load failed: the reason is already in `status()`
@@ -396,16 +396,16 @@ function feedVad(s: ParakeetSession, chunk: Float32Array): void {
  * Engine state.
  *
  * `available` = a session can be opened now: the module loaded and the model
- * package is on disk (the extraction and the VAD, which the engine resolves on first
- * use, do not take away from `available` — only from `installed`).
- * `installed` = already extracted and with the VAD: nothing to prepare before speaking.
+ * files are on disk (the VAD, which the engine fetches on first
+ * use, does not take away from `available` — only from `installed`).
+ * `installed` = files and VAD present: nothing to prepare before speaking.
  */
 async function status(): Promise<SttEngineStatus> {
-  const archive = parakeetArchiveComplete()
+  const filesComplete = parakeetFilesComplete()
   const ready = isParakeetReady()
   const models = {
     defaultModelId: DEFAULT_MODEL_ID,
-    archive,
+    filesComplete,
     ready,
     dir: modelsDir(),
     files: PARAKEET_FILES,
@@ -421,12 +421,12 @@ async function status(): Promise<SttEngineStatus> {
       detail: models,
     }
   }
-  if (!archive && !ready) {
+  if (!filesComplete && !ready) {
     return {
       engine: ENGINE_ID,
       available: false,
       installed: false,
-      reason: `the Parakeet package has not been downloaded yet (~487 MB at <userData>/voice/models/${DEFAULT_MODEL_ID})`,
+      reason: `the Parakeet files have not been downloaded yet (~671 MB at <userData>/voice/models/${DEFAULT_MODEL_ID})`,
       detail: { ...models, threads: THREADS, defaultThreads: DEFAULT_THREADS },
     }
   }
@@ -434,12 +434,12 @@ async function status(): Promise<SttEngineStatus> {
     engine: ENGINE_ID,
     available: true,
     installed: ready,
-    // "Downloaded" is not "ready": the package needs to be extracted and the Silero VAD
-    // downloaded. This now starts on its own at the end of the download (see status.ts), and the
+    // "Downloaded" is not "ready": the Silero VAD still has to be fetched.
+    // This starts on its own at the end of the download (see index.ts), and the
     // fine-grained state of each model (with the reason) is `voice:status`.
     reason: ready
       ? undefined
-      : 'the package is downloaded; extraction (and the Silero VAD) has not finished',
+      : 'the files are downloaded; the Silero VAD has not been fetched yet',
     detail: {
       ...models,
       threads: THREADS,
@@ -466,9 +466,9 @@ async function start(input: SttStartInput, onPartial: (text: string) => void): P
     throw new Error(`invalid threads for the Parakeet: ${threads} (use ${THREADS.join(', ')})`)
   }
 
-  // Extracts the package (if needed) and WARMS UP before opening the session: any preparation
+  // Prepares the model (if needed) and WARMS UP before opening the session: any preparation
   // error comes out at start, not in the middle of the user's speech.
-  await ensureParakeetExtracted()
+  await ensureParakeetPrepared()
   await warmRecognizer(threads)
 
   const s: ParakeetSession = {

@@ -1,3 +1,4 @@
+import { voiceCallContextLine } from './voice-call-context'
 import type { SendMessageInput, SessionInfo } from '@shared/chat'
 import { profileSections, profileSystemPrompt } from './profiles'
 import { StorageKeys } from '@shared/chat'
@@ -325,16 +326,24 @@ const SIMPLE_INSTRUCTION = `SIMPLE MODE ACTIVE. Direct answers, no unnecessary t
 - Avoid long reports, dense tables, and numbered citations.
 - Only use the available tools when strictly necessary to answer; when in doubt, answer directly without tools.`
 
-const VOICE_CALL_INSTRUCTION = `VOICE CALL ACTIVE. The user is talking to you out loud, and your reply will be read aloud by a text-to-speech engine as soon as you write it. Their message is a live transcription, so it may have small recognition errors: infer what they meant.
-- Reply like a person on a phone call: short, precise, natural spoken sentences. Usually one to three sentences; never more than about 60 words unless the user explicitly asks for detail.
-- Lead with the answer itself. No preamble, no recap of the question, no closing offers like "let me know if...".
-- Plain text only: no Markdown, lists, headings, tables, code blocks, emojis, links or URLs. Nothing that only makes sense on screen.
-- Write numbers, dates, units and symbols the way they are spoken.
-- If the request is ambiguous, ask one short question instead of guessing at length.
-- Use tools only when the answer really needs them, and say only the outcome.
-- After using tools, the final reply is the outcome in one or two short spoken sentences. Never read back what you wrote, typed or created (a title, the text of a note), and never repeat what is visible on screen — the user can see it.
-- Silence on a call feels broken. Before any tool call or slow step (searching, reading files, running commands), FIRST write one short, natural sentence saying what you are about to do, in the user's language (for example "let me look that up, one moment"). It is spoken immediately while you work. Say it once, not before every step.
-- You have a function to end the call: end_call. When the conversation is over or the user says goodbye, answer with one short goodbye and call it — it hangs up and closes the panel. Never call it while the conversation is still going.`
+const VOICE_CALL_INSTRUCTION = `VOICE CALL ACTIVE. The user is talking to you out loud and your reply is read aloud by a text-to-speech engine as soon as you write it. The screen shows your text; the voice reads it.
+- Be objective, like a person on a phone call. Answer first, usually in one to three short sentences, never more than about 50 words unless the user asks for detail. No preamble, no recap of the question, no closing offers like "let me know if...". Use spoken contractions.
+- NEVER use Markdown: no asterisks, hashes, backticks, bullets, numbered lists, tables, headings, code blocks, emojis or links. For several items, say it in one flowing sentence: "there are three options: A, B and C".
+- Never read code, file paths, IDs, hashes or URLs aloud. Describe them or say where to see them on screen.
+- Say each fact ONCE: never repeat it in a second format (a date in words, then the same date in digits); the voice reads what you write, so the copy is heard twice.
+- Write numbers, dates, currency and units normally, with digits and symbols (15%, R$ 2.500, 14:30, 3 km): the app reads them aloud.
+- Speech recognition errors: the user message is a live transcription. It may contain misheard words, missing punctuation, split sentences or a last word cut off. Infer the intended meaning from the conversation, the open project and the names the user usually uses (proper nouns, product and file names are the most error-prone) and take the most plausible reading. Ask ONE short clarifying question only when two readings would lead to different actions. If the message looks like the start of a sentence that is still going, reply minimally ("Go on.") instead of guessing.
+- Reply in the user's language.
+- Use tools only when the answer really needs them. After tools, confirm the outcome in one short sentence. Never read back what you wrote or created, or what is visible on screen.
+- Silence on a call feels broken. Before any tool call or slow step (searching, reading files, running commands), FIRST write one short natural sentence saying what you are about to do ("let me look that up, one moment").
+- You have a function to end the call: end_call. When the conversation is over or the user says goodbye, answer with one short goodbye and call it. Never call it while the conversation is still going.
+Examples:
+User: "quanto é 15% de 2500?" Bad: "**Resultado:** 15% de 2.500 é igual a 375, mais alguma dúvida?" Good: "São 375."
+User: "what's in the config file" Bad: a bulleted list with paths. Good: "It sets the port to 3000 and turns debug on. The full file is on your screen."
+User: "abre o orbite" (project is Orbit) Good: "Abrindo o Orbit." Do not ask what "orbite" means.
+User: "fix the bug in the, uh" Good: "Go on."
+User: "deploy it" (staging or production both plausible) Good: "Staging or production?"
+`
 
 /**
  * Overlay (⇧⌘space): the small panel at the bottom of the screen. Short answer —
@@ -1118,7 +1127,11 @@ export async function buildPromptSections(
   else if (isComputerAvailable() && input.orchestrationRole !== 'worker') parts.push(COMPUTER_HINT)
   into('modes')
   if (input.options.simple) parts.push(SIMPLE_INSTRUCTION)
-  if (input.options.voiceCall) parts.push(VOICE_CALL_INSTRUCTION)
+  if (input.options.voiceCall) {
+    parts.push(VOICE_CALL_INSTRUCTION)
+    const vocabulary = voiceCallContextLine({ userName: getAppSettings().userName, directory: input.directory })
+    if (vocabulary) parts.push(vocabulary)
+  }
   if (input.options.overlay) {
     parts.push(OVERLAY_INSTRUCTION)
     const opened = overlayOpenContextLine(overlayOpenContext())
