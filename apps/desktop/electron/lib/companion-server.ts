@@ -20,8 +20,6 @@ import os from 'node:os'
 import { stat as fsStat } from 'node:fs/promises'
 import type {
   CompanionRequest,
-  CompanionAgent,
-  SaveAgentResult,
   CompanionEvent,
   WsMessage,
   AuthOkResponse,
@@ -49,12 +47,10 @@ import type {
   MessageQueueSnapshot,
   MessageQueueChangeEvent,
 } from '@shared/companion'
-import { SESSION_BUSY_ERROR, type ProvidersSnapshotResponse } from '@shared/companion'
-import type { ChatEvent, ProfileId, SessionInfo, FolderInfo, ChatMessage, MessagePart, SendMessageInput, PlanReview, RotationConfig } from '@shared/chat'
+import { SESSION_BUSY_ERROR } from '@shared/companion'
+import type { ChatEvent, SessionInfo, ChatMessage, MessagePart, SendMessageInput, PlanReview, RotationConfig } from '@shared/chat'
 import type { RoutineEvent } from '@shared/routines'
 import { setArchivedState } from '@shared/archive'
-import { BUILTIN_PROFILES, isUserProfileId, agentIdOf, userProfileId, emptyAgentInput, type AgentDefinition, type AgentInput } from '@shared/agents'
-import { getAgentSync, listAgentsSync, loadAgents, removeAgent, saveAgent } from './agents/store'
 import type { PipelineEvent } from '@shared/pipeline'
 import type { LiveState } from '@shared/live'
 import { startCompanionLive } from './companion-live'
@@ -73,24 +69,8 @@ import { readAppLanguage } from './app-language'
 import { getLoopRunningSessionIds } from './loop-engine'
 import { approvePlan, getOrchestrationRunningSessionIds, rejectPlan, resumePlan } from './orchestrator'
 import { readPlanFile, deletePlanFile } from './plan-file'
-import { getCatalog } from './catalog'
-import { getModelsSnapshot } from './models'
 import type { MemoryEvent } from '@shared/memory'
 import { listCredentialProviders } from './auth'
-import { listCustomProviders } from './custom-providers'
-import { computeAnalytics } from './analytics'
-import { summarizeWork } from './usage-summary'
-import {
-  list as listMemories,
-  update as updateMemory,
-  remove as removeMemory,
-  promote as promoteMemory,
-  getFull as getMemoryFull,
-  save as saveMemory,
-  link as linkMemories,
-} from './memory/service'
-import * as routines from './routines'
-import * as pipelineApi from './pipeline'
 import { setGlobalMode } from './permission/global-mode'
 import { deleteMediaJournals } from './session/media-journal'
 import {
@@ -99,6 +79,10 @@ import {
   rewriteMessages as rewriteMessagesMedia,
 } from './companion-media'
 import { handleDesktopOnlyRequest, sanitizeDesktopSend } from './peers/desktop-requests'
+import type { ConnectedClient } from './companion/client'
+import type { CompanionDeps } from './companion/handlers/types'
+import { validCreateProfile } from './companion/handlers/agents'
+import { forkId } from './companion/ids'
 import { handleDomainRequest } from './companion/handlers'
 import { send, sendResponse, wrap } from './companion/wire'
 import { handleFragmentCall } from './fragments/fragment-bridge'
@@ -109,9 +93,6 @@ import { grantFragmentCapability } from './fragments/fragment-grant'
 import { isFragmentUntrusted } from './fragments/fragment-provenance'
 import { fragmentPhoneEntry } from './fragments/fragment-phone'
 import { hasUnresolvedPiece, resolvePart, resolvePieceIds } from './companion-pieces'
-import { folderCreateRemote, folderGitInfo, folderInitStatus, type FolderDeps } from './companion-folders'
-import { createRemoteRepo } from './github-repo'
-import { getInitStatus } from './project-init'
 import {
   startCompanionHttpServer,
   stopCompanionHttpServer,
@@ -126,7 +107,6 @@ import { normalizeGrants, type GrantedDevice, type PeerGrants } from '@shared/pe
 import { normalizeFingerprint } from './peers/pairing'
 import { desktopMayRequest, isDesktopOnlyRequest } from './peers/permissions'
 import { receivesMemoryEvents, receivesNotifications, receivesSyncEvents, receivesWorkEvents } from './client-capabilities'
-import { buildSyncSnapshot } from './sync-snapshot'
 
 
 const PORT = 3847
@@ -135,26 +115,6 @@ const MAX_PIN_ATTEMPTS = 5
 const PIN_WINDOW_MS = 60_000 // 1 minute
 const PIN_TTL_MS = 300_000 // PIN valid for 5 minutes
 
-interface ConnectedClient {
-  ws: WebSocket
-  authenticated: boolean
-  deviceName: string
-  connectedAt: number
-  /** Hostname/IP the client used to connect — base of the rewritten media
-   *  URLs (the phone only reaches the desktop through the IP it used itself). */
-  mediaHost: string
-  /**
-   * 'phone': the companion app over the plain server (full API, as always).
-   * 'desktop': another Orbit over the mutual-TLS peer server — allowlisted
-   * requests only (peers/permissions.ts), raw orbit-* addresses (its own main
-   * proxies them), and none of the phone's settings broadcasts.
-   */
-  kind: 'phone' | 'desktop'
-  /** Desktop only: what the person here granted it. */
-  grants?: PeerGrants
-  /** Handle of the paired device (hash of its token) — revoke closes its sockets. */
-  deviceId?: string
-}
 
 let server: Server | null = null
 let wss: WebSocketServer | null = null
@@ -446,9 +406,6 @@ export function broadcastSessionEvent(event: ChatEvent) {
   }
 }
 
-function forkId(): string {
-  return crypto.randomUUID().replace(/-/g, '').slice(0, 21)
-}
 
 // ─── Media URL Rewriting ─────────────────────────────────────────────────────
 // The mobile app has no access to the orbit-media:// protocol (registered only in the
@@ -482,6 +439,13 @@ function runningSessionIds(): Set<string> {
 }
 
 // ─── Request Handlers ────────────────────────────────────────────────────────
+
+/** What the domain handlers need from this file's live state (the client list, the caches the renderer pushes). */
+const domainDeps: CompanionDeps = {
+  broadcastSessionEvent,
+  messageQueue: () => messageQueueCache,
+  appPreferences: () => appPreferences,
+}
 
 async function handleRequest(client: ConnectedClient, requestId: string, req: CompanionRequest) {
   const { ws } = client
@@ -570,7 +534,7 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
 
   try {
     // Domains already moved out of this file answer first; the rest is still the switch below.
-    if (await handleDomainRequest({ ws, requestId, req })) return
+    if (await handleDomainRequest({ client, ws, requestId, req, deps: domainDeps })) return
 
     switch (req.type) {
       case 'sessions:list': {
@@ -833,43 +797,6 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
         break
       }
 
-      case 'agents:list': {
-        await loadAgents()
-        sendResponse(ws, requestId, true, listAgentsSync().map(toCompanionAgent))
-        break
-      }
-
-      case 'agents:save': {
-        await loadAgents()
-        const existing = typeof req.id === 'string' && isUserProfileId(req.id) ? getAgentSync(agentIdOf(req.id)) : null
-        if (req.id && !existing) {
-          sendResponse(ws, requestId, true, { ok: false, reason: 'missing' } satisfies SaveAgentResult)
-          break
-        }
-        // The patch is merged over what is saved, so what the phone does not show (pinned skills,
-        // allowed tools, sections, craft, model) survives. The store validates and clamps the result.
-        const base: AgentInput = existing ? agentInputOf(existing) : emptyAgentInput()
-        const patch = req.patch ?? {}
-        const merged: AgentInput = {
-          ...base,
-          ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
-          ...(patch.prompt !== undefined ? { prompt: patch.prompt } : {}),
-          ...(patch.whenToUse !== undefined ? { whenToUse: patch.whenToUse } : {}),
-          features: { ...base.features, ...(patch.features ?? {}) },
-        }
-        const saved = await saveAgent(merged, existing?.id)
-        const result: SaveAgentResult = saved.ok ? { ok: true, agent: toCompanionAgent(saved.agent) } : { ok: false, reason: saved.reason }
-        sendResponse(ws, requestId, true, result)
-        break
-      }
-
-      case 'agents:remove': {
-        const removed = isUserProfileId(req.id) ? await removeAgent(agentIdOf(req.id)) : false
-        sendResponse(ws, requestId, true, removed)
-        break
-      }
-
       case 'sessions:create': {
         const now = Date.now()
         const profile = await validCreateProfile(req.profile)
@@ -911,209 +838,6 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
         // execution already finished goes back to the conversation as a message.
         const ok = await replyOrResume(BrowserWindow.getAllWindows()[0] ?? null, req.requestId, req.value)
         sendResponse(ws, requestId, ok)
-        break
-      }
-
-      case 'models:list': {
-        const snapshot = await getModelsSnapshot()
-        sendResponse(ws, requestId, true, snapshot)
-        break
-      }
-
-      case 'models:select': {
-        // The model selection is made in the renderer (localStorage) — for the
-        // companion, we broadcast an event so the renderer updates. The
-        // sessionId makes the choice count per chat (session override); without
-        // it, it counts for the draft/new chat + the global default.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:model-select', {
-              providerId: req.providerId,
-              modelId: req.modelId,
-              sessionId: req.sessionId ?? null,
-            })
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'rotation:select': {
-        // Mirror of models:select: the rotations live in the renderer
-        // (localStorage), so the choice made on the phone is applied there — and
-        // from there it goes back to every companion through the broadcast.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:rotation-select', {
-              rotationId: req.rotationId ?? null,
-              sessionId: req.sessionId ?? null,
-            })
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'rotation:set': {
-        // Rotation CRUD done on the phone: it sends the whole list for the
-        // renderer to persist (source of truth), like prefs:set.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:rotation-set', { rotations: req.rotations ?? [] })
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'sync:get': {
-        sendResponse(ws, requestId, true, buildSyncSnapshot({ queues: messageQueueCache, appPrefs: getAppPreferences() }))
-        break
-      }
-
-      case 'queue:get': {
-        sendResponse(ws, requestId, true, messageQueueCache)
-        break
-      }
-
-      case 'queue:op': {
-        // The queue lives in the renderer (it is the one that sends the next item): the
-        // operation goes there, and the resulting queue comes back to everyone through
-        // 'queue:change'.
-        const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
-        if (wins.length === 0) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
-          return
-        }
-        for (const win of wins) win.webContents.send('companion:queue-op', req.op)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'modes:select': {
-        // Mirror of models:select: the per-chat modes live in the renderer
-        // (localStorage), so the choice made on the phone is applied there — and
-        // from there it goes back to every companion through the broadcast.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:mode-select', {
-              mode: req.mode,
-              value: req.value,
-              sessionId: req.sessionId ?? null,
-            })
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'tools:select': {
-        // Mirror of modes:select, for the tools of the chat (the subset of MCP
-        // servers): it lives in the renderer, so the choice made on the phone is
-        // applied there and comes back to every companion through the broadcast.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:tools-select', {
-              sessionId: req.sessionId ?? null,
-              servers: req.servers ?? null,
-            })
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'reasoning:select': {
-        // Same route as models:select: the thinking per model lives in the renderer
-        // (localStorage), so the toggle made on the phone is applied there — and from
-        // there it goes back to every companion through the 'reasoning:change' broadcast.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:reasoning-select', {
-              providerId: req.providerId,
-              modelId: req.modelId,
-              pref: req.pref,
-            })
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'session:prefs-select': {
-        // Thinking/autonomy of ONE chat chosen on the phone: the renderer is the
-        // source of truth, so the choice is applied there — and from there it goes back to
-        // every companion through 'session:prefs-change'.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:session-prefs-select', {
-              sessionId: req.sessionId ?? null,
-              reasoning: req.reasoning,
-              permission: req.permission,
-            })
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'prefs:get': {
-        // Mirror of worker-config: the preferences live in the renderer, which
-        // pushes the snapshot here on every change.
-        sendResponse(ws, requestId, true, getAppPreferences())
-        break
-      }
-
-      case 'prefs:set': {
-        // Change made on the phone: it applies in the renderer (source of truth) and from
-        // there the snapshot comes back to every companion.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:preferences-set', req.prefs)
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'worker-config:set': {
-        // Same route as modes:select: the config lives in the renderer, so the
-        // choice made on the phone is applied there and comes back through the broadcast.
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('companion:worker-config-set', req.config)
-          }
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'catalog:get': {
-        const catalog = await getCatalog()
-        sendResponse(ws, requestId, true, catalog)
-        break
-      }
-
-      case 'analytics:summary': {
-        const range = req.range ?? '7d'
-        // The phone gets the compact summary unless its usage screen asks for the detailed one
-        // (deltas, sessions). A desktop shows the same Usage page as the app, so it always gets
-        // the detailed one (and may filter by mode).
-        const analytics = await computeAnalytics(
-          range,
-          client.kind === 'desktop'
-            ? { detailed: true, mode: req.mode }
-            : req.detailed
-              ? { detailed: true }
-              : undefined,
-        )
-        sendResponse(ws, requestId, true, analytics)
-        break
-      }
-
-      case 'analytics:summarize': {
-        // The usage page's "what was done": runs on THIS machine's aux model.
-        sendResponse(ws, requestId, true, await summarizeWork(req.input))
         break
       }
 
@@ -1281,401 +1005,6 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
         } else {
           sendResponse(ws, requestId, false, undefined, tNow('companion.server.nothingToUndo'))
         }
-        break
-      }
-
-      case 'memory:list': {
-        const memories = await listMemories()
-        sendResponse(ws, requestId, true, memories)
-        break
-      }
-
-      case 'memory:update': {
-        const updated = await updateMemory(req.id, req.patch)
-        if (updated) sendResponse(ws, requestId, true, updated)
-        else sendResponse(ws, requestId, false, undefined, tNow('companion.server.memoryNotFound'))
-        break
-      }
-
-      case 'memory:delete': {
-        await removeMemory(req.id)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'memory:promote': {
-        const promoted = await promoteMemory(req.id)
-        if (promoted) sendResponse(ws, requestId, true, promoted)
-        else sendResponse(ws, requestId, false, undefined, tNow('companion.server.memoryCannotPromote'))
-        break
-      }
-
-      case 'providers:snapshot': {
-        const [catalog, credentialProviders, custom, selected] = await Promise.all([
-          getCatalog(),
-          listCredentialProviders(),
-          listCustomProviders(),
-          readJson<{ providerId: string; modelId: string }>(StorageKeys.selectedModel),
-        ])
-        const merged: Record<string, unknown> = { ...catalog }
-        for (const provider of custom) merged[provider.id] = provider
-        const withModels = custom.filter((p) => Object.keys(p.models).length > 0).map((p) => p.id)
-        sendResponse(ws, requestId, true, {
-          catalog: merged,
-          connectedProviders: [...new Set([...credentialProviders, ...withModels])],
-          ...(selected ? { selectedModel: selected } : {}),
-        } satisfies ProvidersSnapshotResponse)
-        break
-      }
-
-      case 'memory:create': {
-        const created = await saveMemory(req.input)
-        sendResponse(ws, requestId, true, created)
-        break
-      }
-
-      case 'memory:link': {
-        sendResponse(ws, requestId, true, await linkMemories(req.sourceId, req.targetId))
-        break
-      }
-
-      case 'memory:doc': {
-        const full = await getMemoryFull(req.id)
-        if (full) sendResponse(ws, requestId, true, full.document)
-        else sendResponse(ws, requestId, false, undefined, tNow('companion.server.memoryNotFound'))
-        break
-      }
-
-      case 'folders:init-status':
-      case 'folders:git-info':
-      case 'folders:create-remote': {
-        // Project card of the phone: same checks and the same GitHub flow as the desktop's
-        // card/dialog (init:status, git:createRemoteRepo). See companion-folders.ts.
-        const deps: FolderDeps = { initStatus: getInitStatus, createRemoteRepo }
-        try {
-          const data =
-            req.type === 'folders:init-status'
-              ? await folderInitStatus(req.directory, deps)
-              : req.type === 'folders:git-info'
-                ? await folderGitInfo(req.directory)
-                : await folderCreateRemote(req, deps)
-          sendResponse(ws, requestId, true, data)
-        } catch (err) {
-          sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
-        break
-      }
-
-      case 'routines:list': {
-        const data = await routines.loadAll()
-        sendResponse(ws, requestId, true, data)
-        break
-      }
-
-      case 'routines:create': {
-        const routine = await routines.createRoutine(req.input)
-        sendResponse(ws, requestId, true, routine)
-        break
-      }
-
-      case 'routines:update': {
-        const routine = await routines.updateRoutineFields(req.id, req.patch)
-        if (routine) sendResponse(ws, requestId, true, routine)
-        else sendResponse(ws, requestId, false, undefined, 'Routine not found')
-        break
-      }
-
-      case 'routines:delete': {
-        await routines.removeRoutineCompletely(req.id)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'routines:run': {
-        const sessionId = await routines.runNow(req.id)
-        sendResponse(ws, requestId, true, sessionId)
-        break
-      }
-
-      case 'routines:chat': {
-        const session = await routines.chatSession(req.id)
-        if (session) sendResponse(ws, requestId, true, session)
-        else sendResponse(ws, requestId, false, undefined, 'Routine not found')
-        break
-      }
-
-      case 'routines:prune-runs': {
-        await routines.pruneOrphanRuns(req.sessionIds)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'routines:generate': {
-        const result = await routines.generateRoutine(
-          req.description,
-          req.model,
-          req.folders,
-          req.language,
-          req.visionAvailable,
-        )
-        sendResponse(ws, requestId, true, result)
-        break
-      }
-
-      case 'pipeline:list': {
-        const [data, templates] = await Promise.all([pipelineApi.loadAll(), pipelineApi.listTemplates()])
-        sendResponse(ws, requestId, true, { ...data, templates })
-        break
-      }
-
-      case 'pipeline:create': {
-        const created = await pipelineApi.createPipeline(req.input)
-        sendResponse(ws, requestId, true, created)
-        break
-      }
-
-      case 'pipeline:update': {
-        const updated = await pipelineApi.updatePipeline(req.id, req.patch)
-        if (updated) sendResponse(ws, requestId, true, updated)
-        else sendResponse(ws, requestId, false, undefined, tNow('companion.server.pipelineNotFound'))
-        break
-      }
-
-      case 'pipeline:delete': {
-        await pipelineApi.removePipeline(req.id)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'pipeline:create-project': {
-        const project = await pipelineApi.createProject(req.name, req.folders)
-        sendResponse(ws, requestId, true, project)
-        break
-      }
-
-      case 'pipeline:update-project': {
-        const project = await pipelineApi.updateProject(req.id, req.patch)
-        if (project) sendResponse(ws, requestId, true, project)
-        else sendResponse(ws, requestId, false, undefined, tNow('companion.server.projectNotFound'))
-        break
-      }
-
-      case 'pipeline:create-task': {
-        const task = await pipelineApi.createTask(req.input)
-        sendResponse(ws, requestId, true, task)
-        break
-      }
-
-      case 'pipeline:update-task': {
-        // A dependency cycle is rejected in the main process — the message goes back to the app.
-        try {
-          const task = await pipelineApi.updateTaskFields(req.pipelineId, req.taskId, req.patch)
-          if (task) sendResponse(ws, requestId, true, task)
-          else sendResponse(ws, requestId, false, undefined, tNow('companion.server.taskNotFound'))
-        } catch (err) {
-          sendResponse(ws, requestId, false, undefined, (err as Error).message)
-        }
-        break
-      }
-
-      case 'pipeline:delete-task': {
-        await pipelineApi.removeTask(req.pipelineId, req.taskId)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'pipeline:start-task': {
-        await pipelineApi.startTask(req.pipelineId, req.taskId, req.phase ?? 0)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'pipeline:pause-task': {
-        await pipelineApi.pauseTask(req.pipelineId, req.taskId)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'pipeline:resume-task': {
-        await pipelineApi.resumeTask(req.pipelineId, req.taskId)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'pipeline:toggle-queue': {
-        if (req.enabled) pipelineApi.enableQueue(req.pipelineId)
-        else pipelineApi.disableQueue(req.pipelineId)
-        sendResponse(ws, requestId, true, req.enabled)
-        break
-      }
-
-      case 'pipeline:has-git':
-        sendResponse(ws, requestId, true, await pipelineApi.hasGit(req.folder))
-        break
-
-      case 'pipeline:deliveries':
-        sendResponse(ws, requestId, true, await pipelineApi.listDeliveries(req.pipelineId))
-        break
-
-      case 'pipeline:integration':
-        sendResponse(ws, requestId, true, await pipelineApi.integrationStatus(req.pipelineId))
-        break
-
-      case 'pipeline:destinations':
-        sendResponse(ws, requestId, true, await pipelineApi.destinationBranches(req.pipelineId))
-        break
-
-      case 'pipeline:merge':
-        sendResponse(ws, requestId, true, await pipelineApi.mergeIntegration(req.pipelineId, req.destination))
-        break
-
-      case 'pipeline:commit-integration':
-        sendResponse(ws, requestId, true, await pipelineApi.commitIntegration(req.pipelineId))
-        break
-
-      case 'pipeline:retry-integration':
-        await pipelineApi.retryIntegration(req.pipelineId, req.taskId)
-        sendResponse(ws, requestId, true)
-        break
-
-      case 'pipeline:archive-completed':
-        sendResponse(ws, requestId, true, await pipelineApi.archiveCompleted(req.pipelineId))
-        break
-
-      case 'pipeline:delete-delivery':
-        await pipelineApi.deleteDelivery(req.pipelineId, req.deliveryId)
-        sendResponse(ws, requestId, true)
-        break
-
-      case 'pipeline:reopen-task':
-        sendResponse(ws, requestId, true, await pipelineApi.reopenTask(req.pipelineId, req.taskId))
-        break
-
-      case 'pipeline:task-diff': {
-        const task = (await pipelineApi.listTasks(req.pipelineId)).find((t) => t.id === req.taskId)
-        sendResponse(ws, requestId, true, task ? await pipelineApi.archivedTaskDiff(req.pipelineId, task) : null)
-        break
-      }
-
-      case 'pipeline:remove-task-image':
-        sendResponse(ws, requestId, true, await pipelineApi.removeTaskImage(req.pipelineId, req.taskId, req.url))
-        break
-
-      case 'pipeline:plan-tasks':
-        sendResponse(ws, requestId, true, await pipelineApi.planTasks(req.pipelineId, req.request))
-        break
-
-      case 'pipeline:create-planned':
-        sendResponse(ws, requestId, true, await pipelineApi.createPlannedTasks(req.pipelineId, req.tasks))
-        break
-
-      case 'pipeline:save-template': {
-        const templates = await pipelineApi.saveTemplate(req.template)
-        sendResponse(ws, requestId, true, templates)
-        break
-      }
-
-      case 'folders:list': {
-        const folders = (await readJson<FolderInfo[]>(StorageKeys.folders)) ?? []
-        sendResponse(ws, requestId, true, folders)
-        break
-      }
-
-      case 'folders:create': {
-        const folders = (await readJson<FolderInfo[]>(StorageKeys.folders)) ?? []
-        const folder: FolderInfo = {
-          id: forkId(),
-          name: req.name,
-          mode: req.mode,
-          pinned: false,
-          archived: false,
-          createdAt: Date.now(),
-        }
-        const next = [...folders, folder]
-        await writeJson(StorageKeys.folders, next)
-        broadcastSessionEvent({ type: 'folders', folders: next })
-        sendResponse(ws, requestId, true, folder)
-        break
-      }
-
-      case 'folders:rename': {
-        const folders = (await readJson<FolderInfo[]>(StorageKeys.folders)) ?? []
-        const next = folders.map((f) => (f.id === req.folderId ? { ...f, name: req.name } : f))
-        await writeJson(StorageKeys.folders, next)
-        broadcastSessionEvent({ type: 'folders', folders: next })
-        sendResponse(ws, requestId, true, next)
-        break
-      }
-
-      case 'folders:pin': {
-        const folders = (await readJson<FolderInfo[]>(StorageKeys.folders)) ?? []
-        const next = folders.map((f) => (f.id === req.folderId ? { ...f, pinned: req.pinned } : f))
-        await writeJson(StorageKeys.folders, next)
-        broadcastSessionEvent({ type: 'folders', folders: next })
-        sendResponse(ws, requestId, true, next)
-        break
-      }
-
-      case 'folders:archive': {
-        const folders = (await readJson<FolderInfo[]>(StorageKeys.folders)) ?? []
-        const next = folders.map((f) => (f.id === req.folderId ? { ...f, archived: req.archived } : f))
-        await writeJson(StorageKeys.folders, next)
-
-        // The chats of the folder follow its state — the same cascade as the
-        // desktop's toggleFolderArchive: whoever is already in the target state is not
-        // touched (nor re-emitted), and updatedAt is not changed so the chat does not
-        // jump around in the ordering by activity.
-        const keys = await listKeys('session/')
-        const sessions = (await Promise.all(keys.map((k) => readJson<SessionInfo>(k)))).filter(
-          (s): s is SessionInfo => s !== null,
-        )
-        for (const s of sessions) {
-          if (s.folderId !== req.folderId || s.archived === req.archived) continue
-          const updated = setArchivedState(s, req.archived)
-          await writeJson(StorageKeys.session(updated.id), updated)
-          broadcastSessionEvent({ type: 'session', sessionId: updated.id, session: updated })
-        }
-
-        broadcastSessionEvent({ type: 'folders', folders: next })
-        sendResponse(ws, requestId, true, next)
-        break
-      }
-
-      case 'folders:delete': {
-        const folders = (await readJson<FolderInfo[]>(StorageKeys.folders)) ?? []
-        const next = folders.filter((f) => f.id !== req.folderId)
-        await writeJson(StorageKeys.folders, next)
-
-        // Sessions of the removed folder go back to the root
-        const keys = await listKeys('session/')
-        const sessions = (await Promise.all(keys.map((k) => readJson<SessionInfo>(k)))).filter(
-          (s): s is SessionInfo => s !== null,
-        )
-        for (const s of sessions) {
-          if (s.folderId === req.folderId) {
-            const updated: SessionInfo = { ...s, folderId: null, updatedAt: Date.now() }
-            await writeJson(StorageKeys.session(updated.id), updated)
-            broadcastSessionEvent({ type: 'session', sessionId: updated.id, session: updated })
-          }
-        }
-
-        broadcastSessionEvent({ type: 'folders', folders: next })
-        sendResponse(ws, requestId, true, next)
-        break
-      }
-
-      case 'sidebar:organize': {
-        // Reorganizing touches the map of automatic folders, which lives in the
-        // renderer's localStorage — so the renderer is what runs it, through the same
-        // path as 'models:select'. That way desktop and mobile run
-        // literally the same function.
-        const windows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
-        if (windows.length === 0) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.noDesktopWindow'))
-          break
-        }
-        for (const win of windows) win.webContents.send('companion:organize-sidebar')
-        sendResponse(ws, requestId, true)
         break
       }
 
@@ -1865,37 +1194,6 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
   } catch (err) {
     sendResponse(ws, requestId, false, undefined, (err as Error).message)
   }
-}
-
-function toCompanionAgent(a: AgentDefinition): CompanionAgent {
-  return {
-    id: userProfileId(a.id),
-    name: a.name,
-    icon: a.icon,
-    whenToUse: a.whenToUse,
-    prompt: a.prompt,
-    features: a.features,
-    pinnedSkills: a.pinnedSkills.length,
-  }
-}
-
-/** The editable part of a saved agent: everything but what the installation adds. */
-function agentInputOf(a: AgentDefinition): AgentInput {
-  const { version: _version, id: _id, origin: _origin, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = a
-  return input
-}
-
-/**
- * The agent a phone asked for when it created a chat: a built-in craft or an agent that still
- * exists. Anything else (a deleted agent, a made-up id) is dropped, so the chat is a general one
- * and never carries a profile the engine cannot resolve.
- */
-async function validCreateProfile(raw: unknown): Promise<ProfileId | undefined> {
-  if (typeof raw !== 'string') return undefined
-  if ((BUILTIN_PROFILES as readonly string[]).includes(raw)) return raw as ProfileId
-  if (!isUserProfileId(raw)) return undefined
-  await loadAgents()
-  return getAgentSync(agentIdOf(raw)) ? raw : undefined
 }
 
 function countPendingAsks(): number {
