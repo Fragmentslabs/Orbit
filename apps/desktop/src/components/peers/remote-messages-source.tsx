@@ -18,8 +18,8 @@ type MessagesProps = ComponentProps<typeof ChatMessages>
  * labels — is the local conversation's own; this hook only says where the data comes
  * from (peers-store) and who answers the buttons (the machine that runs the agent).
  *
- * Revert, fork and approvals stay on that machine on purpose; the revert action hides
- * itself for a namespaced id.
+ * Revert and approvals are asked of that machine (the revert action works on the namespaced
+ * id through use-remote-session-actions).
  */
 export function useRemoteMessagesSource(sessionId: string, mode: "chat" | "code"): MessagesProps {
   const { t } = useTranslation()

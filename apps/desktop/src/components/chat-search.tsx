@@ -14,8 +14,10 @@ import {
   Dialog,
   DialogContent,
 } from "@/components/ui/dialog"
-import { searchApi, type SearchHit } from "@/src/lib/ipc"
+import { peersApi, searchApi, type SearchHit } from "@/src/lib/ipc"
 import { useSessionStore } from "@/src/stores/session-store"
+import { usePeersStore } from "@/src/stores/peers-store"
+import { remoteSessionId } from "@shared/peers"
 import { useWorkspace } from "@/lib/workspace-context"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -27,7 +29,10 @@ export function ChatSearch({ open, onOpenChange }: {
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<SearchHit[]>([])
   const [loading, setLoading] = useState(false)
-  const { setMode } = useWorkspace()
+  const { setMode, setView } = useWorkspace()
+  // On a paired desktop the search runs over there (it needs `control`; without it, only titles are matched).
+  const env = usePeersStore((s) => s.env)
+  const canControl = usePeersStore((s) => s.snapshot?.peers.find((p) => p.peerId === s.env)?.grants.control === true)
 
   useEffect(() => {
     if (!open) {
@@ -47,14 +52,26 @@ export function ChatSearch({ open, onOpenChange }: {
     setLoading(true)
     const timer = setTimeout(async () => {
       try {
-        const res = await searchApi.sessions(q)
-        setResults(res)
+        if (env === "local") {
+          setResults(await searchApi.sessions(q))
+        } else if (canControl) {
+          const hits = await peersApi.request<SearchHit[]>(env, { type: "sessions:search", query: q })
+          setResults((hits ?? []).map((h) => ({ ...h, sessionId: remoteSessionId(env, h.sessionId) })))
+        } else {
+          const needle = q.toLowerCase()
+          const sessions = usePeersStore.getState().sessionsByPeer[env] ?? []
+          setResults(
+            sessions
+              .filter((s) => s.title.toLowerCase().includes(needle))
+              .map((s) => ({ sessionId: s.id, sessionTitle: s.title, mode: s.mode, updatedAt: s.updatedAt, snippet: s.title }) as SearchHit),
+          )
+        }
       } finally {
         setLoading(false)
       }
     }, 200)
     return () => clearTimeout(timer)
-  }, [query])
+  }, [query, env, canControl])
 
   const grouped = useMemo(() => {
     const map = new Map<string, { title: string; mode: string; hits: SearchHit[] }>()
@@ -71,7 +88,12 @@ export function ChatSearch({ open, onOpenChange }: {
 
   function handleSelect(hit: SearchHit) {
     setMode(hit.mode as "chat" | "code")
-    useSessionStore.getState().selectSession(hit.mode as "chat" | "code", hit.sessionId)
+    if (env !== "local") {
+      setView("chat")
+      usePeersStore.getState().openSession(hit.sessionId)
+    } else {
+      useSessionStore.getState().selectSession(hit.mode as "chat" | "code", hit.sessionId)
+    }
     onOpenChange(false)
   }
 

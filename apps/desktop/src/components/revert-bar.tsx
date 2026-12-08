@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { SessionInfo } from "@shared/chat"
 import { useSessionStore } from "@/src/stores/session-store"
+import { parseRemoteSessionId } from "@shared/peers"
+import { revertRemoteUncertain, unrevertRemoteSession } from "@/src/hooks/use-remote-session-actions"
 import { Hint } from "@/components/ui/hint"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -25,8 +27,12 @@ import { Truncate } from "@/components/ui/truncated-text"
  */
 export function RevertBar({ session }: { session: SessionInfo }) {
   const { t } = useTranslation()
-  const unrevert = useSessionStore((s) => s.unrevert)
-  const revertUncertain = useSessionStore((s) => s.revertUncertain)
+  const localUnrevert = useSessionStore((s) => s.unrevert)
+  const localRevertUncertain = useSessionStore((s) => s.revertUncertain)
+  // A chat of another desktop is un-reverted over there; the bar is the same.
+  const remote = Boolean(parseRemoteSessionId(session.id))
+  const unrevert = remote ? unrevertRemoteSession : localUnrevert
+  const revertUncertain = remote ? revertRemoteUncertain : localRevertUncertain
   const [revertingUncertain, setRevertingUncertain] = useState(false)
   const notice = useSessionStore((s) => (s.revertNotice?.sessionId === session.id ? s.revertNotice : null))
   const dismissNotice = useSessionStore((s) => s.dismissRevertNotice)

@@ -112,7 +112,7 @@ import { ConnectAppDialog } from "@/components/connect-app-dialog"
 import { EnvironmentSelector } from "@/src/components/peers/environment-selector"
 import { RunningElsewhere } from "@/src/components/peers/running-elsewhere"
 import { EMPTY_LIST, isRemoteRunning, startPeersMirror, usePeersStore } from "@/src/stores/peers-store"
-import { remoteIdOf, useRemoteRequest, useRemoteSessionActions } from "@/src/hooks/use-remote-session-actions"
+import { forkRemoteSession, remoteIdOf, useRemoteRequest, useRemoteSessionActions } from "@/src/hooks/use-remote-session-actions"
 import { Truncate } from "@/components/ui/truncated-text"
 
 type MenuItem = { icon: React.ReactNode; label: string; onSelect: () => void; separator?: boolean; destructive?: boolean }
@@ -1913,12 +1913,25 @@ function RemoteSessionRow({ peerId, session, button: ButtonComponent, buttonClas
 
   const menuItems: MenuItem[] = [
     {
-      icon: session.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />,
-      label: session.pinned ? t("sidebar.session.unpin") : t("sidebar.session.pin"),
-      onSelect: togglePin,
     },
     { icon: <Folder className="size-4" />, label: t("sidebar.folder.addToFolder"), onSelect: () => setMovingToFolder(true) },
     { icon: <Pencil className="size-4" />, label: t("sidebar.session.rename"), onSelect: () => setRenaming(true) },
+      icon: session.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />,
+      label: session.pinned ? t("sidebar.session.unpin") : t("sidebar.session.pin"),
+      onSelect: togglePin,
+    {
+      icon: <GitFork className="size-4" />,
+      label: t("sidebar.session.fork"),
+      onSelect: () => {
+        void forkRemoteSession(session.id)
+          .then((fork) => {
+            if (!fork) return
+            if (fork.mode !== mode) setMode(fork.mode)
+            setView("chat")
+          })
+          .catch(() => {})
+      },
+    },
     {
       icon: session.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />,
       label: session.archived ? t("sidebar.session.unarchive") : t("sidebar.session.archive"),

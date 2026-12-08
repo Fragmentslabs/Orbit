@@ -299,10 +299,11 @@ export const handleSessionsDomain: DomainHandler = async ({ client, ws, requestI
         const messages = (await readJson<ChatMessage[]>(StorageKeys.messages(req.sessionId))) ?? []
         // Same rewriting as sessions:unrevert: the reverted message cannot
         // come back with a raw orbit-media:// to the app.
-        const resolved = await resolvePieceIds(messages, req.sessionId)
+        // Another desktop reads the raw ids itself (same as messages:get).
+        const resolved = client.kind === 'desktop' ? messages : await resolvePieceIds(messages, req.sessionId)
         sendResponse(ws, requestId, true, {
           revert: revertState,
-          messages: rewriteMessages(resolved, mediaBaseUrl(client)) ?? resolved,
+          messages: client.kind === 'desktop' ? resolved : (rewriteMessages(resolved, mediaBaseUrl(client)) ?? resolved),
         })
       } else {
         sendResponse(ws, requestId, false, undefined, tNow('companion.server.revertFailed'))
@@ -325,9 +326,9 @@ export const handleSessionsDomain: DomainHandler = async ({ client, ws, requestI
         const messages = (await readJson<ChatMessage[]>(StorageKeys.messages(req.sessionId))) ?? []
         // `result` describes what came back and what stayed intact due to a conflict —
         // the mobile shows the warning when there is a conflict.
-        const resolved = await resolvePieceIds(messages, req.sessionId)
+        const resolved = client.kind === 'desktop' ? messages : await resolvePieceIds(messages, req.sessionId)
         sendResponse(ws, requestId, true, {
-          messages: rewriteMessages(resolved, mediaBaseUrl(client)) ?? resolved,
+          messages: client.kind === 'desktop' ? resolved : (rewriteMessages(resolved, mediaBaseUrl(client)) ?? resolved),
           result,
         })
       } else {

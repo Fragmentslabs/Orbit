@@ -15,6 +15,7 @@ import { peersApi } from "@/src/lib/ipc"
 import { useAppearanceStore } from "@/src/stores/appearance-store"
 import { useAppSettings } from "@/src/stores/app-settings"
 import { isRemoteRunning, useActiveRemoteSession, usePeersStore } from "@/src/stores/peers-store"
+import { RevertBar } from "@/src/components/revert-bar"
 import { RemoteFiles } from "./remote-files"
 import { RemoteFolderPicker } from "./remote-folder-picker"
 import { RemoteComposer, type RemoteSubmit } from "./remote-composer"
@@ -30,8 +31,8 @@ import { RemoteMessageList } from "./remote-message-list"
  * The messages go through the same components as a local chat, with the namespaced
  * session id — that is what makes a motion/design/slides card, an image or an audio of
  * that machine open from here (main routes the piece IPCs and the orbit-* schemes to the
- * peer). The composer is the local one's counterpart (remote-composer.tsx). What this view
- * does NOT offer is on purpose: revert and fork — those belong to the machine that runs the agent.
+ * peer). The composer is the local one's counterpart (remote-composer.tsx). Revert, un-revert and fork are
+ * asked of the machine that runs the agent (use-remote-session-actions).
  *
  * `sessionId` pins a specific chat (the routine screen embeds one); without it the view
  * follows the chat picked in the sidebar, and no chat means the new-chat screen.
@@ -116,6 +117,11 @@ export function RemoteChatView({ sessionId: pinned, startScreen }: {
           <div className="mb-1.5 flex items-center gap-2 text-xs text-destructive">
             <WifiOff className="size-3.5" />
             {t("peers.env.offline", { name })}
+          </div>
+        ) : null}
+        {session && canControl ? (
+          <div className="mb-2">
+            <RevertBar session={session} />
           </div>
         ) : null}
         {asks?.length ? (
