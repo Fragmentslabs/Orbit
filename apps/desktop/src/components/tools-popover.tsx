@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { useWorkspace } from "@/lib/workspace-context"
 import { useSessionTools, useToolsServers } from "@/src/stores/session-tools"
 import { useSkillsStore } from "@/src/stores/skills-store"
+import { Hint } from "@/components/ui/hint"
 import { Truncate } from "@/components/ui/truncated-text"
 
 /**
@@ -66,6 +67,7 @@ export function ToolsPopoverView({ servers, selection, onChange, iconOnly }: {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
+      <Hint label={t("toolsPopover.title")} side="top" delay={300} disabled={open}>
       <PopoverTrigger
         render={
           <button
@@ -92,6 +94,7 @@ export function ToolsPopoverView({ servers, selection, onChange, iconOnly }: {
           </button>
         }
       />
+      </Hint>
 
       <PopoverContent side="top" align="end" sideOffset={6} className="w-64 p-0">
         <div className="flex items-baseline justify-between gap-2 px-3 pt-2.5 pb-1">

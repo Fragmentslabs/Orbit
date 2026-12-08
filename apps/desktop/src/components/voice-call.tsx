@@ -247,7 +247,7 @@ export function VoiceCallButton({ control }: { control: HostedVoiceCallControlSt
   const { call, ready, start } = control
   if (control.isCallSession && call.active) {
     return (
-      <Hint label={t("voice.call.hangUp")}>
+      <Hint label={t("voice.call.hangUp")} delay={300}>
         <button
           type="button"
           aria-label={t("voice.call.hangUp")}
@@ -267,7 +267,7 @@ export function VoiceCallButton({ control }: { control: HostedVoiceCallControlSt
       ? t("voice.call.elsewhere", { title: control.callSessionTitle })
       : t("voice.call.elsewhereOther")
     return (
-      <Hint label={label}>
+      <Hint label={label} delay={300}>
         <button
           type="button"
           aria-label={label}
@@ -332,7 +332,7 @@ function CallStartButton({
         setPanel(next && !ready ? "setup" : null)
       }}
     >
-      <Hint label={ready ? `${label} · ${t("voice.quickHint")}` : label} disabled={panel !== null}>
+      <Hint label={ready ? `${label} · ${t("voice.quickHint")}` : label} disabled={panel !== null} delay={300}>
         <PopoverTrigger
           render={
             <button
