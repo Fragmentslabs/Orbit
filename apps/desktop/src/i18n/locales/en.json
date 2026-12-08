@@ -4333,12 +4333,12 @@
     },
     "settings": {
       "sections": {
-        "tts": "Text to speech",
-        "ttsHint": "Reads the assistant's answers aloud.",
-        "stt": "Speech to text",
-        "sttHint": "Turns your voice into text in the message field.",
-        "models": "Models",
-        "modelsHint": "Download and remove the models used for reading and transcription.",
+        "tts": "Read aloud",
+        "ttsHint": "Reads the assistant's answers aloud and speaks in calls.",
+        "stt": "Dictation",
+        "sttHint": "How your voice becomes text in the message field.",
+        "sttModel": "Transcription",
+        "sttModelHint": "Engine, model and performance. Download, switch and delete models here.",
         "call": "Call mode",
         "callHint": "Real-time voice conversation: you talk, the agent answers briefly and out loud."
       },
@@ -4376,6 +4376,8 @@
       "tts": {
         "enableTitle": "Read replies aloud",
         "enableHint": "Adds a speak button to each answer.",
+        "modelTitle": "Local voice model",
+        "modelHint": "Reads offline. Download once, delete anytime to free space.",
         "engineTitle": "Audio priority",
         "engineHint": "Where the reading voice comes from. \"Voice model\" uses a configured provider when one can speak; \"Local model\" reads offline.",
         "engineModel": "Voice model",
@@ -4462,7 +4464,8 @@
         "empty": "No models available.",
         "download": "Download",
         "cancel": "Cancel",
-        "remove": "Remove",
+        "remove": "Delete model",
+        "removeConfirm": "Delete?",
         "downloading": "Downloading… {{percent}}%",
         "installed": "Downloaded",
         "notInstalled": "Not downloaded",

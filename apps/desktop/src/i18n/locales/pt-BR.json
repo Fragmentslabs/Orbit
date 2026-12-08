@@ -4359,12 +4359,12 @@
     },
     "settings": {
       "sections": {
-        "tts": "Texto em fala",
-        "ttsHint": "Lê em voz alta as respostas do assistente.",
-        "stt": "Fala em texto",
-        "sttHint": "Transforma sua voz em texto no campo de mensagem.",
-        "models": "Modelos",
-        "modelsHint": "Baixe e remova os modelos usados na leitura e na transcrição.",
+        "tts": "Leitura em voz alta",
+        "ttsHint": "Lê em voz alta as respostas do assistente e fala nas chamadas.",
+        "stt": "Ditado",
+        "sttHint": "Como a sua voz vira texto no campo de mensagem.",
+        "sttModel": "Transcrição",
+        "sttModelHint": "Motor, modelo e desempenho. Baixe, troque e exclua modelos aqui.",
         "call": "Modo chamada",
         "callHint": "Conversa por voz em tempo real: você fala, o agente responde curto e em voz alta."
       },
@@ -4402,6 +4402,8 @@
       "tts": {
         "enableTitle": "Ler respostas em voz alta",
         "enableHint": "Adiciona um botão de falar em cada resposta.",
+        "modelTitle": "Modelo de voz local",
+        "modelHint": "Lê offline. Baixe uma vez, exclua quando quiser liberar espaço.",
         "engineTitle": "Prioridade de áudio",
         "engineHint": "De onde vem a voz da leitura. \"Modelo de voz\" usa um provedor configurado quando ele sabe falar; \"Modelo local\" lê offline.",
         "engineModel": "Modelo de voz",
@@ -4488,7 +4490,8 @@
         "empty": "Nenhum modelo disponível.",
         "download": "Baixar",
         "cancel": "Cancelar",
-        "remove": "Remover",
+        "remove": "Excluir modelo",
+        "removeConfirm": "Excluir?",
         "downloading": "Baixando… {{percent}}%",
         "installed": "Baixado",
         "notInstalled": "Não baixado",

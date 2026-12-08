@@ -4,7 +4,6 @@ import {
   AudioLines,
   Hand,
   Check,
-  ChevronDown,
   Cpu,
   Download,
   Gauge,
@@ -33,8 +32,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { ModelField } from "@/src/components/model-field"
 import { SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { VoicePreviewButton } from "@/src/components/voice-preview-button"
+import { VoiceModelActionsView, VoiceModelPicker, useVoiceModelActions } from "@/src/components/voice-model-picker"
 import {
-  VoiceModelsSection,
   enginePhase,
   shortModelName,
   type EnginePhase,
@@ -190,7 +189,6 @@ export function VoicePanel() {
   const [catalog, setCatalog] = useState<VoiceModelInfo[] | null>(null)
   const [status, setStatus] = useState<VoiceStatusSnapshot | null>(null)
   const [loadError, setLoadError] = useState(false)
-  const [showMoreModels, setShowMoreModels] = useState(false)
   const micInputs = useAudioInputs()
 
   const models = useMemo(() => catalogRows(catalog), [catalog])
@@ -283,14 +281,6 @@ export function VoicePanel() {
     stt.engine === hardware.recommendedEngine &&
     (stt.modelId ?? autoModelId) === hardware.recommendedModel
   const engineModelId = selectedModel?.id ?? sttModels[0]?.id ?? null
-  /** Bytes on disk (the Parakeet package counts before extracting: the engine
-   *  prepares itself). Without status, we do not know — and then nothing is blocked. */
-  const modelOnDisk = (modelId: string): boolean | null => {
-    const model = status?.models[modelId]
-    if (!model) return null
-    return model.downloaded ?? model.installed
-  }
-  const missingModels = status ? sttModels.filter((model) => modelOnDisk(model.id) === false) : []
 
   // Chosen microphone that is not plugged in now: it stays in the list (and
   // selected) with the notice, instead of the selector showing an empty value.
@@ -319,6 +309,25 @@ export function VoicePanel() {
   const ttsPhaseNow: EnginePhase = ttsUsable ? "ready" : ttsPhase
   const ttsReadyKey = ttsViaModel ? "voice.settings.tts.readyModel" : "voice.settings.tts.ready"
   const ttsReadyParams = ttsViaModel ? { model: modelTarget } : undefined
+
+  // One instance for the dropdown and the single-model rows: they hear the same events.
+  const modelActions = useVoiceModelActions({
+    onChanged: refresh,
+    // A model downloaded from the dropdown becomes the chosen one — read when the download
+    // ends, because the preference may have changed while it ran (another engine).
+    onDownloaded: (modelId) => {
+      const current = useAppSettings.getState().settings.voice
+      const model = models.find((row) => row.id === modelId)
+      if (!current || !model || model.kind !== "stt" || current.stt.engine !== model.engine) return
+      updateVoice({ tts: current.tts, stt: { ...current.stt, modelId } })
+    },
+    // Deleting the chosen model puts the choice back on "Automatic" instead of pointing at nothing.
+    onRemoved: (modelId) => {
+      const current = useAppSettings.getState().settings.voice
+      if (!current || current.stt.modelId !== modelId) return
+      updateVoice({ tts: current.tts, stt: { ...current.stt, modelId: null } })
+    },
+  })
 
   const startDownload = (modelId: string | null) => {
     if (!modelId) return
@@ -353,111 +362,6 @@ export function VoicePanel() {
         </div>
       )}
 
-      {/* ── Text into speech ──────────────────────────────────────────────── */}
-      <SettingsSection title={t("voice.settings.sections.tts")} description={t("voice.settings.sections.ttsHint")}>
-
-        <SettingRow
-          icon={Volume2}
-          title={t("voice.settings.tts.enableTitle")}
-          description={t("voice.settings.tts.enableHint")}
-        >
-          <SettingSwitch
-            checked={tts.enabled}
-            onChange={(enabled) => updateVoice({ tts: { ...tts, enabled }, stt })}
-            label={t("voice.settings.tts.enableTitle")}
-          />
-        </SettingRow>
-
-        {/* Audio priority: where the speech comes out. Compact, in the same pattern
-            as the dictation engine selector — the grid row does not stretch. */}
-        <SettingRow
-          icon={Cpu}
-          title={t("voice.settings.tts.engineTitle")}
-          description={t("voice.settings.tts.engineHint")}
-        >
-          <CompactSelect
-            label={t("voice.settings.tts.engineTitle")}
-            value={tts.engine}
-            onChange={(engine) => updateVoice({ tts: { ...tts, engine: engine as VoiceTtsEngine }, stt })}
-            options={[
-              { value: "model", label: t("voice.settings.tts.engineModel") },
-              { value: "local", label: t("voice.settings.tts.engineLocal") },
-            ]}
-          />
-        </SettingRow>
-
-        <SettingRow
-          icon={AudioLines}
-          title={t("voice.settings.tts.voiceTitle")}
-          description={t("voice.settings.tts.voiceHint")}
-        >
-          <div className="flex items-center gap-1.5">
-            <SettingSelect<string>
-              value={tts.voice}
-              onChange={(next) => updateVoice({ tts: { ...tts, voice: next }, stt })}
-              options={VOICE_IDS.map((id) => ({ value: id, label: t(`voice.settings.tts.voice${id}`) }))}
-            />
-            {/* Listen before choosing: the sample comes out through the same path as the reading. */}
-            <VoicePreviewButton voice={tts.voice} lang={tts.lang} speed={tts.speed} engine={tts.engine} />
-          </div>
-        </SettingRow>
-
-        <SettingRow
-          icon={Languages}
-          title={t("voice.settings.tts.langTitle")}
-          description={t("voice.settings.tts.langHint")}
-        >
-          <SettingSelect<string>
-            value={tts.lang}
-            onChange={(next) => updateVoice({ tts: { ...tts, lang: next }, stt })}
-            options={TTS_LANGS.map((code) => ({ value: code, label: t(`voice.settings.languages.${code}`) }))}
-          />
-        </SettingRow>
-
-        <SettingRow
-          icon={Gauge}
-          title={t("voice.settings.tts.speedTitle")}
-          description={t("voice.settings.tts.speedHint")}
-        >
-          <SettingSelect<string>
-            value={String(tts.speed)}
-            onChange={(next) => updateVoice({ tts: { ...tts, speed: Number(next) }, stt })}
-            options={SPEED_OPTIONS.map((speed) => ({ value: String(speed), label: formatSpeed(speed) }))}
-          />
-        </SettingRow>
-
-        {/* Text from the SAME state that decides the speech: with the model route, the
-            "ready" is its; without it, the pipeline uses the local engine and the sentence
-            names the reason — downloaded ≠ ready, and the phase rules the sentence. */}
-        {tts.enabled && status && (
-          <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-            {ttsPhaseNow === "ready" ? (
-              <>
-                <Check className="size-3 shrink-0" />
-                {t(ttsReadyKey, ttsReadyParams)}
-              </>
-            ) : (
-              <>
-                <TriangleAlert className="size-3 shrink-0" />
-                {t(
-                  ttsPhaseNow === "preparing"
-                    ? "voice.settings.tts.downloadedNotReady"
-                    : "voice.settings.tts.notReady",
-                )}
-              </>
-            )}
-          </p>
-        )}
-
-        {/* Why the speech does NOT come out through the model: the preference asks for the provider,
-            there is no route, and it is the local engine that is going to speak. */}
-        {tts.enabled && status && tts.engine === "model" && !modelRouteReady && (
-          <p className="px-1 text-[11px] text-muted-foreground/70">
-            {t("voice.settings.tts.engineModelFallback", { reason: modelTts?.reason ?? "" })}
-          </p>
-        )}
-      </SettingsSection>
-
       {/* ── Speech into text ──────────────────────────────────────────────── */}
       <SettingsSection title={t("voice.settings.sections.stt")} description={t("voice.settings.sections.sttHint")}>
 
@@ -485,6 +389,58 @@ export function VoicePanel() {
             options={micOptions}
           />
         </SettingRow>
+
+        <SettingRow
+          icon={Languages}
+          title={t("voice.settings.stt.langTitle")}
+          description={t("voice.settings.stt.langHint")}
+        >
+          <SettingSelect<string>
+            value={stt.language}
+            onChange={(language) => updateVoice({ tts, stt: { ...stt, language } })}
+            options={STT_LANGS.map((code) => ({ value: code, label: t(`voice.settings.languages.${code}`) }))}
+          />
+        </SettingRow>
+
+        <SettingRow
+          icon={AudioLines}
+          title={t("voice.settings.stt.liveTitle")}
+          description={t("voice.settings.stt.liveHint")}
+        >
+          <SettingSwitch
+            checked={stt.live}
+            onChange={(live) => updateVoice({ tts, stt: { ...stt, live } })}
+            label={t("voice.settings.stt.liveTitle")}
+          />
+        </SettingRow>
+
+        <SettingRow
+          icon={Sparkles}
+          title={t("voice.settings.stt.polishTitle")}
+          description={t("voice.settings.stt.polishHint")}
+        >
+          <SettingSwitch
+            checked={dictationPolish}
+            onChange={(next) => update({ dictationPolish: next })}
+            label={t("voice.settings.stt.polishTitle")}
+          />
+        </SettingRow>
+
+        {dictationPolish && (
+          <div className="px-1 pb-2">
+            <ModelField
+              label={t("voice.settings.stt.polishModel")}
+              value={dictationPolishModel}
+              nullLabel={t("voice.settings.stt.polishModelNone")}
+              onChange={(next) => update({ dictationPolishModel: next })}
+            />
+            <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("voice.settings.stt.polishModelHint")}</p>
+          </div>
+        )}
+      </SettingsSection>
+
+      {/* ── Transcription engine and model ───────────────────────────────── */}
+      <SettingsSection title={t("voice.settings.sections.sttModel")} description={t("voice.settings.sections.sttModelHint")}>
 
         <SettingRow
           icon={Cpu}
@@ -553,29 +509,14 @@ export function VoicePanel() {
           {sttModels.length === 0 ? (
             <span className="text-[11px] text-muted-foreground">{t("voice.settings.stt.modelNone")}</span>
           ) : (
-            <CompactSelect
+            <VoiceModelPicker
               label={t("voice.settings.stt.modelTitle")}
-              value={stt.modelId ?? ""}
-              onChange={(modelId) => updateVoice({ tts, stt: { ...stt, modelId: modelId || null } })}
-              options={[
-                { value: "", label: t("voice.settings.stt.modelAuto") },
-                // Only what is on disk can be chosen; the rest appears
-                // disabled with the size, and the download stays right below.
-                ...sttModels.map((model) => {
-                  const missing = modelOnDisk(model.id) === false && model.id !== stt.modelId
-                  return {
-                    value: model.id,
-                    label: shortModelName(model.label, model.id),
-                    title: model.label,
-                    disabled: missing,
-                    hint: missing
-                      ? t("voice.settings.stt.modelNotDownloadedHint", {
-                          size: formatSizeMb(model.sizeMb) ?? t("voice.settings.models.sizeUnknown"),
-                        })
-                      : undefined,
-                  }
-                }),
-              ]}
+              models={sttModels}
+              status={status}
+              value={stt.modelId}
+              autoLabel={t("voice.settings.stt.modelAuto")}
+              onSelect={(modelId) => updateVoice({ tts, stt: { ...stt, modelId } })}
+              actions={modelActions}
             />
           )}
         </SettingRow>
@@ -629,88 +570,7 @@ export function VoicePanel() {
           </div>
         )}
 
-        {/* Shortcut to download another model of the engine without going down to the full
-            list: downloaded from here, it is already chosen. */}
-        {missingModels.length > 0 && (
-          <div className="flex flex-col gap-2 px-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="w-fit gap-1 px-1.5 text-[11px] text-muted-foreground"
-              aria-expanded={showMoreModels}
-              onClick={() => setShowMoreModels((open) => !open)}
-            >
-              <ChevronDown className={showMoreModels ? "size-3 rotate-180" : "size-3"} />
-              {t(showMoreModels ? "voice.settings.stt.moreModelsHide" : "voice.settings.stt.moreModels", {
-                count: missingModels.length,
-              })}
-            </Button>
-            {showMoreModels && (
-              <VoiceModelsSection
-                models={missingModels}
-                status={status}
-                onChanged={refresh}
-                onDownloaded={(modelId) => {
-                  // Read at the moment the download ends: the preference may have
-                  // changed while it was running (another engine, another model).
-                  const current = useAppSettings.getState().settings.voice
-                  if (!current || current.stt.engine !== stt.engine) return
-                  updateVoice({ tts: current.tts, stt: { ...current.stt, modelId } })
-                }}
-              />
-            )}
-          </div>
-        )}
-
-        <SettingRow
-          icon={Languages}
-          title={t("voice.settings.stt.langTitle")}
-          description={t("voice.settings.stt.langHint")}
-        >
-          <SettingSelect<string>
-            value={stt.language}
-            onChange={(language) => updateVoice({ tts, stt: { ...stt, language } })}
-            options={STT_LANGS.map((code) => ({ value: code, label: t(`voice.settings.languages.${code}`) }))}
-          />
-        </SettingRow>
-
-        <SettingRow
-          icon={AudioLines}
-          title={t("voice.settings.stt.liveTitle")}
-          description={t("voice.settings.stt.liveHint")}
-        >
-          <SettingSwitch
-            checked={stt.live}
-            onChange={(live) => updateVoice({ tts, stt: { ...stt, live } })}
-            label={t("voice.settings.stt.liveTitle")}
-          />
-        </SettingRow>
-
-        <SettingRow
-          icon={Sparkles}
-          title={t("voice.settings.stt.polishTitle")}
-          description={t("voice.settings.stt.polishHint")}
-        >
-          <SettingSwitch
-            checked={dictationPolish}
-            onChange={(next) => update({ dictationPolish: next })}
-            label={t("voice.settings.stt.polishTitle")}
-          />
-        </SettingRow>
-
-        {dictationPolish && (
-          <div className="px-1 pb-2">
-            <ModelField
-              label={t("voice.settings.stt.polishModel")}
-              value={dictationPolishModel}
-              nullLabel={t("voice.settings.stt.polishModelNone")}
-              onChange={(next) => update({ dictationPolishModel: next })}
-            />
-            <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("voice.settings.stt.polishModelHint")}</p>
-          </div>
-        )}
-
-        <SettingRow
+<SettingRow
           icon={Gauge}
           title={t("voice.settings.stt.preloadTitle")}
           description={t("voice.settings.stt.preloadHint")}
@@ -817,6 +677,122 @@ export function VoicePanel() {
         )}
       </SettingsSection>
 
+      {/* ── Text into speech ──────────────────────────────────────────────── */}
+      <SettingsSection title={t("voice.settings.sections.tts")} description={t("voice.settings.sections.ttsHint")}>
+
+        <SettingRow
+          icon={Volume2}
+          title={t("voice.settings.tts.enableTitle")}
+          description={t("voice.settings.tts.enableHint")}
+        >
+          <SettingSwitch
+            checked={tts.enabled}
+            onChange={(enabled) => updateVoice({ tts: { ...tts, enabled }, stt })}
+            label={t("voice.settings.tts.enableTitle")}
+          />
+        </SettingRow>
+
+        {/* Audio priority: where the speech comes out. Compact, in the same pattern
+            as the dictation engine selector — the grid row does not stretch. */}
+        <SettingRow
+          icon={Cpu}
+          title={t("voice.settings.tts.engineTitle")}
+          description={t("voice.settings.tts.engineHint")}
+        >
+          <CompactSelect
+            label={t("voice.settings.tts.engineTitle")}
+            value={tts.engine}
+            onChange={(engine) => updateVoice({ tts: { ...tts, engine: engine as VoiceTtsEngine }, stt })}
+            options={[
+              { value: "model", label: t("voice.settings.tts.engineModel") },
+              { value: "local", label: t("voice.settings.tts.engineLocal") },
+            ]}
+          />
+        </SettingRow>
+
+        {/* The local reading model (offline): same state and actions as the dropdown rows. */}
+        {ttsModel && (
+          <SettingRow
+            icon={Download}
+            title={t("voice.settings.tts.modelTitle")}
+            description={t("voice.settings.tts.modelHint")}
+          >
+            <VoiceModelActionsView model={ttsModel} downloaded={ttsDownloaded === true} actions={modelActions} />
+          </SettingRow>
+        )}
+
+        <SettingRow
+          icon={AudioLines}
+          title={t("voice.settings.tts.voiceTitle")}
+          description={t("voice.settings.tts.voiceHint")}
+        >
+          <div className="flex items-center gap-1.5">
+            <SettingSelect<string>
+              value={tts.voice}
+              onChange={(next) => updateVoice({ tts: { ...tts, voice: next }, stt })}
+              options={VOICE_IDS.map((id) => ({ value: id, label: t(`voice.settings.tts.voice${id}`) }))}
+            />
+            {/* Listen before choosing: the sample comes out through the same path as the reading. */}
+            <VoicePreviewButton voice={tts.voice} lang={tts.lang} speed={tts.speed} engine={tts.engine} />
+          </div>
+        </SettingRow>
+
+        <SettingRow
+          icon={Languages}
+          title={t("voice.settings.tts.langTitle")}
+          description={t("voice.settings.tts.langHint")}
+        >
+          <SettingSelect<string>
+            value={tts.lang}
+            onChange={(next) => updateVoice({ tts: { ...tts, lang: next }, stt })}
+            options={TTS_LANGS.map((code) => ({ value: code, label: t(`voice.settings.languages.${code}`) }))}
+          />
+        </SettingRow>
+
+        <SettingRow
+          icon={Gauge}
+          title={t("voice.settings.tts.speedTitle")}
+          description={t("voice.settings.tts.speedHint")}
+        >
+          <SettingSelect<string>
+            value={String(tts.speed)}
+            onChange={(next) => updateVoice({ tts: { ...tts, speed: Number(next) }, stt })}
+            options={SPEED_OPTIONS.map((speed) => ({ value: String(speed), label: formatSpeed(speed) }))}
+          />
+        </SettingRow>
+
+        {/* Text from the SAME state that decides the speech: with the model route, the
+            "ready" is its; without it, the pipeline uses the local engine and the sentence
+            names the reason — downloaded ≠ ready, and the phase rules the sentence. */}
+        {tts.enabled && status && (
+          <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
+            {ttsPhaseNow === "ready" ? (
+              <>
+                <Check className="size-3 shrink-0" />
+                {t(ttsReadyKey, ttsReadyParams)}
+              </>
+            ) : (
+              <>
+                <TriangleAlert className="size-3 shrink-0" />
+                {t(
+                  ttsPhaseNow === "preparing"
+                    ? "voice.settings.tts.downloadedNotReady"
+                    : "voice.settings.tts.notReady",
+                )}
+              </>
+            )}
+          </p>
+        )}
+
+        {/* Why the speech does NOT come out through the model: the preference asks for the provider,
+            there is no route, and it is the local engine that is going to speak. */}
+        {tts.enabled && status && tts.engine === "model" && !modelRouteReady && (
+          <p className="px-1 text-[11px] text-muted-foreground/70">
+            {t("voice.settings.tts.engineModelFallback", { reason: modelTts?.reason ?? "" })}
+          </p>
+        )}
+      </SettingsSection>
+
       {/* ── Call mode ─────────────────────────────────────────────────────── */}
       <SettingsSection title={t("voice.settings.sections.call")} description={t("voice.settings.sections.callHint")}>
 
@@ -887,13 +863,6 @@ export function VoicePanel() {
         )}
 
         <p className="px-1 text-[11px] text-muted-foreground/70">{t("voice.settings.call.needs")}</p>
-      </SettingsSection>
-
-      {/* ── Models ────────────────────────────────────────────────────────── */}
-      <SettingsSection title={t("voice.settings.sections.models")} description={t("voice.settings.sections.modelsHint")}>
-        {/* With no readable catalog there is no list to show — the error card at the
-            top already explains why (better than "no model available"). */}
-        {!loadError && <VoiceModelsSection models={models} status={status} onChanged={refresh} />}
       </SettingsSection>
     </SettingsPage>
   )
