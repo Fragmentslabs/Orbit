@@ -1,10 +1,13 @@
 import { handleAgentsDomain } from './agents'
 import { handleAnalyticsDomain } from './analytics'
+import { handleChatRunDomain } from './chat-run'
 import { handleFoldersDomain } from './folders'
+import { handleFragmentsDomain } from './fragments'
 import { handleGitDomain } from './git'
 import { handleMemoryDomain } from './memory'
 import { handlePipelineDomain } from './pipeline'
 import { handleRoutinesDomain } from './routines'
+import { handleSessionsDomain } from './sessions'
 import { handleSettingsDomain } from './settings'
 import type { DomainHandler, RequestContext } from './types'
 
@@ -18,6 +21,9 @@ const DOMAINS: DomainHandler[] = [
   handlePipelineDomain,
   handleFoldersDomain,
   handleSettingsDomain,
+  handleSessionsDomain,
+  handleFragmentsDomain,
+  handleChatRunDomain,
 ]
 
 export async function handleDomainRequest(ctx: RequestContext): Promise<boolean> {

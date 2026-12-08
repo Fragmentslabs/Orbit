@@ -17,16 +17,12 @@ import { createServer } from 'http'
 import { app, BrowserWindow } from 'electron'
 import crypto from 'node:crypto'
 import os from 'node:os'
-import { stat as fsStat } from 'node:fs/promises'
 import type {
   CompanionRequest,
   CompanionEvent,
   WsMessage,
   AuthOkResponse,
   AuthErrorResponse,
-  StatusUpdate,
-  SessionStateResponse,
-  PendingAskState,
   SessionModeOverrides,
   SessionModeChangeEvent,
   SessionToolsOverrides,
@@ -39,7 +35,6 @@ import type {
   SourcesChangedEvent,
   FragmentsChangedEvent,
   FragmentsPermissionAskEvent,
-  FragmentPhoneEntry,
   WorkerConfigSnapshot,
   WorkerConfigChangeEvent,
   AppPreferences,
@@ -47,60 +42,30 @@ import type {
   MessageQueueSnapshot,
   MessageQueueChangeEvent,
 } from '@shared/companion'
-import { SESSION_BUSY_ERROR } from '@shared/companion'
-import type { ChatEvent, SessionInfo, ChatMessage, MessagePart, SendMessageInput, PlanReview, RotationConfig } from '@shared/chat'
+import type { ChatEvent, ChatMessage, RotationConfig } from '@shared/chat'
 import type { RoutineEvent } from '@shared/routines'
-import { setArchivedState } from '@shared/archive'
 import type { PipelineEvent } from '@shared/pipeline'
 import type { LiveState } from '@shared/live'
 import { startCompanionLive } from './companion-live'
-import { StorageKeys, normalizeOrchestrationPlan } from '@shared/chat'
-import { readJson, writeJson, removeJson, listKeys } from './storage'
-import { searchSessions } from './search-sessions'
-import { replyOrResume } from './ask-resume'
-import {
-  revert as revertSession,
-  revertUncertain as revertUncertainSession,
-  unrevert as unrevertSession,
-} from './session/revert'
-import { getRunningSessionIds } from './chat-engine'
-import { abortSession, dispatchSend } from './send-dispatch'
-import { readAppLanguage } from './app-language'
-import { getLoopRunningSessionIds } from './loop-engine'
-import { approvePlan, getOrchestrationRunningSessionIds, rejectPlan, resumePlan } from './orchestrator'
-import { readPlanFile, deletePlanFile } from './plan-file'
+import { readJson, writeJson } from './storage'
 import type { MemoryEvent } from '@shared/memory'
-import { listCredentialProviders } from './auth'
 import { setGlobalMode } from './permission/global-mode'
-import { deleteMediaJournals } from './session/media-journal'
-import {
-  rewriteMediaPart as rewriteMediaPartOne,
-  rewriteMessage as rewriteMessageMedia,
-  rewriteMessages as rewriteMessagesMedia,
-} from './companion-media'
 import { handleDesktopOnlyRequest, sanitizeDesktopSend } from './peers/desktop-requests'
 import type { ConnectedClient } from './companion/client'
 import type { CompanionDeps } from './companion/handlers/types'
-import { validCreateProfile } from './companion/handlers/agents'
-import { forkId } from './companion/ids'
+import { mediaBaseUrl, rewriteMediaPart, rewriteMessage, rewriteMessages } from './companion/media-urls'
+import { runningSessionIds } from './companion/running'
 import { handleDomainRequest } from './companion/handlers'
 import { send, sendResponse, wrap } from './companion/wire'
-import { handleFragmentCall } from './fragments/fragment-bridge'
-import { fragmentEvents, listFragments, updateFragmentMeta } from './fragments/fragment-store'
-import { deleteFragment } from './fragments/fragment-delete'
+import { fragmentEvents } from './fragments/fragment-store'
 import type { FragmentCapability } from '@shared/fragments'
-import { grantFragmentCapability } from './fragments/fragment-grant'
-import { isFragmentUntrusted } from './fragments/fragment-provenance'
-import { fragmentPhoneEntry } from './fragments/fragment-phone'
 import { hasUnresolvedPiece, resolvePart, resolvePieceIds } from './companion-pieces'
 import {
   startCompanionHttpServer,
   stopCompanionHttpServer,
   isCompanionHttpRunning,
   HTTP_PORT as COMPANION_HTTP_PORT,
-  getWorkerConfigCache,
-} from './companion-http'
-import { createAssetToken } from './companion-token'
+  } from './companion-http'
 import { tNow } from './i18n'
 import { onDocumentsChanged } from './session-documents'
 import { normalizeGrants, type GrantedDevice, type PeerGrants } from '@shared/peers'
@@ -268,12 +233,6 @@ function closeDeviceSockets(deviceId: string): void {
   }
 }
 
-/** Orchestra conductor configured on the desktop, in the SendMessageInput shape. */
-function conductorFromConfig(): SendMessageInput['orchestratorModel'] {
-  const { orchestratorModel, orchestratorReasoning } = getWorkerConfigCache()
-  return orchestratorModel ? { ...orchestratorModel, reasoning: orchestratorReasoning ?? undefined } : undefined
-}
-
 /**
  * Token of a PHONE. A desktop token is refused here on purpose: the plain server
  * (and its HTTP API) is the phone's full API, and a desktop that someone granted
@@ -407,42 +366,12 @@ export function broadcastSessionEvent(event: ChatEvent) {
 }
 
 
-// ─── Media URL Rewriting ─────────────────────────────────────────────────────
-// The mobile app has no access to the orbit-media:// protocol (registered only in the
-// Electron main process), so the image URLs are rewritten to
-// http://<client-host>:3848/api/media/<id>?t=<signed token> on delivery —
-// both in the history (messages:get) and in the streaming (chat:event). The URL is
-// built with the host the client itself used to connect, which is the only
-// address the phone can reach.
-
-function mediaBaseUrl(client: ConnectedClient): string {
-  return `http://${client.mediaHost}:${COMPANION_HTTP_PORT}`
-}
-
-/** The rewriting lives in companion-media.ts (pure and tested); here only the
- *  token factory enters, which depends on the persisted secret. */
-const rewriteMessage = (msg: ChatMessage, base: string) =>
-  rewriteMessageMedia(msg, base, createAssetToken)
-const rewriteMessages = (msgs: ChatMessage[], base: string) =>
-  rewriteMessagesMedia(msgs, base, createAssetToken)
-const rewriteMediaPart = (part: MessagePart, base: string) =>
-  rewriteMediaPartOne(part, base, createAssetToken)
-
-/** Sessions with something running in the main process: chat, loop (between
- *  iterations too) and orchestra. */
-function runningSessionIds(): Set<string> {
-  return new Set([
-    ...getRunningSessionIds(),
-    ...getLoopRunningSessionIds(),
-    ...getOrchestrationRunningSessionIds(),
-  ])
-}
-
 // ─── Request Handlers ────────────────────────────────────────────────────────
 
 /** What the domain handlers need from this file's live state (the client list, the caches the renderer pushes). */
 const domainDeps: CompanionDeps = {
   broadcastSessionEvent,
+  forwardChatEvent,
   messageQueue: () => messageQueueCache,
   appPreferences: () => appPreferences,
 }
@@ -537,668 +466,12 @@ async function handleRequest(client: ConnectedClient, requestId: string, req: Co
     if (await handleDomainRequest({ client, ws, requestId, req, deps: domainDeps })) return
 
     switch (req.type) {
-      case 'sessions:list': {
-        const keys = await listKeys('session/')
-        const sessions = (
-          await Promise.all(keys.map(k => readJson<SessionInfo>(k)))
-        ).filter((s): s is SessionInfo => s !== null)
-        sessions.sort((a, b) => b.updatedAt - a.updatedAt)
-
-        // Sanitize: what stays out is only the heavy fields (revert carries
-        // a diff and discarded messages). The code-mode folders go in: without
-        // them the mobile opens every existing chat as if it had no folder
-        // associated — and the branch selector, which depends on the directory, disappears.
-        const safe = sessions.map(s => ({
-          id: s.id,
-          title: s.title,
-          mode: s.mode,
-          pinned: s.pinned,
-          archived: s.archived,
-          folderId: s.folderId,
-          directory: s.directory,
-          extraDirectories: s.extraDirectories,
-          parentId: s.parentId,
-          routineId: s.routineId,
-          routineChat: s.routineChat,
-          // What kind of chat it is: a fragment's own chat, a specialist (motion, design) or an
-          // agent of the person. The phone draws the same icon as the desktop's sidebar from these.
-          fragment: s.fragment,
-          profile: s.profile,
-          artifact: s.artifact,
-          createdAt: s.createdAt,
-          updatedAt: s.updatedAt,
-          orchestration: s.orchestration,
-        }))
-        sendResponse(ws, requestId, true, safe)
-        break
-      }
-
-      case 'sessions:search': {
-        const hits = await searchSessions(req.query ?? '')
-        sendResponse(ws, requestId, true, hits)
-        break
-      }
-
-      case 'fragments:list': {
-        // Newest first, like the desktop's gallery. Every fragment carries the signed address of the
-        // page that hosts it in the web view; the token lives in the path, so the page's own files
-        // (style.css, app.js) inherit it.
-        const base = mediaBaseUrl(client)
-        const all = await listFragments()
-        const entries: FragmentPhoneEntry[] = await Promise.all(
-          all.map(async (m) =>
-            fragmentPhoneEntry(
-              m,
-              `${base}/api/file/fragment/${encodeURIComponent(m.id)}/${createAssetToken('fragment', m.id)}/`,
-              await isFragmentUntrusted(m.id),
-            ),
-          ),
-        )
-        sendResponse(ws, requestId, true, entries)
-        break
-      }
-
-      case 'fragments:call': {
-        // The same broker the desktop's tab uses: a call needs a known method, the capability declared by
-        // the fragment AND granted by the person on the desktop, and its budget. The phone only asks.
-        if (typeof req.fragmentId !== 'string' || typeof req.method !== 'string') {
-          sendResponse(ws, requestId, false, undefined, 'Invalid fragment call')
-          break
-        }
-        sendResponse(ws, requestId, true, await handleFragmentCall({ fragmentId: req.fragmentId, method: req.method, params: req.params }))
-        break
-      }
-
-      case 'fragments:grant': {
-        // The person's click, from the phone. The same function as the desktop tab's: an unreviewed import is
-        // refused, an unknown capability grants nothing, and turning "notify" off cancels what was scheduled.
-        if (typeof req.fragmentId !== 'string' || typeof req.capability !== 'string' || typeof req.on !== 'boolean') {
-          sendResponse(ws, requestId, false, undefined, 'Invalid grant request')
-          break
-        }
-        const next = await grantFragmentCapability(req.fragmentId, req.capability, req.on)
-        if (!next) {
-          sendResponse(ws, requestId, false, undefined, 'This permission could not be changed')
-          break
-        }
-        sendResponse(ws, requestId, true, { grants: next.grants })
-        break
-      }
-
-      case 'fragments:pin': {
-        if (typeof req.fragmentId !== 'string' || typeof req.pinned !== 'boolean') {
-          sendResponse(ws, requestId, false, undefined, 'Invalid pin request')
-          break
-        }
-        // Only the list pin: the sidebar and panel pins are the desktop's own.
-        const next = await updateFragmentMeta(req.fragmentId, { pinned: { list: req.pinned } })
-        if (!next) {
-          sendResponse(ws, requestId, false, undefined, 'Fragment not found')
-          break
-        }
-        sendResponse(ws, requestId, true, { pinned: next.pinned.list })
-        break
-      }
-
-      case 'fragments:remove': {
-        if (typeof req.fragmentId !== 'string') {
-          sendResponse(ws, requestId, false, undefined, 'Invalid remove request')
-          break
-        }
-        // The same function as the desktop's Delete; the 'removed' event tells every view (and every phone).
-        const removed = await deleteFragment(req.fragmentId)
-        sendResponse(ws, requestId, removed, undefined, removed ? undefined : 'Fragment not found')
-        break
-      }
-
-      case 'sessions:set-directory': {
-        // Same effect as the desktop's worktree selector: the chat's main folder changes
-        // (the extra ones stay) and the next turn already runs there. Refused while it runs.
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        if (runningSessionIds().has(req.sessionId)) {
-          sendResponse(ws, requestId, false, undefined, SESSION_BUSY_ERROR)
-          break
-        }
-        const stat = await fsStat(req.directory).catch(() => null)
-        if (!stat?.isDirectory()) {
-          sendResponse(ws, requestId, false, undefined, 'Folder not found')
-          break
-        }
-        session.directory = req.directory
-        session.updatedAt = Date.now()
-        await writeJson(StorageKeys.session(session.id), session)
-        broadcastSessionEvent({ type: 'session', sessionId: session.id, session })
-        sendResponse(ws, requestId, true, session)
-        break
-      }
-
-      case 'session:state': {
-        // Plans, reviews and pending requests live outside the messages; without this
-        // the mobile only knew them from the live events and lost the cards when
-        // reopening the chat — or never saw them, when the request was issued before
-        // the phone paired. And it is the same read the desktop does in
-        // ensureMessages, so both apps show exactly the same cards.
-        const [planReview, plan, pendingAsks] = await Promise.all([
-          readJson<PlanReview>(StorageKeys.planReview(req.sessionId)),
-          // Legacy plans (Portuguese keys/phase values) are translated at the read edge.
-          readJson<unknown>(StorageKeys.orchestration(req.sessionId)).then(normalizeOrchestrationPlan),
-          readJson<PendingAskState[]>(StorageKeys.pendingAsks(req.sessionId)),
-        ])
-        sendResponse(ws, requestId, true, {
-          planReview: planReview ?? undefined,
-          // A plan dismissed in the chat does not come back as a card — the read is the same as on
-          // the desktop, so the mark counts for both apps.
-          plan: plan?.dismissed ? undefined : plan ?? undefined,
-          pendingAsks: pendingAsks ?? [],
-        } satisfies SessionStateResponse)
-        break
-      }
-
-      case 'sessions:running': {
-        // same source as the renderer's IPC 'chat:running': the engine lives in the main,
-        // so only it knows what is still running. Without this the phone that
-        // connects in the middle of the execution shows the conversation stalled.
-        sendResponse(ws, requestId, true, [...runningSessionIds()])
-        break
-      }
-
-      case 'messages:get': {
-        const messages = await readJson<ChatMessage[]>(StorageKeys.messages(req.sessionId)) ?? []
-        // Send only the last N messages so as not to overload
-        const limit = Math.min(req.limit ?? 50, 100)
-        const offset = Math.max(req.offset ?? 0, 0)
-        const end = Math.max(messages.length - offset, 0)
-        const start = Math.max(end - limit, 0)
-        const page = messages.slice(start, end)
-        // The mobile does not know orbit-media:// (an Electron scheme — only the
-        // streaming and sessions:unrevert rewrote it). Without this, the whole
-        // history reaches the app raw and the images never load.
-        // A desktop peer keeps the orbit-* addresses: its own main proxies them
-        // through the pinned TLS connection (peers/remote-assets.ts), so no signed
-        // URL ever crosses the network in plain HTTP.
-        const resolved = client.kind === 'desktop' ? page : await resolvePieceIds(page, req.sessionId)
-        const rewritten = client.kind === 'desktop' ? page : (rewriteMessages(resolved, mediaBaseUrl(client)) ?? resolved)
-        sendResponse(ws, requestId, true, rewritten)
-        break
-      }
-
-      case 'messages:send': {
-        const win = BrowserWindow.getAllWindows()[0]
-        if (!win) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
-          return
-        }
-
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          return
-        }
-
-        // Session still running (including between loop iterations and during
-        // the orchestra): sending now would abort the turn halfway. Deciding
-        // whether the session is free is the main process' job — the status the
-        // phone saw may be stale (reconnect, idle between loop iterations).
-        if (runningSessionIds().has(req.sessionId)) {
-          sendResponse(ws, requestId, false, undefined, SESSION_BUSY_ERROR)
-          return
-        }
-
-        // Code-mode folders sent by the app: they persist in the session
-        // (same behavior as the desktop, where the send writes the directory).
-        if (req.directory && (session.directory !== req.directory ||
-            JSON.stringify(session.extraDirectories ?? []) !== JSON.stringify(req.extraDirectories ?? []))) {
-          session.directory = req.directory
-          session.extraDirectories = req.extraDirectories
-          session.updatedAt = Date.now()
-          await writeJson(StorageKeys.session(session.id), session)
-          broadcastSessionEvent({ type: 'session', sessionId: session.id, session })
-        }
-
-        // List connected providers to resolve the model
-        const [connected, language] = await Promise.all([
-          listCredentialProviders(),
-          readAppLanguage(),
-        ])
-
-        const input: SendMessageInput = {
-          sessionId: req.sessionId,
-          text: req.text,
-          files: req.files,
-          providerId: req.providerId ?? connected[0] ?? 'openai',
-          modelId: req.modelId ?? 'gpt-4o',
-          mode: session.mode,
-          // The phone sends the mode of the global selector (synchronized with the
-          // desktop): the turn follows a switch made mid-answer.
-          options: req.options?.permissionMode ? { ...req.options, followGlobalPermission: true } : (req.options ?? {}),
-          directory: req.directory ?? session.directory,
-          extraDirectories: req.extraDirectories ?? session.extraDirectories,
-          workerModel: req.workerModel,
-          visionModel: req.visionModel,
-          // The orchestra conductor is desktop config (Preferences / "+"):
-          // the phone does not send it, so it comes from the copy the renderer pushes.
-          ...(req.options?.orchestrate ? { orchestratorModel: conductorFromConfig() } : {}),
-          loopConfig: req.loopConfig,
-          // App language (published by the renderer). Without it the agent falls back to
-          // the PROMPT's language — the desktop sends it on every send, and the
-          // companion path did not.
-          ...(language ? { language } : {}),
-        }
-
-        // Same routing as the desktop's chat:send: orchestra, loop or chat, with
-        // the mode guards. It used to always leave here as a runChat, so from the
-        // phone the orchestra became a plain chat and the loop ran a single turn.
-        await dispatchSend(win, input)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'sessions:create': {
-        const now = Date.now()
-        const profile = await validCreateProfile(req.profile)
-        const session: SessionInfo = {
-          id: crypto.randomUUID().replace(/-/g, '').slice(0, 21),
-          title:
-            req.title ??
-            tNow(req.mode === 'chat' ? 'chat.defaultTitle.chat' : 'chat.defaultTitle.code'),
-          mode: req.mode,
-          pinned: false,
-          archived: false,
-          folderId: null,
-          createdAt: now,
-          updatedAt: now,
-          ...(profile ? { profile } : {}),
-        }
-        await writeJson(StorageKeys.session(session.id), session)
-        // Notifies the desktop renderer and the other companions
-        forwardChatEvent({ type: 'session', sessionId: session.id, session })
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            win.webContents.send('chat:event', { type: 'session', sessionId: session.id, session })
-          }
-        }
-        sendResponse(ws, requestId, true, session)
-        break
-      }
-
-      case 'chat:abort': {
-        // Same shutdown as the desktop: engines + pending requests + session
-        // trust. Stopping halfway left the loop spinning.
-        abortSession(req.sessionId)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'ask:reply': {
-        // Same path as the desktop: a live request resolves right away, a card from an
-        // execution already finished goes back to the conversation as a message.
-        const ok = await replyOrResume(BrowserWindow.getAllWindows()[0] ?? null, req.requestId, req.value)
-        sendResponse(ws, requestId, ok)
-        break
-      }
-
-      case 'sessions:rename': {
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        const updated: SessionInfo = { ...session, title: req.title, updatedAt: Date.now() }
-        await writeJson(StorageKeys.session(updated.id), updated)
-        broadcastSessionEvent({ type: 'session', sessionId: updated.id, session: updated })
-        sendResponse(ws, requestId, true, updated)
-        break
-      }
-
-      case 'sessions:pin': {
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        const updated: SessionInfo = { ...session, pinned: req.pinned, updatedAt: Date.now() }
-        await writeJson(StorageKeys.session(updated.id), updated)
-        broadcastSessionEvent({ type: 'session', sessionId: updated.id, session: updated })
-        sendResponse(ws, requestId, true, updated)
-        break
-      }
-
-      case 'sessions:archive': {
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        const updated: SessionInfo = { ...setArchivedState(session, req.archived), updatedAt: Date.now() }
-        await writeJson(StorageKeys.session(updated.id), updated)
-        broadcastSessionEvent({ type: 'session', sessionId: updated.id, session: updated })
-        sendResponse(ws, requestId, true, updated)
-        break
-      }
-
-      case 'sessions:move-folder': {
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        const updated: SessionInfo = { ...session, folderId: req.folderId, updatedAt: Date.now() }
-        await writeJson(StorageKeys.session(updated.id), updated)
-        broadcastSessionEvent({ type: 'session', sessionId: updated.id, session: updated })
-        sendResponse(ws, requestId, true, updated)
-        break
-      }
-
-      case 'sessions:delete': {
-        const keys = await listKeys('session/')
-        const all = (await Promise.all(keys.map((k) => readJson<SessionInfo>(k)))).filter(
-          (s): s is SessionInfo => s !== null,
-        )
-        // Cascade: deleting an orchestrator aborts and removes its child workers.
-        const ids = [req.sessionId, ...all.filter((s) => s.parentId === req.sessionId).map((s) => s.id)]
-        for (const id of ids) {
-          abortSession(id)
-          await removeJson(StorageKeys.session(id))
-          await removeJson(StorageKeys.messages(id))
-          await removeJson(StorageKeys.planReview(id))
-          await removeJson(StorageKeys.specialistOffers(id))
-          await deleteMediaJournals(id).catch(() => {})
-          broadcastSessionEvent({ type: 'session:deleted', sessionId: id })
-        }
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'sessions:fork': {
-        const source = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!source) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        const allMsgs = (await readJson<ChatMessage[]>(StorageKeys.messages(req.sessionId))) ?? []
-        let msgs = allMsgs
-        if (req.messageId) {
-          const idx = msgs.findIndex((m) => m.id === req.messageId)
-          if (idx >= 0) msgs = msgs.slice(0, idx + 1)
-        }
-
-        // Title "Original (fork #n)": n = highest existing counter of the same original + 1
-        const baseTitle = source.title.replace(/ \(fork #\d+\)$/, '')
-        const escaped = baseTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        const counterRe = new RegExp(`^${escaped} \\(fork #(\\d+)\\)$`)
-        const keys = await listKeys('session/')
-        const allSessions = (await Promise.all(keys.map((k) => readJson<SessionInfo>(k)))).filter(
-          (s): s is SessionInfo => s !== null,
-        )
-        const maxFork = allSessions.reduce((max, s) => {
-          const match = counterRe.exec(s.title)
-          return match ? Math.max(max, Number(match[1])) : max
-        }, 0)
-
-        const now = Date.now()
-        const fork: SessionInfo = {
-          ...source,
-          id: forkId(),
-          title: `${baseTitle} (fork #${maxFork + 1})`,
-          pinned: false,
-          createdAt: now,
-          updatedAt: now,
-        }
-        delete fork.parentId
-        delete fork.orchestration
-        delete fork.revert
-
-        const cloned = msgs.map((m) => ({
-          ...m,
-          id: forkId(),
-          parts: m.parts.map((p) => ({ ...p, id: forkId() })),
-        }))
-
-        await writeJson(StorageKeys.session(fork.id), fork)
-        await writeJson(StorageKeys.messages(fork.id), cloned)
-        broadcastSessionEvent({ type: 'session', sessionId: fork.id, session: fork })
-        sendResponse(ws, requestId, true, fork)
-        break
-      }
-
-      case 'sessions:revert': {
-        const revertState = await revertSession(req.sessionId, req.messageId)
-        if (revertState !== null) {
-          const messages = (await readJson<ChatMessage[]>(StorageKeys.messages(req.sessionId))) ?? []
-          // Same rewriting as sessions:unrevert: the reverted message cannot
-          // come back with a raw orbit-media:// to the app.
-          const resolved = await resolvePieceIds(messages, req.sessionId)
-          sendResponse(ws, requestId, true, {
-            revert: revertState,
-            messages: rewriteMessages(resolved, mediaBaseUrl(client)) ?? resolved,
-          })
-        } else {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.revertFailed'))
-        }
-        break
-      }
-
-      case 'sessions:revertUncertain': {
-        // The updated session (revert without the uncertain ones) also arrives through the
-        // 'session' event; the response carries the state for the app to apply right away.
-        const revertState = await revertUncertainSession(req.sessionId)
-        if (revertState) sendResponse(ws, requestId, true, { revert: revertState })
-        else sendResponse(ws, requestId, false, undefined, tNow('companion.server.nothingToRevert'))
-        break
-      }
-
-      case 'sessions:unrevert': {
-        const result = await unrevertSession(req.sessionId)
-        if (result.done) {
-          const messages = (await readJson<ChatMessage[]>(StorageKeys.messages(req.sessionId))) ?? []
-          // `result` describes what came back and what stayed intact due to a conflict —
-          // the mobile shows the warning when there is a conflict.
-          const resolved = await resolvePieceIds(messages, req.sessionId)
-          sendResponse(ws, requestId, true, {
-            messages: rewriteMessages(resolved, mediaBaseUrl(client)) ?? resolved,
-            result,
-          })
-        } else {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.nothingToUndo'))
-        }
-        break
-      }
-
-      case 'plan:read-file': {
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session?.directory) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionWithoutFolder'))
-          break
-        }
-        const content = await readPlanFile(session.directory)
-        sendResponse(ws, requestId, true, content)
-        break
-      }
-
-      case 'plan:review-accept': {
-        const win = BrowserWindow.getAllWindows()[0]
-        if (!win) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
-          break
-        }
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        // The review lives on disk, outside the messages: without writing the
-        // "implementing" here, reopening the conversation (in any app) resurrected
-        // the acceptance card with the plan already running. It is the same as
-        // the renderer's acceptPlanReview does when the acceptance comes from the desktop.
-        const aceito: PlanReview = {
-          status: 'implementing',
-          messageId: req.messageId,
-          permissionMode: req.permissionMode,
-        }
-        await writeJson(StorageKeys.planReview(req.sessionId), aceito)
-        broadcastSessionEvent({ type: 'plan:review', sessionId: req.sessionId, review: aceito })
-
-        // Sends a new implementation message (same logic as the desktop)
-        const canOrchestrate = req.orchestrate && session.mode === 'code'
-        const input: SendMessageInput = {
-          sessionId: req.sessionId,
-          text: 'Implemente o plano acima.',
-          providerId: req.providerId ?? 'openai',
-          modelId: req.modelId ?? 'gpt-4o',
-          mode: session.mode,
-          options: {
-            planReview: { status: 'implementing', messageId: req.messageId, permissionMode: req.permissionMode },
-            permissionMode: req.permissionMode,
-            ...(canOrchestrate ? { orchestrate: {}, loop: true, subagents: true, plan: undefined } : {}),
-          },
-          directory: session.directory,
-          extraDirectories: session.extraDirectories,
-        }
-        // Through the router: on the desktop the acceptance goes through sendMessage → chat:send,
-        // so the same guards (and loop mode) have to count here.
-        await dispatchSend(win, input)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'plan:review-reject': {
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (session?.directory) {
-          await deletePlanFile(session.directory)
-        }
-        await removeJson(StorageKeys.planReview(req.sessionId))
-        // Notifies the renderer AND the other companions — refusing on one phone
-        // has to take the card off the desktop and off any other paired device.
-        broadcastSessionEvent({
-          type: 'plan:review',
-          sessionId: req.sessionId,
-          review: { status: 'rejected', messageId: '' },
-        })
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'plan:review-revise': {
-        const win = BrowserWindow.getAllWindows()[0]
-        if (!win) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
-          break
-        }
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        const review: PlanReview = {
-          status: 'revising',
-          messageId: req.messageId,
-          permissionMode: req.permissionMode,
-        }
-        await writeJson(StorageKeys.planReview(req.sessionId), review)
-        broadcastSessionEvent({ type: 'plan:review', sessionId: req.sessionId, review: review })
-        const input: SendMessageInput = {
-          sessionId: req.sessionId,
-          text: req.feedback,
-          providerId: req.providerId ?? 'openai',
-          modelId: req.modelId ?? 'gpt-4o',
-          mode: session.mode,
-          options: {
-            planReview: review,
-            permissionMode: req.permissionMode,
-          },
-          directory: session.directory,
-          extraDirectories: session.extraDirectories,
-        }
-        await dispatchSend(win, input)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'orchestration:approve': {
-        const win = BrowserWindow.getAllWindows()[0]
-        if (!win) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
-          break
-        }
-        await approvePlan(win, req.sessionId, req.planId, req.taskIds)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'orchestration:reject': {
-        const win = BrowserWindow.getAllWindows()[0]
-        if (!win) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
-          break
-        }
-        await rejectPlan(win, req.sessionId)
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'orchestration:resume': {
-        const win = BrowserWindow.getAllWindows()[0]
-        if (!win) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
-          break
-        }
-        const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
-        if (!session?.directory) {
-          sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
-          break
-        }
-        // Same door as the desktop card: the models and settings the plan runs with come
-        // from the worker config the desktop already holds (resumePlan keeps the plan's own).
-        const cfg = getWorkerConfigCache()
-        await resumePlan(win, {
-          sessionId: req.sessionId,
-          text: '',
-          providerId: req.providerId ?? 'openai',
-          modelId: req.modelId ?? 'gpt-4o',
-          mode: 'code',
-          options: { followGlobalPermission: true },
-          directory: session.directory,
-          extraDirectories: session.extraDirectories,
-          workerModel: cfg.workerModel
-            ? { ...cfg.workerModel, reasoning: cfg.workerReasoning ?? undefined }
-            : undefined,
-          orchestratorModel: cfg.orchestratorModel
-            ? { ...cfg.orchestratorModel, reasoning: cfg.orchestratorReasoning ?? undefined }
-            : undefined,
-        })
-        sendResponse(ws, requestId, true)
-        break
-      }
-
-      case 'status:get': {
-        const keys = await listKeys('session/')
-        const pendingAsksCount = countPendingAsks()
-        const status: StatusUpdate = {
-          type: 'status:update',
-          online: true,
-          activeSessions: keys.length,
-          pendingAsks: pendingAsksCount,
-          uptime: process.uptime(),
-        }
-        sendResponse(ws, requestId, true, status)
-        break
-      }
-
       default:
         sendResponse(ws, requestId, false, undefined, 'Tipo de request desconhecido')
     }
   } catch (err) {
     sendResponse(ws, requestId, false, undefined, (err as Error).message)
   }
-}
-
-function countPendingAsks(): number {
-  // Rough count via BrowserWindow events
-  return 0 // placeholder — the real event comes from the ask-broker
 }
 
 function getIp(ws: WebSocket): string {

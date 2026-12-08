@@ -7,6 +7,8 @@ import type { ConnectedClient } from '../client'
 export interface CompanionDeps {
   /** Tells every window and every companion that a chat or a folder changed. */
   broadcastSessionEvent(event: ChatEvent): void
+  /** Streams a chat event to the phones (and desktops) that may see it. */
+  forwardChatEvent(event: ChatEvent): void
   /** Last message queue the renderer pushed. */
   messageQueue(): MessageQueueSnapshot
   /** Last app preferences the renderer pushed. */
