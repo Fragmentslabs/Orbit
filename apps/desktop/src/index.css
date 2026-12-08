@@ -384,3 +384,40 @@
 ::highlight(orbit-search-hit) {
   background-color: color-mix(in oklab, var(--primary) 45%, transparent);
 }
+
+/* Sliders (input[type=range]): flat track with no lighter border. The native
+   control draws a light outline around the track; here the track is a solid
+   muted bar, the filled part is --primary (drawn with --range-fill, set by
+   the input's value), and the thumb is a solid circle. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 0.25rem;
+  border-radius: 9999px;
+  border: 0;
+  outline: none;
+  background: linear-gradient(
+    to right,
+    var(--primary) var(--range-fill, 50%),
+    var(--muted) var(--range-fill, 50%)
+  );
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  height: 0.25rem;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: -0.3125rem;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--primary);
+}
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 35%, transparent);
+}

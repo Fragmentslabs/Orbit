@@ -12,6 +12,7 @@ import {
   toggleOverlay,
   watchOverlaySettings,
 } from './lib/overlay/window'
+import { registerRuntimesIpc, shutdownRuntimes } from './lib/agent-runtimes'
 import { audioIdFrom, readAudio, registerAudioProtocol } from './lib/audio-store'
 import { registerVideoProtocol } from './lib/video/store'
 import {
@@ -38,6 +39,7 @@ import {
   designIdForName,
   designIdForPath,
   readDesignBoard,
+  saveDesignAsset,
   getDesign,
   registerDesignProtocol,
   removeDesignBoard,
@@ -46,6 +48,7 @@ import {
 } from './lib/design/design-store'
 import { reopenDesign } from './lib/design/design-open'
 import { renderDesignBoards, renderDesignPdf } from './lib/design/design-export'
+import { renderDesignHtml } from './lib/design/design-export-html'
 import {
   getSlides,
   registerSlidesProtocol,
@@ -1522,6 +1525,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('auth:set', (_event, providerId: string, key: string) => setCredential(providerId, key))
   ipcMain.handle('auth:remove', (_event, providerId: string) => removeCredential(providerId))
   ipcMain.handle('auth:list', () => listCredentialProviders())
+  // Agent CLIs (Claude Code, OpenCode): status, sign-in and the models they offer.
+  registerRuntimesIpc(ipcMain)
 
   // Chat
   ipcMain.handle('chat:send', async (_event, input: SendMessageInput) => {
@@ -1835,6 +1840,36 @@ app.whenReady().then(async () => {
       return addDesignBoard(input.id, input.file, input.html, input.board, input.index)
     },
   )
+  // A picture pasted or dropped on the canvas: it is saved in the canvas folder and the renderer
+  // gets the relative address + the size to place it. The clipboard is read here because the
+  // renderer's navigator.clipboard needs a gesture the bridge's keystroke does not give.
+  const designImageInfo = (bytes: Buffer) => {
+    const size = nativeImage.createFromBuffer(bytes).getSize()
+    return size.width > 0 && size.height > 0 ? size : null
+  }
+  ipcMain.handle('design:saveAsset', async (_event, input: { id: string; name: string; data: Uint8Array }) => {
+    if (await remoteDesign(input.id)) throw new Error('This canvas belongs to another computer and is read-only here.')
+    const bytes = Buffer.from(input.data)
+    const src = await saveDesignAsset(input.id, input.name, bytes)
+    return { src, ...(designImageInfo(bytes) ?? { width: 0, height: 0 }) }
+  })
+  ipcMain.handle('design:pasteClipboardImage', async (_event, input: { id: string }) => {
+    if (await remoteDesign(input.id)) return null
+    let image = nativeImage.createEmpty()
+    for (const item of await clipboard.read().catch(() => [])) {
+      const type = item.types.find((t) => /^image\/(png|jpeg|gif|webp)$/.test(t))
+      if (!type) continue
+      const blob = await item.getType(type)
+      if (!(blob instanceof Blob)) continue
+      image = nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer()))
+      break
+    }
+    if (image.isEmpty()) return null
+    const bytes = image.toPNG()
+    const src = await saveDesignAsset(input.id, 'pasted.png', bytes)
+    const size = image.getSize()
+    return { src, width: size.width, height: size.height }
+  })
   ipcMain.handle('design:removeBoard', async (_event, input: { id: string; file: string }) => {
     if (await remoteDesign(input.id)) throw new Error('This canvas belongs to another computer and is read-only here.')
     return removeDesignBoard(input.id, input.file)
@@ -1843,11 +1878,32 @@ app.whenReady().then(async () => {
   // Export of the canvas requested by the design tab: PDF (one page per artboard)
   // or PNG (one image per artboard). Rendering is the main process's; canceling in
   // the dialog is not an error.
-  ipcMain.handle('design:export', async (_event, id: string, format: 'pdf' | 'png', suggestedName?: string, files?: string[]) => {
+  ipcMain.handle('design:export', async (_event, id: string, format: 'pdf' | 'png' | 'html', suggestedName?: string, files?: string[]) => {
     const only = Array.isArray(files) && files.length > 0 ? files.filter((f) => typeof f === 'string') : undefined
     const entry = await getDesign(id)
     if (!entry) return { ok: false as const, error: 'Design not found.' }
-    const base = (suggestedName ?? path.basename(entry.folder)).replace(/\.(pdf|png)$/i, '').trim() || 'design'
+    const base = (suggestedName ?? path.basename(entry.folder)).replace(/\.(pdf|png|html|zip)$/i, '').trim() || 'design'
+    if (format === 'html') {
+      // One screen = one self-contained .html. Several = a .zip with a folder of separate .html
+      // files (names kept, so the links between them — and the navigation — keep working).
+      const pages = await renderDesignHtml(id, only)
+      if (!pages) return { ok: false as const, error: 'Could not generate the HTML for this design.' }
+      if (pages.length === 1) {
+        const stem = pages[0].title.replace(/[\\/:*?"<>|\0]/g, '_').trim().slice(0, 80) || base
+        const target = await saveExport(null, { fileName: `${stem}.html`, filters: [{ name: 'HTML', extensions: ['html'] }] })
+        if (!target) return { ok: false as const, canceled: true as const }
+        await fs.writeFile(target, pages[0].html)
+        return { ok: true as const, path: target }
+      }
+      const folder = base.replace(/[\\/:*?"<>|\0]/g, '_')
+      const zip = new JSZip()
+      for (const page of pages) zip.file(`${folder}/${page.file}`, page.html)
+      const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+      const target = await saveExport(null, { fileName: `${folder}.zip`, filters: [{ name: 'ZIP', extensions: ['zip'] }] })
+      if (!target) return { ok: false as const, canceled: true as const }
+      await fs.writeFile(target, bytes)
+      return { ok: true as const, path: target }
+    }
     if (format === 'pdf') {
       const pdf = await renderDesignPdf(id, only)
       if (!pdf) return { ok: false as const, error: 'Could not generate the PDF for this design.' }
@@ -2860,6 +2916,8 @@ app.whenReady().then(async () => {
     void disposeComputerUse()
     destroyTray()
     killAllProcesses()
+    // Agent CLIs (cli:*): each process ends; the session bindings stay for the next start.
+    void shutdownRuntimes()
     stopWatchingNodaraBridge()
     stopWatchingFractaSettings()
     // Pipeline mode runs outside any session: without this, a phase in flight

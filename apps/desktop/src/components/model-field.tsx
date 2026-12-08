@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { BrainIcon, ChevronDownIcon, SettingsIcon } from "lucide-react"
+import { BrainIcon, ChevronDownIcon, SettingsIcon, type LucideIcon } from "lucide-react"
 import type { CatalogModel, CatalogProvider } from "@shared/chat"
 import { Button } from "@/components/ui/button"
 import {
@@ -30,8 +30,16 @@ export function ModelField({
   nullLabel,
   action,
   filter,
+  icon: Icon,
+  description,
+  note,
 }: {
   label: string
+  /** With an icon the field becomes a settings row: icon, title and text on the left, the selector on the right. */
+  icon?: LucideIcon
+  description?: ReactNode
+  /** Extra line under the description (a warning about the chosen model, for example). */
+  note?: ReactNode
   value: DefaultModel | null
   onChange: (v: DefaultModel | null) => void
   nullLabel?: string
@@ -67,9 +75,7 @@ export function ModelField({
   const selectedModel = value ? catalog[value.providerId]?.models[value.modelId] : undefined
   const { t } = useTranslation()
 
-  return (
-    <div>
-      <p className="mb-1 text-xs font-medium">{label}</p>
+  const control = (
       <div className="flex items-center gap-1">
       <ModelSelector
         open={open}
@@ -158,6 +164,28 @@ export function ModelField({
       </ModelSelector>
       {action}
       </div>
+  )
+
+  if (Icon) {
+    return (
+      <div className="flex items-center gap-3 rounded-lg border border-border p-3">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+          <Icon className="size-4 text-muted-foreground" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium">{label}</p>
+          {description && <p className="text-[11px] leading-tight text-muted-foreground">{description}</p>}
+          {note}
+        </div>
+        <div className="shrink-0">{control}</div>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium">{label}</p>
+      {control}
     </div>
   )
 }

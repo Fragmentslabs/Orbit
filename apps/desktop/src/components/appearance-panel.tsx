@@ -8,7 +8,10 @@ import {
   Eye,
   FileText,
   Globe,
+  LayoutPanelTop,
   Moon,
+  Palette,
+  PanelTop,
   Monitor,
   Network,
   RefreshCw,
@@ -28,17 +31,19 @@ import {
 } from "@/components/ui/select"
 import { useTheme } from "@/components/theme-provider"
 import { windowApi } from "@/src/lib/ipc"
+import { ModeToggle } from "@/src/components/mode-toggle"
 import { useAppearanceStore, type ModeId, type ModeLabelStyle, type TabClosePosition } from "@/src/stores/appearance-store"
-import { Truncate } from "@/components/ui/truncated-text"
+import { SettingRow, SettingSegment, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 
 type ThemePref = "light" | "dark" | "system"
-type View = "main" | "visible"
+type View = "main" | "composer"
 
 /** Grouping of the modes by usage context in the inputs. */
-const MODE_GROUPS: { key: "both" | "chat" | "code"; ids: ModeId[] }[] = [
-  { key: "both", ids: ["search", "plan", "simple", "brain", "vision", "computer"] },
-  { key: "code", ids: ["subagents", "orchestra", "loop"] },
-  { key: "chat", ids: ["browser"] },
+const MODE_GROUPS: { key: "both" | "chat" | "code"; ids: (ModeId | "web")[] }[] = [
+  { key: "both", ids: ["plan", "simple", "brain", "vision", "computer"] },
+  // In the chat, search and browser are ONE button ("Web"); the code input keeps only search.
+  { key: "chat", ids: ["web"] },
+  { key: "code", ids: ["search", "subagents", "orchestra", "loop"] },
 ]
 
 function useClosePositionChips(): { value: TabClosePosition; label: string }[] {
@@ -83,10 +88,54 @@ function useLabelStyleChips(): { value: ModeLabelStyle; label: string }[] {
   ]
 }
 
+/**
+ * Sample of the bar under the input, drawn with the real `ModeToggle`: it shows the
+ * visible modes in the saved order and the chosen label style. The toggles work
+ * only here, so the person can see how "on" and "off" look.
+ */
+function ModesPreview({
+  options,
+  visible,
+  iconOnly,
+}: {
+  options: { id: ModeId; label: string; icon: typeof Search }[]
+  visible: ModeId[]
+  iconOnly: boolean
+}) {
+  const { t } = useTranslation()
+  const [on, setOn] = useState<ModeId[]>([])
+  // The chat shows search and browser as one "Web" button.
+  const webOn = visible.includes("search") || visible.includes("browser")
+  const shown = options
+    .filter((o) => (o.id === "browser" ? false : o.id === "search" ? webOn : visible.includes(o.id)))
+    .map((o) => (o.id === "search" ? { ...o, label: t("input.modes.web.label"), icon: Globe } : o))
+  return (
+    <div className="@container rounded-lg border border-border p-3">
+      <p className="mb-2 text-[11px] text-muted-foreground">{t("appearance.bottomModes.preview")}</p>
+      <div className="rounded-lg border border-input bg-background px-3 py-2">
+        <p className="text-xs text-muted-foreground/60">{t("appearance.bottomModes.previewPlaceholder")}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {shown.map((o) => (
+            <ModeToggle
+              key={o.id}
+              icon={o.icon}
+              label={o.label}
+              description={o.label}
+              active={on.includes(o.id)}
+              onToggle={() => setOn((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}
+              iconOnly={iconOnly}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function ModeRow({
   id,
   label,
-  icon: Icon,
+  icon,
   checked,
   onToggle,
 }: {
@@ -97,29 +146,9 @@ function ModeRow({
   onToggle: (id: ModeId) => void
 }) {
   return (
-    <label
-      key={id}
-      className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-input bg-background px-3 py-2 text-sm transition-colors hover:bg-accent/50"
-    >
-      <Icon className="size-4 text-muted-foreground" />
-      <span className="flex-1">{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onToggle(id)}
-        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-          checked ? "bg-primary" : "bg-input"
-        }`}
-      >
-        <span
-          className={`pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform ${
-            checked ? "translate-x-4" : "translate-x-0"
-          }`}
-        />
-      </button>
-    </label>
+    <SettingRow icon={icon} title={label}>
+      <SettingSwitch checked={checked} onChange={() => onToggle(id)} label={label} />
+    </SettingRow>
   )
 }
 
@@ -143,10 +172,16 @@ export function AppearancePanel() {
 
   const toggleMode = (id: ModeId) =>
     setModesInRow(modesInRow.includes(id) ? modesInRow.filter((m) => m !== id) : [...modesInRow, id])
+  // "Web" is search + browser together: either stored flag counts as on, and switching sets both.
+  const webOn = modesInRow.includes("search") || modesInRow.includes("browser")
+  const toggleWeb = () => {
+    const rest = modesInRow.filter((m) => m !== "search" && m !== "browser")
+    setModesInRow(webOn ? rest : [...rest, "search", "browser"])
+  }
 
-  if (view === "visible") {
+  if (view === "composer") {
     return (
-      <div className="flex h-full flex-col gap-6 overflow-y-auto pr-1">
+      <SettingsPage>
         <button
           type="button"
           onClick={() => setView("main")}
@@ -156,173 +191,106 @@ export function AppearancePanel() {
           {t("appearance.back")}
         </button>
 
-        <div>
-          <p className="text-sm font-semibold">{t("appearance.bottomModes.visibleModes")}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t("appearance.bottomModes.hint")}</p>
-        </div>
+        <SettingsSection title={t("appearance.bottomModes.title")}>
+          <ModesPreview options={modeRowOptions} visible={modesInRow} iconOnly={modeLabelStyle === "icon"} />
+          <SettingRow icon={PanelTop} title={t("appearance.modeLabelStyle.title")}>
+            <SettingSegment<ModeLabelStyle> value={modeLabelStyle} onChange={setModeLabelStyle} options={labelStyleChips} />
+          </SettingRow>
+        </SettingsSection>
 
-        {MODE_GROUPS.map((group) => (
-          <div key={group.key}>
-            <p className="mb-2 text-xs font-medium text-muted-foreground">
-              {t(`appearance.bottomModes.modeGroups.${group.key}`)}
-            </p>
-            <div className="flex flex-col gap-1">
-              {group.ids.map((id) => {
-                const option = modeRowOptions.find((o) => o.id === id)
-                if (!option) return null
-                return (
-                  <ModeRow
-                    key={id}
-                    id={id}
-                    label={option.label}
-                    icon={option.icon}
-                    checked={modesInRow.includes(id)}
-                    onToggle={toggleMode}
-                  />
-                )
-              })}
-            </div>
-          </div>
+        {MODE_GROUPS.map((group, index) => (
+          <SettingsSection
+            key={group.key}
+            title={t(`appearance.bottomModes.modeGroups.${group.key}`)}
+            description={index === 0 ? t("appearance.bottomModes.hint") : undefined}
+          >
+            {group.ids.map((id) => {
+              if (id === "web") {
+                return <SettingRow key="web" icon={Globe} title={t("input.modes.web.label")}><SettingSwitch checked={webOn} onChange={toggleWeb} label={t("input.modes.web.label")} /></SettingRow>
+              }
+              const option = modeRowOptions.find((o) => o.id === id)
+              if (!option) return null
+              return (
+                <ModeRow
+                  key={id}
+                  id={id}
+                  label={option.label}
+                  icon={option.icon}
+                  checked={modesInRow.includes(id)}
+                  onToggle={toggleMode}
+                />
+              )
+            })}
+          </SettingsSection>
         ))}
-      </div>
+      </SettingsPage>
     )
   }
 
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto pr-1">
-      <div>
-        <p className="text-sm font-semibold">{t("appearance.title")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t("appearance.description")}</p>
-      </div>
+    <SettingsPage>
+      <SettingsSection title={t("appearance.theme.title")}>
+        <SettingRow icon={Palette} title={t("appearance.theme.title")}>
+          <SettingSegment<ThemePref>
+            value={theme as ThemePref}
+            onChange={setTheme}
+            options={themeChips.map(({ value, label }) => ({ value, label }))}
+          />
+        </SettingRow>
+      </SettingsSection>
 
-      <div>
-        <p className="mb-2 text-xs font-medium text-muted-foreground">{t("appearance.theme.title")}</p>
-        <div className="flex gap-2">
-          {themeChips.map(({ value, label, icon: Icon }) => {
-            const active = theme === value
-            return (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setTheme(value)}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                  active
-                    ? "border-ring bg-accent text-accent-foreground shadow-sm"
-                    : "border-input bg-background text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                }`}
-              >
-                <Icon className="size-4" />
-                {label}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      <div>
-        <p className="mb-2 text-xs font-medium text-muted-foreground">{t("appearance.bottomModes.title")}</p>
-        <div className="mb-3">
-          <p className="mb-2 text-xs text-muted-foreground">{t("appearance.modeLabelStyle.title")}</p>
-          <div className="flex gap-2">
-            {labelStyleChips.map(({ value, label }) => {
-              const active = modeLabelStyle === value
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setModeLabelStyle(value)}
-                  className={`flex flex-1 items-center justify-center rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                    active
-                      ? "border-ring bg-accent text-accent-foreground shadow-sm"
-                      : "border-input bg-background text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                  }`}
-                >
-                  {label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setView("visible")}
-          className="flex w-full items-center justify-between rounded-lg border border-input bg-background px-3 py-2 text-sm transition-colors hover:bg-accent/50 hover:text-foreground"
-        >
-          
-            <Truncate>
-                <span className="min-w-0 truncate">{t("appearance.bottomModes.visibleModes")}</span>
-            </Truncate>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      <SettingsSection title={t("settings.sections.composer")}>
+        <button type="button" onClick={() => setView("composer")} className="text-left">
+          <SettingRow icon={LayoutPanelTop} title={t("appearance.bottomModes.title")} description={t("appearance.bottomModes.hint")}>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </SettingRow>
         </button>
-      </div>
+      </SettingsSection>
 
-      <div>
-        <p className="mb-2 text-xs font-medium text-muted-foreground">{t("appearance.tabClosePosition.title")}</p>
-        <div className="flex gap-2">
-          {closePositionChips.map(({ value, label }) => {
-            const active = tabClosePosition === value
-            return (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setTabClosePosition(value)}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                  active
-                    ? "border-ring bg-accent text-accent-foreground shadow-sm"
-                    : "border-input bg-background text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      <SettingsSection title={t("appearance.tabClosePosition.title")}>
+        <SettingRow icon={PanelTop} title={t("appearance.tabClosePosition.title")}>
+          <SettingSegment<TabClosePosition> value={tabClosePosition} onChange={setTabClosePosition} options={closePositionChips} />
+        </SettingRow>
+      </SettingsSection>
 
-      <div className="border-t pt-4">
-        <p className="mb-3 text-xs font-medium text-muted-foreground">{t("appearance.persona.title")}</p>
+      <SettingsSection title={t("appearance.persona.title")}>
         {/* Three states, and not a switch: the greeting persona and the one that
             floats over the conversation cost different things, and whoever turns it off
             usually wants only the second one out of the way. */}
-        <div className="rounded-lg border border-input bg-background px-3 py-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <Smile className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 text-sm">{t("appearance.persona.where")}</span>
-            </div>
-            <Select
-              value={personaVisibility}
-              onValueChange={(value) => value && setPersonaVisibility(value as PersonaVisibility)}
+        <SettingRow
+          icon={Smile}
+          title={t("appearance.persona.where")}
+          description={t(`appearance.persona.options.${personaVisibility}.hint`)}
+        >
+          <Select
+            value={personaVisibility}
+            onValueChange={(value) => value && setPersonaVisibility(value as PersonaVisibility)}
+          >
+            <SelectTrigger size="sm" className="shrink-0">
+              <SelectValue>{t(`appearance.persona.options.${personaVisibility}.label`)}</SelectValue>
+            </SelectTrigger>
+            {/* The open list does NOT inherit the trigger's width: by default it is
+                as narrow as the trigger, and the option labels are sentences —
+                they arrived cut off. Here it grows until the text fits and, if
+                space is still missing, it wraps the line. */}
+            <SelectContent
+              align="end"
+              alignItemWithTrigger={false}
+              className="w-max min-w-(--anchor-width) max-w-[min(20rem,90vw)]"
             >
-              <SelectTrigger size="sm" className="shrink-0">
-                <SelectValue>{t(`appearance.persona.options.${personaVisibility}.label`)}</SelectValue>
-              </SelectTrigger>
-              {/* The open list does NOT inherit the trigger's width: by default it is
-                  as narrow as the trigger, and the option labels are sentences —
-                  they arrived cut off. Here it grows until the text fits and, if
-                  space is still missing, it wraps the line. */}
-              <SelectContent
-                align="end"
-                alignItemWithTrigger={false}
-                className="w-max min-w-(--anchor-width) max-w-[min(20rem,90vw)]"
-              >
-                {PERSONA_VISIBILITY.map((option) => (
-                  <SelectItem
-                    key={option}
-                    value={option}
-                    className="items-start [&_[data-slot=select-item-text]]:whitespace-normal"
-                  >
-                    {t(`appearance.persona.options.${option}.label`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <p className="mt-1.5 text-xs text-muted-foreground">
-            {t(`appearance.persona.options.${personaVisibility}.hint`)}
-          </p>
-        </div>
-      </div>
-    </div>
+              {PERSONA_VISIBILITY.map((option) => (
+                <SelectItem
+                  key={option}
+                  value={option}
+                  className="items-start [&_[data-slot=select-item-text]]:whitespace-normal"
+                >
+                  {t(`appearance.persona.options.${option}.label`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
+      </SettingsSection>
+    </SettingsPage>
   )
 }

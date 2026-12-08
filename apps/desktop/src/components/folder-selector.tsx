@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Check, Folder, Plus, X } from "lucide-react"
 import { getActivePeer } from "@/src/lib/env-source"
+import { loadRemoteRecentFolders } from "@/src/lib/remote-recent-folders"
 import { requestRemoteFolder } from "@/src/stores/remote-folder-request"
 import { useWorktreeStore } from "@/src/stores/worktree-store"
 import { Hint } from "@/components/ui/hint"
@@ -12,6 +13,9 @@ const RECENT_FOLDERS_KEY = "orbit-recent-folders"
 /** Recent folders of the selector (`orbit-recent-folders`), written by the
  *  code-input. They serve as candidates for the project of a new folder. */
 export function loadRecentFolders(): string[] {
+  // Another desktop on screen: the recents are ITS folders, not paths of this computer.
+  const peer = getActivePeer()
+  if (peer) return loadRemoteRecentFolders(peer)
   try {
     const stored = localStorage.getItem(RECENT_FOLDERS_KEY)
     if (stored) return JSON.parse(stored)

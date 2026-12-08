@@ -17,6 +17,7 @@ import { folderName } from '~/lib/folder-name'
 import { useSessionModelLabel } from '~/hooks/useSessionModelLabel'
 import { useChatModes } from '~/hooks/useChatModes'
 import { ContextMeter } from './ContextMeter'
+import { AgentBadge } from './AgentStrip'
 
 interface ChatHeaderProps {
   /** Current session — undefined while the chat is a draft (not sent yet). */
@@ -168,6 +169,9 @@ export const ChatHeader = memo(function ChatHeader({
             {modelLabel}
           </Text>
         </View>
+
+        {/* The agent the chat runs with; fixed since the first message. */}
+        <AgentBadge profile={session?.profile} />
 
         {session ? (
           <Pressable onPress={() => setMenuOpen(true)} style={s.iconButton}>

@@ -1,7 +1,8 @@
 import { drainMail } from './orchestration/mailbox'
 import { generateText, stepCountIs, streamText, type ModelMessage, type UserContent } from 'ai'
 import fs from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, extname } from 'node:path'
+import { getDesign, resolveDesignFile } from './design/design-store'
 import type { BrowserWindow } from 'electron'
 import type {
   AgentPart,
@@ -60,6 +61,8 @@ import { renderMemorySuggestions } from './memory/retrieval'
 import { buildProviderOptions, interleavedReasoningField, normalizeMessages } from './reasoning'
 import { resolveModel } from './providers'
 import { withProviderSession } from './provider-session'
+import { withRuntimeTurn } from './agent-runtimes'
+import { isRuntimeProviderId } from '@shared/agent-runtimes'
 import { bindMediaJournal, closeMediaJournal, runWithMediaJournal } from './session/media-journal'
 import { retryContextNote } from './session/retry-note'
 import { coveredBy, currentTurnWrites, runWithWriteScope } from './session/write-journal'
@@ -822,8 +825,19 @@ async function preprocessMediaRefAttachment(
 
   // Artifact, document, motion piece, design canvas: the file/folder already
   // lives in the app — the note gives the path and how to open it.
+  //
+  // The chip's MIME decides how the bubble draws it: `image/*` is a picture, anything else
+  // a paperclip chip. The MIME that came with the drag is derived from the id's extension,
+  // and a design/slides cover is `dsn_….png` — so it said "image/png" even when the canvas
+  // had no cover yet (it is captured later), and the bubble drew an image with no source:
+  // the attachment simply vanished from the first message. A cover only counts as a picture
+  // when there is one.
+  const cover = thumbUrl(entry) ?? undefined
+  const chipFile: FilePart = cover
+    ? { ...file, mime: file.mime.startsWith('image/') ? file.mime : 'image/png' }
+    : { ...file, mime: 'text/html' }
   return [
-    attachmentChip(file, thumbUrl(entry) ?? undefined),
+    attachmentChip(chipFile, cover),
     { id: newId('prt'), type: 'text', text: mediaRefNote(kind, name, entry), state: 'done', source: 'attachment' },
   ]
 }
@@ -878,6 +892,31 @@ async function sourceRefAttachment(file: FilePart, sessionId: string | undefined
  *  so the UI keeps showing the attachment; image stays native (the model reads it
  *  better through an image part). Mirrors the same pattern for each type — extracts,
  *  wraps in a TextPart, never fails the message send. */
+const IMAGE_BY_EXT: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
+const POINTED_IMAGE_MAX = 12 * 1024 * 1024
+
+/** The picture an <img> of a design canvas shows, as an attachment — from the canvas folder or an inline data URL. */
+async function designQuoteImage(quote: { designId?: string; imageSrc?: string }): Promise<FilePart | null> {
+  const src = quote.imageSrc
+  if (!src) return null
+  try {
+    if (src.startsWith('data:image/')) return { id: newId('prt'), type: 'file', mime: /^data:([^;,]+)/.exec(src)?.[1] ?? 'image/png', url: src, filename: 'image' } as FilePart
+    if (!quote.designId || /^(https?:)?\/\//i.test(src)) return null
+    const entry = await getDesign(quote.designId)
+    if (!entry) return null
+    const rel = src.replace(/^orbit-design:\/\/[^/]+\//, '').split(/[?#]/)[0]
+    const target = resolveDesignFile(entry.folder, rel)
+    const mime = target ? IMAGE_BY_EXT[extname(target).toLowerCase()] : undefined
+    if (!target || !mime) return null
+    const stat = await fs.stat(target)
+    if (!stat.isFile() || stat.size > POINTED_IMAGE_MAX) return null
+    const bytes = await fs.readFile(target)
+    return { id: newId('prt'), type: 'file', mime, url: `data:${mime};base64,${bytes.toString('base64')}`, filename: basename(target) } as FilePart
+  } catch {
+    return null
+  }
+}
+
 async function preprocessAttachment(
   file: FilePart,
   deps: {
@@ -990,6 +1029,8 @@ async function preprocessAttachment(
   // repeating it in the conversation would show the user what they just marked.
   if (file.mime === DOCUMENT_QUOTE_MIME) {
     const raw = decodeDataUrlText(file.url)
+    // The picture of a pointed-at <img> (design): the model SEES it, instead of reading a path.
+    let pointedImage: FilePart | null = null
     let text = `[Excerpt quoted by the user — ${file.filename || 'document'}]`
     if (raw) {
       try {
@@ -1003,6 +1044,7 @@ async function preprocessAttachment(
           // The element pointed at in the canvas: artboard, path and its HTML, with
           // the user's text glued — see formatDesignQuoteText.
           text = formatDesignQuoteText(quote, deps.userText)
+          pointedImage = await designQuoteImage(quote)
         } else if (quote.kind === 'widget') {
           // The widget of a fragment pointed at in the Widgets tab: the address is the
           // fragment, the size travels along — see formatWidgetQuoteText.
@@ -1043,10 +1085,12 @@ async function preprocessAttachment(
         // invalid payload — the chip filename already gives the minimum context
       }
     }
-    return [
+    const base: MessagePart[] = [
       attachmentChip(file),
       { id: newId('prt'), type: 'text', text, state: 'done', source: 'attachment' },
     ]
+    // The image goes through the same path as one attached by hand (vision mode, gallery, no-vision note).
+    return pointedImage ? [...base, ...(await preprocessAttachment(pointedImage, deps))] : base
   }
 
   // PDF, DOCX and spreadsheet: a single path. The extracted text is stored in the
@@ -2047,7 +2091,10 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
       emit(win, { type: 'message', sessionId, message: assistantMessage })
       try {
         const provider = await getProvider(primary.providerId)
-        const model = await resolveModel(primary.providerId, primary.modelId)
+        // An agent CLI takes the reasoning level as its own `--effort`, only a level it lists.
+        const wantedEffort = input.options.reasoning?.enabled ? input.options.reasoning.variantId : undefined
+        const effort = wantedEffort && provider?.models[primary.modelId]?.variants?.some((v) => v.id === wantedEffort) ? wantedEffort : undefined
+        const model = await resolveModel(primary.providerId, primary.modelId, effort ? { effort } : undefined)
         const modelVision = modelSupportsVision(provider, primary.modelId) && profileAllows(input, 'vision')
         const catalogModel = provider?.models[primary.modelId]
         const supportsTools = catalogModel?.tool_call !== false
@@ -2070,7 +2117,9 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
     // will be sent, so it does not depend on the provider cooperating.
     const lastTokens = [...history].reverse().find((m) => m.role === 'assistant' && m.tokens)?.tokens
     const historyTokens = estimateTokens(toModelMessages(history, modelVision))
-    if (shouldCompact(lastTokens, catalogModel, historyTokens)) {
+    // An agent CLI keeps its own session and compacts it itself, near its own limit: a summary
+    // made here would cost a call and change nothing in that session.
+    if (!isRuntimeProviderId(input.providerId) && shouldCompact(lastTokens, catalogModel, historyTokens)) {
       try {
         const aux = await resolveAuxModel(
           { providerId: input.providerId, modelId: input.modelId },
@@ -2444,8 +2493,38 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
       ? buildMap(onDemand.families, { active: initialActive?.families }).text
       : undefined
 
+    // The Orbit tools that an agent CLI called in this turn (through the bridge). They keep a family
+    // loaded for the rest of the turn, as the tool calls of the steps do for an API model.
+    const runtimeCalls: { type: 'tool-call'; toolName: string; input: unknown }[] = []
     for (;;) {
-      const result = streamText({
+      // An agent CLI runs its own loop and its own tools: the SDK gets no tools (it would
+      // refuse the calls the CLI already ran) and the turn's ToolSet reaches the CLI
+      // through the MCP bridge instead (agent-runtimes/turn-context.ts).
+      const runtimeTurn = isRuntimeProviderId(primary.providerId)
+      const runInTurn = <T,>(fn: () => T): T =>
+        runtimeTurn
+          ? withRuntimeTurn(
+              {
+                sessionId,
+                tools: catalog?.tools ?? {},
+                activeTools: onDemand
+                  ? () => {
+                      const active = deriveTurn(runtimeCalls.length > 0 ? [{ role: 'assistant', content: runtimeCalls }] : [])
+                      offeredTools = Math.max(offeredTools, active?.names.length ?? 0)
+                      return active?.names ?? []
+                    }
+                  : undefined,
+                onToolCall: (toolName, toolInput) => void runtimeCalls.push({ type: 'tool-call', toolName, input: toolInput }),
+                maxSteps,
+                approve: toolApproval,
+                abort: controller.signal,
+                directory: toolContext?.directory,
+                extraDirectories: toolContext?.extraDirectories,
+              },
+              fn,
+            )
+          : fn()
+      const result = await runInTurn(async () => streamText({
         model,
         // An agent with an empty prompt sends no system prompt at all (some providers reject an empty one).
         system: (await buildSystemPrompt(input, modelVision, promptMap)) || undefined,
@@ -2472,17 +2551,20 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
                 ],
                 interleavedReasoningField(provider, primary.modelId),
               ),
-        tools: catalog?.tools,
+        tools: runtimeTurn ? undefined : catalog?.tools,
         // The active set counts already in step 0 (the prepareStep only runs from
         // step 1); in the others, the value returned by it is what rules. A call to
         // an inactive tool still runs — the SDK parses against the whole ToolSet —
         // and its use activates the family from the next step on.
-        activeTools: initialActive?.names,
-        toolApproval,
+        activeTools: runtimeTurn ? undefined : initialActive?.names,
+        toolApproval: runtimeTurn ? undefined : toolApproval,
         stopWhen: stepCountIs(maxSteps),
         abortSignal: controller.signal,
-        providerOptions: await buildProviderOptions({ ...input, providerId: primary.providerId, modelId: primary.modelId }),
-        prepareStep: ({ stepNumber, messages }) => {
+        providerOptions: runtimeTurn
+          ? undefined
+          : await buildProviderOptions({ ...input, providerId: primary.providerId, modelId: primary.modelId }),
+        // The CLI trims its own context and runs its own steps.
+        prepareStep: runtimeTurn ? undefined : ({ stepNumber, messages }) => {
           // Trimming of the tool loop accumulation. It is HERE that the turn's context is
           // held: compaction only reaches the history between turns, and what
           // overflows are the tool calls + results that the SDK resends on
@@ -2543,7 +2625,7 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
         onError: () => {
           // errors are handled in the fullStream loop
         },
-      })
+      }))
 
       let streaming = false
       let sawFinish = false

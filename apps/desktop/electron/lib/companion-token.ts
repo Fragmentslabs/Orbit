@@ -52,7 +52,15 @@ function loadSecret(): string {
   return secret
 }
 
-const secret = loadSecret()
+/**
+ * Read on the first signature, not when the module loads: importing this file (through the model rotation
+ * or the companion server) must not need the Electron `app`, or a test that only reads a prompt fails to load.
+ */
+let secret: string | undefined
+function tokenSecret(): string {
+  secret ??= loadSecret()
+  return secret
+}
 
 /**
  * Each scope has its root and its resolver on the desktop (see
@@ -105,7 +113,7 @@ export function isAssetScope(value: string): value is AssetScope {
  */
 function signPayload(scope: AssetScope, id: string, exp: number): string {
   const payload = scope === 'media' ? `${id}:${exp}` : `${scope}:${id}:${exp}`
-  return createHmac('sha256', secret).update(payload).digest('hex')
+  return createHmac('sha256', tokenSecret()).update(payload).digest('hex')
 }
 
 export function createAssetToken(scope: AssetScope, id: string): string {

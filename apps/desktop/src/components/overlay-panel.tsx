@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Contrast, Command, Eye, Sparkles, Volume2 } from "lucide-react"
+import { BrainCircuit, Contrast, Command, Eye, Globe, Monitor, Sparkles, Volume2 } from "lucide-react"
 import { modelSupportsVision } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
 import { ModelField } from "@/src/components/model-field"
-import { SettingRow, SettingSelect, SettingSwitch } from "@/src/components/settings-row"
+import { SettingNotice, SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { ModelThinkingMenu } from "@/src/components/thinking-menu"
 import { overlayApi } from "@/src/lib/ipc"
 import { useAppSettings } from "@/src/stores/app-settings"
@@ -58,34 +58,68 @@ export function OverlayPanel() {
       ? t("overlaySettings.vision.description")
       : t("overlaySettings.vision.needsModel")
 
+  // Vision on: it needs a vision model, or a panel model that sees. Vision off: only a model that
+  // sees can still look at the screen, and then it is worth saying so.
+  const prerequisites: Array<{ key: string; ok: boolean; label: string; detail: string; onConfigure?: () => void }> = []
+  if (overlay.vision || canSee) {
+    prerequisites.push({
+      key: "screen",
+      ok: screenReady,
+      label: t("overlaySettings.prerequisites.screen"),
+      detail: visionReady
+        ? `${t("overlaySettings.prerequisites.screenVision")}${visionName ? ` · ${visionName}` : ""}`
+        : canSee
+          ? t("overlaySettings.prerequisites.screenModel")
+          : t("overlaySettings.prerequisites.needsVisionModel"),
+    })
+  }
+  if (overlay.modes.computer) {
+    prerequisites.push({
+      key: "computer",
+      ok: computer.enabled,
+      label: t("overlaySettings.prerequisites.computer"),
+      detail: computer.enabled ? t("overlaySettings.prerequisites.on") : t("overlaySettings.prerequisites.needsComputer"),
+      onConfigure: () => openSettings("computer"),
+    })
+  }
+  // The panel opens speaking: that needs reading aloud and dictation (otherwise it falls back to text).
+  if (overlay.openInCall) {
+    prerequisites.push(
+      {
+        key: "speech",
+        ok: voice.tts.enabled,
+        label: t("overlaySettings.prerequisites.speech"),
+        detail: voice.tts.enabled ? t("overlaySettings.prerequisites.on") : t("overlaySettings.prerequisites.off"),
+        onConfigure: () => openSettings("voice"),
+      },
+      {
+        key: "dictation",
+        ok: voice.stt.enabled,
+        label: t("overlaySettings.prerequisites.dictation"),
+        detail: voice.stt.enabled ? t("overlaySettings.prerequisites.on") : t("overlaySettings.prerequisites.off"),
+        onConfigure: () => openSettings("voice"),
+      },
+    )
+  }
+
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto pr-1">
-      <div>
-        <p className="text-sm font-semibold">{t("overlaySettings.title")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t("overlaySettings.description")}</p>
-      </div>
+    <SettingsPage>
+      {status && !status.ok && overlay.enabled && <SettingNotice tone="warning">{t("overlaySettings.shortcutConflict")}</SettingNotice>}
 
-      {status && !status.ok && overlay.enabled && (
-        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-          {t("overlaySettings.shortcutConflict")}
-        </p>
-      )}
-
+      <SettingsSection title={t("settings.sections.shortcut")}>
       <SettingRow
         icon={Command}
         title={t("overlaySettings.shortcut.title")}
         description={t("overlaySettings.shortcut.description")}
       >
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void overlayApi.open()}>
-            {t("overlaySettings.openNow")}
-          </Button>
-          <SettingSwitch
-            checked={overlay.enabled}
-            onChange={(enabled) => set({ enabled })}
-            label={t("overlaySettings.shortcut.title")}
-          />
-        </div>
+        <Button size="sm" variant="outline" onClick={() => void overlayApi.open()}>
+          {t("overlaySettings.openNow")}
+        </Button>
+        <SettingSwitch
+          checked={overlay.enabled}
+          onChange={(enabled) => set({ enabled })}
+          label={t("overlaySettings.shortcut.title")}
+        />
       </SettingRow>
 
       <SettingRow
@@ -103,30 +137,47 @@ export function OverlayPanel() {
           ]}
         />
       </SettingRow>
+      </SettingsSection>
 
+      <SettingsSection title={t("settings.sections.models")}>
       {/* Panel model: the selector and, next to it, the thinking level of THIS
           model — the same per-model map the chat input reads. */}
-      <div className="rounded-lg border border-border p-3">
-        <ModelField
-          label={t("overlaySettings.model.title")}
-          value={overlay.model}
-          onChange={(next) => set({ model: next })}
-          nullLabel={t("overlaySettings.model.none")}
-          action={<ModelThinkingMenu model={model} />}
-        />
-        <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("overlaySettings.model.description")}</p>
-        {model && !canSee && (
-          <p
-            className={cn(
-              "mt-2 text-[11px] leading-tight",
-              visionReady ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300",
-            )}
-          >
-            {visionReady ? t("overlaySettings.vision.viaVision") : t("overlaySettings.vision.textOnly")}
-          </p>
-        )}
-        {!model && <p className="mt-2 text-[11px] text-muted-foreground">{t("overlaySettings.model.noModel")}</p>}
-      </div>
+      <ModelField
+        icon={Sparkles}
+        description={t("overlaySettings.model.description")}
+        label={t("overlaySettings.model.title")}
+        value={overlay.model}
+        onChange={(next) => set({ model: next })}
+        nullLabel={t("overlaySettings.model.none")}
+        action={<ModelThinkingMenu model={model} />}
+        note={
+          !model ? (
+            <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("overlaySettings.model.noModel")}</p>
+          ) : !canSee ? (
+            <p className={cn("mt-1 text-[11px] leading-tight", visionReady ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")}>
+              {visionReady ? t("overlaySettings.vision.viaVision") : t("overlaySettings.vision.textOnly")}
+            </p>
+          ) : undefined
+        }
+      />
+
+      </SettingsSection>
+
+      <SettingsSection title={t("overlaySettings.modes.title")} description={t("overlaySettings.modes.description")}>
+        {(
+          [
+            { key: "web", icon: Globe },
+            { key: "memory", icon: BrainCircuit },
+          ] as const
+        ).map(({ key, icon }) => (
+          <SettingRow key={key} icon={icon} title={t(`overlaySettings.modes.${key}.title`)} description={t(`overlaySettings.modes.${key}.description`)}>
+            <SettingSwitch
+              checked={overlay.modes[key]}
+              onChange={(value) => set({ modes: { ...overlay.modes, [key]: value } })}
+              label={t(`overlaySettings.modes.${key}.title`)}
+            />
+          </SettingRow>
+        ))}
 
       <SettingRow icon={Eye} title={t("overlaySettings.vision.title")} description={visionDescription}>
         <SettingSwitch
@@ -137,8 +188,9 @@ export function OverlayPanel() {
       </SettingRow>
 
       {/* Only models that can see: choosing a blind one here would be choosing nothing. */}
-      <div className="pl-11">
         <ModelField
+          icon={Eye}
+          description={t("overlaySettings.vision.modelHint")}
           label={t("overlaySettings.vision.model")}
           value={visionModel}
           // Choosing a model turns the mode on (same convention as the vision
@@ -150,27 +202,23 @@ export function OverlayPanel() {
           nullLabel={t("overlaySettings.vision.none")}
           filter={(provider, candidate) => modelSupportsVision(provider, candidate.id)}
         />
-      </div>
 
-      <SettingRow
-        icon={Sparkles}
-        title={t("overlaySettings.persona.title")}
-        description={t("overlaySettings.persona.description")}
-      >
-        <SettingSwitch
-          checked={overlay.persona}
-          onChange={(persona) => set({ persona })}
-          label={t("overlaySettings.persona.title")}
-        />
-      </SettingRow>
+        <SettingRow icon={Monitor} title={t("overlaySettings.modes.computer.title")} description={t("overlaySettings.modes.computer.description")}>
+          <SettingSwitch
+            checked={overlay.modes.computer}
+            onChange={(value) => set({ modes: { ...overlay.modes, computer: value } })}
+            label={t("overlaySettings.modes.computer.title")}
+          />
+        </SettingRow>
+      </SettingsSection>
 
+      <SettingsSection title={t("settings.sections.look")}>
       <SettingRow
         icon={Contrast}
         title={t("overlaySettings.opacity.title")}
         description={t("overlaySettings.opacity.description")}
       >
-        <div className="flex items-center gap-2">
-          <input
+        <input
             type="range"
             min={Math.round(OVERLAY_OPACITY_MIN * 100)}
             max={100}
@@ -178,52 +226,27 @@ export function OverlayPanel() {
             value={opacity}
             aria-label={t("overlaySettings.opacity.title")}
             onChange={(event) => set({ opacity: Number(event.target.value) / 100 })}
-            className="h-1 w-36 cursor-pointer accent-primary"
+            style={{
+              "--range-fill": `${((opacity - Math.round(OVERLAY_OPACITY_MIN * 100)) / (100 - Math.round(OVERLAY_OPACITY_MIN * 100))) * 100}%`,
+            } as React.CSSProperties}
+            className="w-36 cursor-pointer"
           />
           <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{opacity}%</span>
-        </div>
       </SettingRow>
+      </SettingsSection>
 
-      {/* Prerequisites: what the panel can do, with state and the path
-          to turn it on. It is the picture of what the agent will say it cannot do. */}
-      <div className="rounded-lg border border-border p-3">
-        <p className="text-xs font-medium">{t("overlaySettings.prerequisites.title")}</p>
-        <ul className="mt-1.5 flex flex-col">
-          <Capability
-            ok={screenReady}
-            label={t("overlaySettings.prerequisites.screen")}
-            detail={
-              visionReady
-                ? `${t("overlaySettings.prerequisites.screenVision")}${visionName ? ` · ${visionName}` : ""}`
-                : canSee
-                  ? t("overlaySettings.prerequisites.screenModel")
-                  : t("overlaySettings.prerequisites.off")
-            }
-          />
-          <Capability
-            ok={voice.tts.enabled}
-            label={t("overlaySettings.prerequisites.speech")}
-            detail={voice.tts.enabled ? t("overlaySettings.prerequisites.on") : t("overlaySettings.prerequisites.off")}
-            onConfigure={() => openSettings("voice")}
-          />
-          <Capability
-            ok={voice.stt.enabled}
-            label={t("overlaySettings.prerequisites.dictation")}
-            detail={voice.stt.enabled ? t("overlaySettings.prerequisites.on") : t("overlaySettings.prerequisites.off")}
-            onConfigure={() => openSettings("voice")}
-          />
-          <Capability
-            ok={computer.enabled}
-            label={t("overlaySettings.prerequisites.computer")}
-            detail={computer.enabled ? t("overlaySettings.prerequisites.on") : t("overlaySettings.prerequisites.off")}
-            onConfigure={() => openSettings("computer")}
-          />
-        </ul>
-        <p className="mt-2 text-[11px] leading-tight text-muted-foreground">
-          {t("overlaySettings.prerequisites.hint")}
-        </p>
-      </div>
-    </div>
+      {/* Prerequisites follow the modes that are ON: each row is something one of them needs,
+          with its state and the path to turn it on. Nothing shows for a mode that is off. */}
+      {prerequisites.length > 0 && (
+        <SettingsSection title={t("overlaySettings.prerequisites.title")} description={t("overlaySettings.prerequisites.hint")}>
+          <ul className="flex flex-col rounded-lg border border-border px-3 py-1.5">
+            {prerequisites.map((item) => (
+              <Capability key={item.key} ok={item.ok} label={item.label} detail={item.detail} onConfigure={item.onConfigure} />
+            ))}
+          </ul>
+        </SettingsSection>
+      )}
+    </SettingsPage>
   )
 }
 

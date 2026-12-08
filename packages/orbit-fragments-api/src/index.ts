@@ -28,12 +28,18 @@ export const ORBIT_BRIDGE_METHODS = [
   'http.fetch',
   'mcp.list',
   'mcp.call',
+  'notify.show',
+  'notify.schedule',
+  'notify.list',
+  'notify.cancel',
+  'permissions.state',
+  'permissions.request',
 ] as const
 
 export type OrbitBridgeMethod = (typeof ORBIT_BRIDGE_METHODS)[number]
 
 /** What a fragment can ask for in its manifest's `requests`. The person grants them, never the fragment. */
-export type OrbitCapability = 'ai' | 'models' | 'http' | 'mcp'
+export type OrbitCapability = 'ai' | 'models' | 'http' | 'mcp' | 'notify' | 'microphone'
 
 /** True when a manifest written for `sdk` runs on the API these declarations describe. */
 export function isCompatibleSdk(sdk: unknown): boolean {
@@ -145,6 +151,55 @@ export interface OrbitMcp {
   call(server: string, tool: string, args?: Record<string, unknown>): Promise<{ text: string; truncated: boolean }>
 }
 
+export interface OrbitNotifyOptions {
+  title: string
+  body?: string
+}
+
+/** A notification the app keeps for the fragment, and fires while Orbit is open. */
+export interface OrbitScheduledNotification {
+  id: string
+  title: string
+  body: string
+  /** Every day at `HH:MM`, local time. */
+  dailyAt?: string
+  /** Every N minutes. */
+  everyMinutes?: number
+  /** One-shot: epoch ms. */
+  at?: number
+  /** Next firing, epoch ms. */
+  nextAt: number
+  createdAt: number
+}
+
+/** Exactly one of `at`, `dailyAt` or `everyMinutes`. */
+export interface OrbitScheduleOptions extends OrbitNotifyOptions {
+  /** 1-64 letters, digits, "-" or "_". Scheduling the same id again updates it. */
+  id: string
+  at?: number
+  dailyAt?: string
+  everyMinutes?: number
+}
+
+export interface OrbitNotify {
+  /** Needs "notify" in `requests` and the person's permission. A toast now. */
+  show(options: OrbitNotifyOptions): Promise<null>
+  /** Needs "notify". The app keeps the schedule, so it fires with the fragment closed (while Orbit is open). */
+  schedule(options: OrbitScheduleOptions): Promise<OrbitScheduledNotification>
+  list(): Promise<OrbitScheduledNotification[]>
+  /** Cancels one schedule, or every one of this fragment when `id` is left out. */
+  cancel(id?: string): Promise<unknown>
+}
+
+export type OrbitPermissionState = 'granted' | 'not_requested' | 'denied'
+
+export interface OrbitPermissions {
+  /** Whether a capability is allowed, was never requested, or was refused. Needs no permission. */
+  state(capability: OrbitCapability): Promise<OrbitPermissionState>
+  /** Asks the person again about a capability the manifest declared; the notice comes back above the fragment. */
+  request(capability: OrbitCapability): Promise<OrbitPermissionState>
+}
+
 export interface OrbitEvents {
   theme: OrbitTheme
 }
@@ -159,6 +214,8 @@ export interface Orbit {
   readonly models: OrbitModels
   readonly http: OrbitHttp
   readonly mcp: OrbitMcp
+  readonly notify: OrbitNotify
+  readonly permissions: OrbitPermissions
   /** Subscribe to an event; returns the function that unsubscribes. */
   on<K extends keyof OrbitEvents>(name: K, listener: (data: OrbitEvents[K]) => void): () => void
 }

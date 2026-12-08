@@ -51,6 +51,48 @@ describe("buildClip", () => {
   })
 })
 
+describe("a paste keeps how the block looked", () => {
+  const ORIGIN = `<!doctype html><html><head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">
+<script src="https://cdn.tailwindcss.com"></script><script>tailwind.config = { theme: {} }</script><script>console.log(1)</script>
+<style>body { font-family: Inter, sans-serif; color: #222; background: #fff } .shell { line-height: 1.7; padding: 4px } .card { padding: 8px }</style></head>
+<body><div class="shell" style="letter-spacing: 0.02em; margin: 3px"><div class="card" id="a">Hi</div></div></body></html>`
+  const TARGET = `<!doctype html><html><head><style>.x{margin:0}</style></head><body><main><p>one</p></main></body></html>`
+
+  it("reads the inherited properties from page rules, classes and inline styles", () => {
+    const clip = buildClip(ORIGIN, [[0, 0]], { designId: "dsg_a", file: "A.html" })!
+    expect(clip.inherit).toEqual({ "font-family": "Inter, sans-serif", color: "#222", "line-height": "1.7", "letter-spacing": "0.02em" })
+  })
+
+  it("copies the web fonts and the CSS CDN with its config, not the unrelated scripts", () => {
+    const clip = buildClip(ORIGIN, [[0, 0]], { designId: "dsg_a", file: "A.html" })!
+    expect(clip.remote).toHaveLength(4)
+    expect(clip.remote.some((m) => m.includes("cdn.tailwindcss.com"))).toBe(true)
+    expect(clip.remote.some((m) => m.includes("tailwind.config"))).toBe(true)
+    expect(clip.remote.some((m) => m.includes("console.log"))).toBe(false)
+  })
+
+  it("brings them to another file, once, with a zero-specificity default", () => {
+    const clip = buildClip(ORIGIN, [[0, 0]], { designId: "dsg_a", file: "A.html" })!
+    const ctx = { sameFile: false, sameDesign: false }
+    const once = pasteClip(TARGET, clip, { kind: "end" }, ctx)
+    const twice = pasteClip(once.html, clip, { kind: "end" }, ctx)
+    const doc = new DOMParser().parseFromString(twice.html, "text/html")
+    expect(doc.head.querySelectorAll('script[src="https://cdn.tailwindcss.com"]')).toHaveLength(1)
+    expect(doc.head.querySelectorAll('link[href*="fonts.googleapis.com/css2"]')).toHaveLength(1)
+    const rule = doc.head.querySelector("style[data-orbit-inherit-rule]")!.textContent!
+    expect(rule).toContain(":where([data-orbit-inherit=")
+    expect(rule).toContain("font-family:Inter, sans-serif")
+    expect(doc.body.querySelectorAll("[data-orbit-inherit]")).toHaveLength(2)
+  })
+
+  it("leaves a paste into the same file alone", () => {
+    const clip = buildClip(ORIGIN, [[0, 0]], { designId: "dsg_a", file: "A.html" })!
+    const result = pasteClip(ORIGIN, clip, { kind: "end" }, { sameFile: true, sameDesign: true })
+    expect(result.html).not.toContain("data-orbit-inherit")
+  })
+})
+
 describe("pasteClip", () => {
   const clip = buildClip(SOURCE, [[1, 0]], { designId: "dsg_a", file: "A.html" })!
 

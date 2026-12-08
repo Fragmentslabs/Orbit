@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ChevronDown, Search, Type } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { useSidebarVisible } from "@/src/components/fullscreen-dock"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { fontsApi, type FontChoices } from "@/src/lib/ipc"
 import { cn } from "@/lib/utils"
@@ -56,7 +57,13 @@ export function FontPicker({
   onCommit: (value: string) => void
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [openState, setOpen] = useState(false)
+  // Hiding the sidebar the picker lives in closes the picker with it.
+  const sidebarVisible = useSidebarVisible()
+  const open = openState && sidebarVisible
+  useEffect(() => {
+    if (!sidebarVisible) setOpen(false)
+  }, [sidebarVisible])
   const [query, setQuery] = useState("")
   const [data, setData] = useState<FontChoices | null>(cached)
   const input = useRef<HTMLInputElement>(null)

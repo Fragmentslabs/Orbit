@@ -1,4 +1,7 @@
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { cn } from "@/lib/utils"
+import { RemoteGitView } from "@/src/components/peers/remote-git-view"
 import { RemoteChatView } from "@/src/components/peers/remote-chat-view"
 import { RemoteFiles } from "@/src/components/peers/remote-files"
 import { sessionIcon } from "@/src/components/agent-meta"
@@ -49,14 +52,46 @@ function RemoteChatPicker({ onPick }: { onPick: (sessionId: string) => void }) {
   )
 }
 
-/** The project files of the chat on screen, read through the peer's "files" grant. */
+/**
+ * The folders tab of a chat on another desktop: its project files (the "files" grant) and its git
+ * changes and commits (the `control` grant). Each view shows only when its grant was given.
+ */
 export function RemoteFilesTab({ sessionId }: { sessionId?: string }) {
   const { t } = useTranslation()
   const peer = usePeer()
+  const sessions = useEnvSessions()
+  const [view, setView] = useState<"files" | "git">("files")
   const name = peer?.name ?? ""
   if (!sessionId) return <Note text={t("peers.remote.filesNeedChat")} />
-  if (!canBrowseRemoteFiles(peer)) return <Note text={t("peers.remote.filesNotAllowed", { name })} />
-  return <RemoteFiles embedded sessionId={sessionId} peerName={name} onClose={() => {}} />
+  const files = canBrowseRemoteFiles(peer)
+  const git = !!peer && peer.online && peer.grants.control
+  if (!files && !git) return <Note text={t("peers.remote.filesNotAllowed", { name })} />
+  const session = sessions.find((s) => s.id === sessionId)
+  const directories = session?.directory ? [session.directory, ...(session.extraDirectories ?? [])] : []
+  const current = view === "git" && git ? "git" : files ? "files" : "git"
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {files && git ? (
+        <div className="flex gap-1 border-b px-3 py-1.5">
+          {(["files", "git"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setView(key)}
+              className={cn("rounded-md px-2 py-1 text-xs", current === key ? "bg-secondary font-medium" : "text-muted-foreground hover:bg-accent")}
+            >
+              {t(`peers.git.view_${key}`)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {current === "files" ? (
+        <RemoteFiles embedded sessionId={sessionId} peerName={name} onClose={() => {}} />
+      ) : (
+        <RemoteGitView peerId={peer!.peerId} directories={directories} canCommit />
+      )}
+    </div>
+  )
 }
 
 function Note({ text }: { text: string }) {

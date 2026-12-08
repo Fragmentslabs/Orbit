@@ -19,6 +19,7 @@ import { ChatHeader } from "@/src/components/chat-header"
 import { ChatView } from "@/src/components/chat-view"
 import { RemoteChatView } from "@/src/components/peers/remote-chat-view"
 import { RemoteOffline } from "@/src/components/peers/remote-offline"
+import { RemoteEnvBanner } from "@/src/components/peers/remote-env-banner"
 import { RemoteFolderPickerHost } from "@/src/components/peers/remote-folder-picker-host"
 import { RemoteCreateRoutineDialog } from "@/src/components/routines/remote-create-routine-dialog"
 import { PairRequestCards } from "@/src/components/peers/pair-request-cards"
@@ -385,6 +386,7 @@ function Layout() {
         <PanelGroup direction="horizontal" className="min-w-0 flex-1">
           <Panel className="min-w-0" defaultSize={rightPanelOpen ? 65 : 100} id="main" minSize={30} order={1}>
               <main className="relative flex h-full min-w-0 flex-col">
+                <RemoteEnvBanner />
                 <ChatHeader
                   titleSlot={
                     fragmentFullscreen && openFragmentId ? (

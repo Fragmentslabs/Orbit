@@ -80,6 +80,8 @@ function quotePayload(quote: PanelQuote): QuotePayload {
       ...(quote.label ? { label: quote.label } : {}),
       ...(quote.text ? { text: quote.text } : {}),
       ...(quote.html ? { html: quote.html } : {}),
+      ...(quote.designId ? { designId: quote.designId } : {}),
+      ...(quote.imageSrc ? { imageSrc: quote.imageSrc } : {}),
     }
   }
   if (quote.kind === "motion") {

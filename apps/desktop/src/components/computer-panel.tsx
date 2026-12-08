@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { FlaskConical, Image, KeyRound, Monitor, MousePointer2, ShieldCheck } from "lucide-react"
+import { Bot, FlaskConical, Image, KeyRound, type LucideIcon, Monitor, MousePointer2, PersonStanding, ScanEye, ShieldCheck } from "lucide-react"
 import { COMPUTER_SCREENSHOT_EDGES, type ComputerPointer } from "@shared/app-settings"
 import { computerStopShortcut, type ComputerStatus, type ComputerTestResult } from "@shared/computer"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ModelField } from "@/src/components/model-field"
-import { SettingRow, SettingSelect, SettingSwitch } from "@/src/components/settings-row"
+import { SettingNotice, SettingRow, SettingSegment, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { computerApi, windowApi } from "@/src/lib/ipc"
 import { useAppSettings } from "@/src/stores/app-settings"
 import { Truncate } from "@/components/ui/truncated-text"
@@ -55,95 +55,70 @@ export function ComputerPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto pr-1">
-      <div>
-        <p className="text-sm font-semibold">{t("settings.tabs.computer.label")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t("settings.tabs.computer.description")}</p>
-      </div>
+    <SettingsPage>
+      {unavailable && <SettingNotice tone="warning">{t(`computerSettings.unavailable.${status.reason ?? "platform"}`)}</SettingNotice>}
 
-      {unavailable && (
-        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-          {t(`computerSettings.unavailable.${status.reason ?? "platform"}`)}
-        </p>
-      )}
+      <div className={cn("flex flex-col gap-5", unavailable && "pointer-events-none opacity-50")}>
+        <SettingsSection title={t("settings.sections.control")}>
+          <SettingRow icon={Monitor} title={t("computerSettings.master.title")} description={t("computerSettings.master.description")}>
+            <SettingSwitch
+              checked={computer.enabled && !unavailable}
+              onChange={(enabled) => set({ enabled })}
+              label={t("computerSettings.master.title")}
+            />
+          </SettingRow>
 
-      <div className={cn("flex flex-col gap-2", unavailable && "pointer-events-none opacity-50")}>
-        <SettingRow icon={Monitor} title={t("computerSettings.master.title")} description={t("computerSettings.master.description")}>
-          <SettingSwitch
-            checked={computer.enabled && !unavailable}
-            onChange={(enabled) => set({ enabled })}
-            label={t("computerSettings.master.title")}
-          />
-        </SettingRow>
+          <SettingRow icon={MousePointer2} title={t("computerSettings.pointer.title")} description={t("computerSettings.pointer.description")}>
+            <SettingSegment<ComputerPointer>
+              value={computer.pointer}
+              onChange={(pointer) => set({ pointer })}
+              options={[
+                { value: "directed", label: t("computerSettings.pointer.directed") },
+                { value: "global", label: t("computerSettings.pointer.global") },
+              ]}
+            />
+          </SettingRow>
 
-        <SettingRow icon={MousePointer2} title={t("computerSettings.pointer.title")} description={t("computerSettings.pointer.description")}>
-          <SettingSelect<ComputerPointer>
-            value={computer.pointer}
-            onChange={(pointer) => set({ pointer })}
-            options={[
-              { value: "directed", label: t("computerSettings.pointer.directed") },
-              { value: "global", label: t("computerSettings.pointer.global") },
-            ]}
-          />
-        </SettingRow>
+          <SettingRow icon={Image} title={t("computerSettings.edge.title")} description={t("computerSettings.edge.description")}>
+            <SettingSelect<string>
+              value={String(computer.maxScreenshotEdge)}
+              onChange={(value) => set({ maxScreenshotEdge: Number(value) })}
+              options={COMPUTER_SCREENSHOT_EDGES.map((edge) => ({ value: String(edge), label: `${edge} px` }))}
+            />
+          </SettingRow>
 
-        <SettingRow icon={Image} title={t("computerSettings.edge.title")} description={t("computerSettings.edge.description")}>
-          <SettingSelect<string>
-            value={String(computer.maxScreenshotEdge)}
-            onChange={(value) => set({ maxScreenshotEdge: Number(value) })}
-            options={COMPUTER_SCREENSHOT_EDGES.map((edge) => ({ value: String(edge), label: `${edge} px` }))}
-          />
-        </SettingRow>
-
-        <div>
           <ModelField
+            icon={Bot}
+            description={t("computerSettings.model.hint")}
             label={t("computerSettings.model.title")}
             value={computer.model}
             nullLabel={t("computerSettings.model.none")}
             onChange={(model) => set({ model })}
           />
-          <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("computerSettings.model.hint")}</p>
-        </div>
+        </SettingsSection>
 
         {windowApi.platform === "win32" ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-            <div className="flex items-center gap-3">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
-                <KeyRound className="size-4 text-muted-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium">{t("computerSettings.windows.title")}</p>
-                <p className="text-[11px] leading-tight text-muted-foreground">{t("computerSettings.windows.description")}</p>
-              </div>
-              <Badge variant="outline" className={cn("text-[10px]", status?.accessibility ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400" : "border-amber-500/40 text-amber-600 dark:text-amber-400")}>
-                {status?.accessibility ? t("computerSettings.permissions.granted") : t("computerSettings.permissions.missing")}
-              </Badge>
-            </div>
-            <p className="pl-11 text-[11px] text-muted-foreground">
-              {status?.accessibility
-                ? t("computerSettings.windows.ready")
-                : t("computerSettings.windows.down", { reason: status?.notes?.[0] ?? "" })}
-            </p>
-            <p className="pl-11 text-[11px] text-muted-foreground">{t("computerSettings.windows.elevated")}</p>
-          </div>
+          <SettingsSection title={t("computerSettings.windows.title")} description={t("computerSettings.windows.description")}>
+            <SettingRow
+              icon={KeyRound}
+              title={t("computerSettings.permissions.accessibility")}
+              description={status?.accessibility ? t("computerSettings.windows.ready") : t("computerSettings.windows.down", { reason: status?.notes?.[0] ?? "" })}
+            >
+              <PermissionBadge granted={Boolean(status?.accessibility)} />
+            </SettingRow>
+            <SettingNotice>{t("computerSettings.windows.elevated")}</SettingNotice>
+          </SettingsSection>
         ) : (
-          <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-            <div className="flex items-center gap-3">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
-                <KeyRound className="size-4 text-muted-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium">{t("computerSettings.permissions.title")}</p>
-                <p className="text-[11px] leading-tight text-muted-foreground">{t("computerSettings.permissions.description")}</p>
-              </div>
-            </div>
+          <SettingsSection title={t("computerSettings.permissions.title")} description={t("computerSettings.permissions.description")}>
             <PermissionLine
+              icon={PersonStanding}
               label={t("computerSettings.permissions.accessibility")}
               granted={Boolean(status?.accessibility)}
               onRequest={() => void computerApi.requestAccessibility().then(refresh)}
               onOpen={() => void computerApi.openPane("accessibility")}
             />
             <PermissionLine
+              icon={ScanEye}
               label={t("computerSettings.permissions.screen")}
               granted={screenOk}
               onRequest={() =>
@@ -154,23 +129,19 @@ export function ComputerPanel() {
               }
               onOpen={() => void computerApi.openPane("screen")}
             />
-            {screenAsked && !screenOk && (
-              <p className="pl-11 text-[11px] text-amber-700 dark:text-amber-300">{t("computerSettings.permissions.screenManual")}</p>
-            )}
+            {screenAsked && !screenOk && <SettingNotice tone="warning">{t("computerSettings.permissions.screenManual")}</SettingNotice>}
             {/* Opened by a terminal, the owner of the permissions is the terminal — the
                 user allows "Electron" and nothing changes (Phase 0). */}
             {status?.responsible ? (
-              <p className="pl-11 text-[11px] text-amber-700 dark:text-amber-300">
-                {t("computerSettings.permissions.responsible", { app: status.responsible })}
-              </p>
+              <SettingNotice tone="warning">{t("computerSettings.permissions.responsible", { app: status.responsible })}</SettingNotice>
             ) : (
-              status?.dev && <p className="pl-11 text-[11px] text-muted-foreground">{t("computerSettings.permissions.dev")}</p>
+              status?.dev && <SettingNotice>{t("computerSettings.permissions.dev")}</SettingNotice>
             )}
-          </div>
+          </SettingsSection>
         )}
 
-        <SettingRow icon={FlaskConical} title={t("computerSettings.test.title")} description={t("computerSettings.test.description")}>
-          <div className="flex items-center gap-2">
+        <SettingsSection title={t("settings.sections.test")}>
+          <SettingRow icon={FlaskConical} title={t("computerSettings.test.title")} description={t("computerSettings.test.description")}>
             {test && test !== "busy" && (
               <Truncate text={testText(test)}>
                 <span className={cn("max-w-48 truncate text-[11px]", test.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
@@ -181,33 +152,41 @@ export function ComputerPanel() {
             <Button variant="outline" size="sm" disabled={test === "busy"} onClick={() => void runTest()}>
               {t("computerSettings.test.button")}
             </Button>
-          </div>
-        </SettingRow>
+          </SettingRow>
 
-        <SettingRow icon={ShieldCheck} title={t("computerSettings.safety.title")} description={t("computerSettings.safety.description", { shortcut: computerStopShortcut(windowApi.platform) })}>
-          <span />
-        </SettingRow>
+          <SettingRow
+            icon={ShieldCheck}
+            title={t("computerSettings.safety.title")}
+            description={t("computerSettings.safety.description", { shortcut: computerStopShortcut(windowApi.platform) })}
+          />
+        </SettingsSection>
       </div>
-    </div>
+    </SettingsPage>
   )
 }
 
-function PermissionLine({ label, granted, onRequest, onOpen }: { label: string; granted: boolean; onRequest?: () => void; onOpen: () => void }) {
+function PermissionBadge({ granted }: { granted: boolean }) {
   const { t } = useTranslation()
   return (
-    <div className="flex items-center gap-2 pl-11">
-      <span className="flex-1 text-xs">{label}</span>
-      <Badge variant="outline" className={cn("text-[10px]", granted ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400" : "border-amber-500/40 text-amber-600 dark:text-amber-400")}>
-        {granted ? t("computerSettings.permissions.granted") : t("computerSettings.permissions.missing")}
-      </Badge>
+    <Badge variant="outline" className={cn("text-[10px]", granted ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400" : "border-amber-500/40 text-amber-600 dark:text-amber-400")}>
+      {granted ? t("computerSettings.permissions.granted") : t("computerSettings.permissions.missing")}
+    </Badge>
+  )
+}
+
+function PermissionLine({ icon, label, granted, onRequest, onOpen }: { icon: LucideIcon; label: string; granted: boolean; onRequest?: () => void; onOpen: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <SettingRow icon={icon} title={label}>
+      <PermissionBadge granted={granted} />
       {!granted && onRequest && (
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={onRequest}>
+        <Button variant="outline" size="sm" onClick={onRequest}>
           {t("computerSettings.permissions.request")}
         </Button>
       )}
-      <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={onOpen}>
+      <Button variant="ghost" size="sm" onClick={onOpen}>
         {t("computerSettings.permissions.open")}
       </Button>
-    </div>
+    </SettingRow>
   )
 }

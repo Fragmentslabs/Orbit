@@ -36,6 +36,8 @@ import { dayKey, lastSessionForStart } from '~/lib/start-screen'
 import { kindOf } from '~/lib/media'
 import { useMediaStore } from '~/stores/media-store'
 import { useStartContextStore } from '~/stores/start-context-store'
+import { useAgentsStore } from '~/stores/agents-store'
+import { AgentStrip } from '~/components/chat/AgentStrip'
 import { RevertBar } from '~/components/chat/RevertBar'
 import { ChatHeader } from '~/components/chat/ChatHeader'
 import { LiveChips } from '~/components/chat/LiveChip'
@@ -297,7 +299,7 @@ export function ChatScreen({ sessionId: routeSessionId }: ChatScreenProps) {
         // createSession and goes explicitly in the first message: the model chosen for a
         // new chat cannot depend on the adoption order.
         const draftModel = sessionModelFor(null)
-        const created = await createSession(useWorkspaceStore.getState().mode)
+        const created = await createSession(useWorkspaceStore.getState().mode, undefined, useAgentsStore.getState().takePending() ?? undefined)
         if (!created) {
           devolver()
           Alert.alert(t('sessionStore.createFailedTitle'), t('sessionStore.createFailed'))
@@ -473,7 +475,7 @@ export function ChatScreen({ sessionId: routeSessionId }: ChatScreenProps) {
   // Stable identities across mode switches — without them the memo of ChatInput
   // breaks and the whole PromptInput re-renders (the tab switch delay).
   const onCreateSession = useCallback(
-    () => createSession(useWorkspaceStore.getState().mode),
+    () => createSession(useWorkspaceStore.getState().mode, undefined, useAgentsStore.getState().takePending() ?? undefined),
     [createSession],
   )
 
@@ -725,6 +727,9 @@ export function ChatScreen({ sessionId: routeSessionId }: ChatScreenProps) {
         {isCode && folders[0] && activeMessages.length === 0 && (
           <InitProjectCard directory={folders[0]} sessionId={sessionId} />
         )}
+
+        {/* New chat only: the agent is fixed once the chat exists (the header shows a badge). */}
+        {!sessionId && <AgentStrip />}
 
         <ChatInput
           onHasTextChange={setComposing}

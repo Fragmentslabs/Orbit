@@ -1,8 +1,12 @@
 import { useCallback, useMemo } from "react"
-import type { SessionInfo } from "@shared/chat"
-import { parseRemoteSessionId } from "@shared/peers"
+import { parseMessageReply, type ChatMessage, type FilePart, type SessionInfo, type SessionRevert, type UnrevertResult } from "@shared/chat"
+import { parseRemoteSessionId, remoteSessionId } from "@shared/peers"
+import { visibleMessageText } from "@/src/lib/message-utils"
 import { peersApi } from "@/src/lib/ipc"
+import { useDraftInput } from "@/src/stores/draft-input"
+import { useMessageReply } from "@/src/stores/message-reply"
 import { usePeersStore } from "@/src/stores/peers-store"
+import { useSessionStore } from "@/src/stores/session-store"
 
 /** The id the paired desktop knows a chat by (the namespaced one loses its `peer:<id>:` prefix). */
 export function remoteIdOf(id: string): string {
@@ -51,4 +55,95 @@ export function useRemoteSessionActions(peerId: string, session: SessionInfo | u
     }),
     [canAct, request, id, pinned, archived],
   )
+}
+
+// ─── Fork and revert ─────────────────────────────────────────────────────────
+// Not hooks: the revert action sits on a message and the bar above the composer, and both
+// only need the namespaced chat id, which already says which desktop to ask.
+
+function peerOf(id: string): { peerId: string; sessionId: string } {
+  const parsed = parseRemoteSessionId(id)
+  if (!parsed) throw new Error("not a remote chat")
+  return parsed
+}
+
+function patchRemoteSession(id: string, patch: Partial<SessionInfo>) {
+  const { peerId } = peerOf(id)
+  usePeersStore.setState((s) => ({
+    sessionsByPeer: {
+      ...s.sessionsByPeer,
+      [peerId]: (s.sessionsByPeer[peerId] ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)),
+    },
+  }))
+}
+
+/** Forks a chat of the paired desktop (up to `messageId`, when given) and opens the copy. */
+export async function forkRemoteSession(id: string, messageId?: string): Promise<SessionInfo | null> {
+  const { peerId, sessionId } = peerOf(id)
+  const fork = await peersApi.request<SessionInfo>(peerId, {
+    type: "sessions:fork",
+    sessionId,
+    ...(messageId ? { messageId } : {}),
+  })
+  if (!fork?.id) return null
+  const namespaced = { ...fork, id: remoteSessionId(peerId, fork.id) }
+  usePeersStore.setState((s) => {
+    const list = s.sessionsByPeer[peerId] ?? []
+    return {
+      sessionsByPeer: {
+        ...s.sessionsByPeer,
+        [peerId]: list.some((x) => x.id === namespaced.id) ? list : [namespaced, ...list],
+      },
+    }
+  })
+  usePeersStore.getState().openSession(namespaced.id)
+  return namespaced
+}
+
+interface RemoteRevertResponse {
+  revert: SessionRevert
+  messages: ChatMessage[]
+}
+
+/** Reverts the chat up to a user message over there, and hands that message back to the input. */
+export async function revertRemoteSession(id: string, messageId: string): Promise<void> {
+  const { peerId, sessionId } = peerOf(id)
+  const res = await peersApi.request<RemoteRevertResponse>(peerId, { type: "sessions:revert", sessionId, messageId })
+  if (!res?.revert) return
+  usePeersStore.setState((s) => ({ messages: { ...s.messages, [id]: res.messages ?? s.messages[id] ?? [] } }))
+  patchRemoteSession(id, { revert: res.revert })
+  useSessionStore.setState({ revertNotice: null })
+  const prompt = res.revert.discardedMessages?.find((m) => m.role === "user")
+  if (prompt) {
+    const files = prompt.parts.filter((p): p is FilePart => p.type === "file")
+    const { reply, body } = parseMessageReply(visibleMessageText(prompt))
+    if (reply) useMessageReply.getState().setReply(id, reply)
+    useDraftInput.getState().setDraft(id, body, files)
+  }
+}
+
+interface RemoteUnrevertResponse {
+  messages: ChatMessage[]
+  result: UnrevertResult
+}
+
+export async function unrevertRemoteSession(id: string): Promise<void> {
+  const { peerId, sessionId } = peerOf(id)
+  const res = await peersApi.request<RemoteUnrevertResponse>(peerId, { type: "sessions:unrevert", sessionId })
+  if (!res?.result?.done) return
+  usePeersStore.setState((s) => ({ messages: { ...s.messages, [id]: res.messages ?? s.messages[id] ?? [] } }))
+  patchRemoteSession(id, { revert: undefined })
+  const { result } = res
+  const kept = (result.files?.conflicts.length ?? 0) + (result.media?.conflicts ?? 0)
+  if (kept > 0 || result.files?.error) {
+    useSessionStore.setState({
+      revertNotice: { sessionId: id, files: result.files?.conflicts ?? [], filesError: result.files?.error, media: result.media },
+    })
+  }
+}
+
+export async function revertRemoteUncertain(id: string): Promise<void> {
+  const { peerId, sessionId } = peerOf(id)
+  const res = await peersApi.request<{ revert: SessionRevert }>(peerId, { type: "sessions:revertUncertain", sessionId })
+  if (res?.revert) patchRemoteSession(id, { revert: res.revert })
 }

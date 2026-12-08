@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Archive, ArchiveRestore, Ellipsis, Folder, GitBranch, Pencil, Pin, PinOff, Trash2 } from "lucide-react"
+import { Archive, ArchiveRestore, Ellipsis, Folder, Pencil, Pin, PinOff, Trash2 } from "lucide-react"
 import type { SessionInfo } from "@shared/chat"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/alert-dialog"
@@ -8,25 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { RenameDialog } from "@/src/components/chat-header"
 import { useRemoteSessionActions } from "@/src/hooks/use-remote-session-actions"
 import { folderLabel } from "@/src/lib/folder-label"
-import { peersApi } from "@/src/lib/ipc"
-
-/** Current branch of the chat's working folder on the paired desktop; null while unknown. */
-function useRemoteBranch(peerId: string, directory: string | undefined, enabled: boolean): string | null {
-  const [branch, setBranch] = useState<string | null>(null)
-  useEffect(() => {
-    setBranch(null)
-    if (!directory || !enabled) return
-    let alive = true
-    peersApi
-      .request<{ current: string }>(peerId, { type: "git:branches", directory })
-      .then((res) => alive && setBranch(res?.current || null))
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [peerId, directory, enabled])
-  return branch
-}
+import { RemoteWorktreeSelector } from "@/src/components/peers/remote-worktree-selector"
+import { RemoteBranchSelector } from "@/src/components/peers/remote-branch-selector"
 
 /**
  * What a chat of another desktop adds to the header: its working folders and branch (read-only
@@ -39,13 +22,14 @@ export function RemoteChatHeaderExtras({ peerId, session }: { peerId: string; se
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const folders = session.directory ? [session.directory, ...(session.extraDirectories ?? [])] : []
-  const branch = useRemoteBranch(peerId, session.mode === "code" ? session.directory : undefined, canAct)
+  const branchDirectory = session.mode === "code" ? session.directory : undefined
 
   return (
     <>
-      {folders.length > 0 || branch ? (
+      {folders.length > 0 ? (
         <div className="hidden min-w-0 items-center gap-1 @xl:flex" title={folders.join("\n")}>
-          {branch ? <Chip icon={<GitBranch className="size-3" />} label={branch} /> : null}
+          {branchDirectory && canAct ? <RemoteWorktreeSelector peerId={peerId} session={session} /> : null}
+          {branchDirectory ? <RemoteBranchSelector peerId={peerId} directory={branchDirectory} canAct={canAct} /> : null}
           {folders.slice(0, 3).map((folder) => (
             <Chip key={folder} icon={<Folder className="size-3" />} label={folderLabel(folder)} />
           ))}

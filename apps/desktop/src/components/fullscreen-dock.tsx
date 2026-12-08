@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react"
+import { createContext, useCallback, useContext, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { ChatMessage, FilePart, SendMessageOptions } from "@shared/chat"
 import { CodeInput } from "@/src/components/code-input"
@@ -16,6 +16,14 @@ import { Hint } from "@/components/ui/hint"
  */
 
 const NO_MSGS: ChatMessage[] = []
+
+/**
+ * Is the floating sidebar this content lives in showing? Always true outside one. Popovers
+ * rendered in a portal (color picker, font picker) outlive the panel that slid away, so they
+ * read this to close themselves.
+ */
+const SidebarVisibleContext = createContext(true)
+export const useSidebarVisible = () => useContext(SidebarVisibleContext)
 
 /**
  * Fullscreen composer: it is the SAME input as the code chat (CodeInput) — with
@@ -124,9 +132,8 @@ export function FullscreenComposer({
  * - The panel takes the whole height (top-2/bottom-2) and the button stays next to it,
  *   aligned to the top, touching the inner edge when open; closed, it
  *   retreats to the screen edge (it stays clickable to reopen).
- * - Closed, touching the edge (6px strip) opens under hover and leaving closes —
- *   just like the standard sidebar in "hover" mode.
- * The outer container does not capture the mouse: only the strip, the button and the panel.
+ * - It only opens and closes through the button — there is no hover mode.
+ * The outer container does not capture the mouse: only the button and the panel.
  */
 export function FloatingSidebar({
   side,
@@ -146,8 +153,7 @@ export function FloatingSidebar({
   width?: number
   children: ReactNode
 }) {
-  const { hovered, handleEnter, handleLeave } = useEdgeHover()
-  const visible = open || hovered
+  const visible = open
   const left = side === "left"
   const ToggleIcon = left ? SidebarLeftIcon : SidebarRightIcon
   // Button next to the panel: 8px of breathing room from the screen + the sidebar width +
@@ -155,13 +161,7 @@ export function FloatingSidebar({
   const toggleOffset = visible ? 8 + width + 6 : 8
 
   return (
-    <div
-      onMouseEnter={handleEnter}
-      onMouseLeave={handleLeave}
-      className={cn("pointer-events-none absolute inset-y-0 z-30 w-0", left ? "left-0" : "right-0")}
-    >
-      {/* Hover strip on the edge: only while the sidebar is closed */}
-      {!visible && <div className={cn("pointer-events-auto absolute inset-y-0 w-1.5", left ? "left-0" : "right-0")} />}
+    <div className={cn("pointer-events-none absolute inset-y-0 z-30 w-0", left ? "left-0" : "right-0")}>
       <Hint label={open ? closeLabel : openLabel}>
         <button
           type="button"
@@ -185,7 +185,7 @@ export function FloatingSidebar({
         )}
         style={{ width }}
       >
-        {children}
+        <SidebarVisibleContext.Provider value={visible}>{children}</SidebarVisibleContext.Provider>
       </div>
     </div>
   )

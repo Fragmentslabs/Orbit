@@ -3,6 +3,7 @@
  * Re-exports all shared types, constants, and utilities.
  */
 
+export * from './agent-runtimes'
 export * from './analytics'
 export * from './app-settings'
 export * from './persona'
@@ -20,6 +21,7 @@ export * from './live'
 export * from './pipeline'
 export * from './fracta'
 export * from './hooks'
+export * from './integrations'
 export * from './leaked-reasoning'
 export * from './mcp'
 export * from './tools-remote'
@@ -47,3 +49,6 @@ export * from './worktrees'
 // Only what the phone needs of the fragments: the rest is the desktop's.
 export { FRAGMENT_CAPABILITIES, FRAGMENT_PHONE_HOST_FILE } from './fragments'
 export type { FragmentCallResult, FragmentCapability } from './fragments'
+// Only what the phone needs of the agents: icon names, feature switches and size caps.
+export type { AgentFeature, AgentIcon } from './agents'
+export { AGENT_FEATURES, AGENT_ICONS, AGENT_LIMITS } from './agents'

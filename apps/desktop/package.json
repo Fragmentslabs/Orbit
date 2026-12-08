@@ -43,6 +43,7 @@
     "@ai-sdk/google-vertex": "^5.0.16",
     "@ai-sdk/openai": "^4.0.8",
     "@ai-sdk/openai-compatible": "^3.0.5",
+    "@ai-sdk/provider": "4.0.5",
     "@base-ui/react": "^1.6.0",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/language": "^6.12.4",

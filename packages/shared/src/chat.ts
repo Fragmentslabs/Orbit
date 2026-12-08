@@ -598,6 +598,10 @@ export interface DesignQuotePayload {
   label?: string
   text?: string
   html?: string
+  /** The canvas id (dsg_…) — where a relative `imageSrc` is read from. */
+  designId?: string
+  /** The `src` of a pointed-at <img>, as written: the image itself travels to the model with the reference. */
+  imageSrc?: string
 }
 
 /**
@@ -659,6 +663,7 @@ export function formatDesignQuoteText(quote: DesignQuotePayload, userText?: stri
     )
     if (quote.text) lines.push(`Text: ${quote.text}`)
     if (quote.html) lines.push(`HTML: ${quote.html}`)
+    if (quote.imageSrc && !quote.imageSrc.startsWith("data:")) lines.push(`Image src: ${quote.imageSrc}`)
   } else {
     lines.push("Selection: the whole artboard.")
   }
@@ -1166,9 +1171,28 @@ export function formatAskAnswer(picks: string[], note: string | undefined, noteL
 
 /** One question and its answer in the text returned to the agent (and in the resume
  *  message): the extra lines of the answer stay aligned under the arrow. */
-export function formatAskLine(index: number, question: string, answer: string): string {
-  return `${index + 1}. ${question}\n   → ${answer.replace(/\n/g, "\n     ")}`
+export function formatAskLine(index: number, question: string, answer: string, options?: string[]): string {
+  const line = `${index + 1}. ${question}\n   → ${answer.replace(/\n/g, "\n     ")}`
+  return isOwnAnswer(options, answer) ? `${line}\n   ${OWN_ANSWER_NOTE}` : line
 }
+
+/**
+ * Did the person answer in their own words, choosing NONE of the options offered? The card
+ * puts the picked options on the first line (note, if any, below it), so an answer whose first
+ * line contains no option is the person's own — and it has to be said, because a model handed
+ * "→ continue from the 2nd" next to a list of options it proposed tends to carry on with one of
+ * them as if that were the answer (it happened: the typed answer was returned intact and ignored).
+ */
+export function isOwnAnswer(options: string[] | undefined, answer: string): boolean {
+  if (!options || options.length === 0) return false
+  const picked = answer.split("\n")[0] ?? ""
+  if (picked.trim().length === 0) return false
+  return !options.some((option) => option.trim().length > 0 && picked.includes(option.trim()))
+}
+
+/** In English because the recipient is the model. */
+export const OWN_ANSWER_NOTE =
+  "[The user wrote their OWN answer — they chose NONE of the options you offered. Do exactly what they wrote, even if it fits no option; do not fall back to one of your options.]"
 
 /** Warning that opens the result of the subagent tool when code mode was
  *  requested without a working folder. In English because the recipient is the model. */

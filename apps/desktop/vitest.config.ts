@@ -28,6 +28,14 @@ export default defineConfig({
     // file runs in parallel with the others and the machine saturates: the test blows up
     // in the middle and still leaves a git process holding the temporary folder, which
     // then fails with EPERM in the afterEach.
+    // The tests that make a commit in a temporary repository must not need a git identity on the machine
+    // (a CI runner has none: "Author identity unknown").
+    env: {
+      GIT_AUTHOR_NAME: 'Orbit Test',
+      GIT_AUTHOR_EMAIL: 'test@orbit.invalid',
+      GIT_COMMITTER_NAME: 'Orbit Test',
+      GIT_COMMITTER_EMAIL: 'test@orbit.invalid',
+    },
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },

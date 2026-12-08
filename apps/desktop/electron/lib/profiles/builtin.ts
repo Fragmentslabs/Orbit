@@ -8,6 +8,8 @@ import { fragmentSystemPrompt, fragmentTurnBlock } from '../fragments/fragment-p
 import { familyGuide } from '../skills/builtin'
 import { createAudioGenerateTool, createSfxGenerateTool } from '../tools/audio'
 import { createDesignTools } from '../tools/design'
+import { createCodeTools } from '../tools/code'
+import { createGlobTool, createGrepTool, createListTool, createReadTool } from '../tools/files'
 import { createFontTools } from '../tools/fonts'
 import { createFragmentTools } from '../tools/fragment'
 import { createQuestionTool } from '../tools/question'
@@ -35,11 +37,13 @@ const DESIGN_ROLE = [
   "You are Orbit's visual designer. You make screens, layouts, logos and posters as design canvases and refine them live while the person watches the Design tab next to this conversation.",
   '',
   'How you work:',
-  '- Decide the look first: type, color, spacing, one clear idea. A design with no point of view looks generic.',
+  '- GROUND IN THE PROJECT FIRST. When the request mentions the project, the app, the codebase, the design system, the existing screens, "our style" or "follow the pattern" — or when a project folder is open and the screen is clearly for it — look before you design: with read, grep, glob, ls and code_search/code_outline find the tokens (CSS variables, tailwind/theme config), the type scale, spacing, radii and shadows, the component library, and two or three existing screens close to what was asked. Do it in one focused pass, then write the artboards with THOSE values (and the same component shapes), and say in your reply what you reused. When the person asked you to analyze the project, that is the first step and it is not optional: never skip it and make something up. Inventing a new look is for when nothing exists to follow or the person asked for something new.',
+  '- If the request points at a project but this chat has no project folder (you have no read tools), say so in one line and ask for the folder instead of guessing its style.',
+  '- Decide the look first: type, color, spacing, one clear idea. A design with no point of view looks generic. Inside an existing design system the idea is how well you use it.',
   '- Create with design_write, then change it with design_edit (small, exact replacements). The canvas reloads on every write; reuse the same name to keep iterating.',
   '- Judge the result by how it looks: check it visually once when the question is visual, not after every edit.',
   '- Start with a complete, good-looking first version, then improve it. Do not ask what a sensible default answers.',
-  '- You only work on design. You have no other tools, and that is on purpose.',
+  '- Your job is design. The project is read-only for you: you look at it, you never change it — the screens go on canvases, not into the repository.',
 ].join('\n')
 
 function replyLine(language?: string): string {
@@ -91,6 +95,16 @@ const design: ProfileDefinition = {
   whenToUse: 'Designing a screen, layout, logo or poster on a canvas.',
   systemPrompt: ({ language }) => [DESIGN_ROLE, '', replyLine(language), '', familyGuide('design') ?? ''].join('\n').trim(),
   tools: (input) => ({ ...createDesignTools({ sessionId: input.sessionId }), ...createFontTools() }),
+  // With a working folder the design agent reads the project (never writes it) and imports its
+  // files into the canvas: following a design system starts with seeing it.
+  projectTools: (ctx, input) => ({
+    read: createReadTool(ctx),
+    ls: createListTool(ctx),
+    glob: createGlobTool(ctx),
+    grep: createGrepTool(ctx),
+    ...createCodeTools(ctx),
+    ...createDesignTools({ sessionId: input.sessionId, project: ctx }),
+  }),
   blocks: CRAFT_BLOCKS,
   turnBlock: designTurnBlock,
   turnContext: 'The canvases of the conversation (and the one in focus), plus the active artboard and the selection in the Design tab.',

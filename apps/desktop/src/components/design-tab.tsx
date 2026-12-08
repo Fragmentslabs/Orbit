@@ -11,12 +11,14 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileCode2,
   FileImage,
   Group,
   LayoutPanelLeft,
   Trash2,
   Hand,
   Layers,
+  Grid3x3,
   LayoutGrid,
   Loader2,
   Maximize2,
@@ -59,6 +61,7 @@ import { DesignLayers } from "@/src/components/design/design-layers"
 import { DesignPresenter } from "@/src/components/design/design-presenter"
 import { planDesignReload } from "@/src/components/design/design-reload"
 import { isBoardInView } from "@/src/components/design/design-view"
+import { snapMove, snapResize, type SnapGuide } from "@/src/components/design/design-snap"
 import { DesignProperties, type DesignBoardView, type DesignPropertiesTarget } from "@/src/components/design/design-properties"
 import {
   DESIGN_SOURCE,
@@ -96,7 +99,7 @@ import {
   type PasteContext,
   type WrapPlan,
 } from "@/src/components/design/design-protocol"
-import { designApi } from "@/src/lib/ipc"
+import { designApi, overlayApi } from "@/src/lib/ipc"
 import { usePanelStore } from "@/src/stores/panel-store"
 import { TabHeader } from "@/src/components/tab-header"
 import { cn } from "@/lib/utils"
@@ -149,12 +152,25 @@ interface View {
 }
 
 type Corner = "nw" | "ne" | "sw" | "se"
+/** A resize handle: the four corners and the four edges (an edge only changes ONE dimension). */
+type Handle = Corner | "n" | "e" | "s" | "w"
 
 type Drag =
   | { kind: "pan"; startX: number; startY: number; origin: View; moved: boolean; clearOnClick: boolean }
-  | { kind: "move"; file: string; startX: number; startY: number; origin: DesignBoardView; moved: boolean }
-  | { kind: "resize-board"; file: string; corner: Corner; startX: number; startY: number; origin: DesignBoardView }
-  | { kind: "resize-el"; file: string; path: ElementPath; corner: Corner; startX: number; startY: number; origin: DesignRect }
+  | {
+      kind: "move"
+      file: string
+      startX: number
+      startY: number
+      origin: DesignBoardView
+      moved: boolean
+      /** The other frames of the selection, which travel with it. */
+      others: { file: string; x: number; y: number }[]
+      /** A click (no movement) on a member of a multiple selection narrows it down to that frame. */
+      collapse?: boolean
+    }
+  | { kind: "resize-board"; file: string; corner: Handle; startX: number; startY: number; origin: DesignBoardView }
+  | { kind: "resize-el"; file: string; path: ElementPath; corner: Handle; startX: number; startY: number; origin: DesignRect }
 
 type InspectorTab = "properties" | "layers" | "code"
 
@@ -173,7 +189,10 @@ interface BoardMeta {
 interface HistoryEntry {
   files: Record<string, { before: string | null; after: string | null }>
   boards?: Record<string, { before: BoardMeta | null; after: BoardMeta | null }>
+  /** Moves and resizes of artboards on the canvas (no source change): position/size before and after. */
+  layouts?: Record<string, { before: BoardLayout; after: BoardLayout }>
 }
+type BoardLayout = Partial<{ x: number; y: number; w: number; h: number }>
 
 /**
  * What Copy keeps, shared by every Design tab of the window: some nodes (with the styles they
@@ -183,6 +202,12 @@ type TabClip =
   | { kind: "nodes"; clip: DesignClip }
   | { kind: "board"; designId: string; file: string; html: string; board: { title?: string; w: number; h: number; free?: boolean } }
 let sharedClip: TabClip | null = null
+
+/** The `src` of the <img> an element's markup starts with (as written, relative or inline). */
+function imageSrcOf(html: string | undefined): string | undefined {
+  const match = html ? /^<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(html.trim()) : null
+  return match ? (match[1] ?? match[2]) || undefined : undefined
+}
 
 /** A drag in progress that left its artboard: the elements, the ghost and the place they would land. */
 interface CrossDrag {
@@ -238,6 +263,10 @@ const INSPECTOR_MAX_RATIO = 0.7
 /** How long the disk change notice is ignored after a write of
  *  OURS that is already applied live — reloading there would only blink the screen. */
 const QUIET_MS = 1500
+const GRID_LINES_KEY = "orbit.design.gridLines"
+const GUIDE_COLOR = "#ff3b7f"
+/** How close (screen px) an edge has to be to another frame's edge to snap to it. */
+const SNAP_PX = 6
 const STYLE_PERSIST_MS = 300
 /** Margin (in SCREEN px) around the viewport in which the artboard still mounts:
  *  it is what prevents the iframe from appearing blank when the person pans fast. */
@@ -277,6 +306,13 @@ const gridStep = (zoom: number) => {
   while (px < GRID_MIN_PX) px *= 2
   return px
 }
+/** Which sides a resize handle drags. */
+const handleFlags = (handle: Handle) => ({
+  north: handle.includes("n"),
+  south: handle.includes("s"),
+  east: handle.includes("e"),
+  west: handle.includes("w"),
+})
 const pathKey = (file: string, path: ElementPath) => `${file}|${path.join(".")}`
 const encodeFile = (file: string) => file.split("/").map(encodeURIComponent).join("/")
 
@@ -380,6 +416,20 @@ function DesignEditor({
   const [selection, setSelection] = useState<Selection | null>(null)
   const selectionRef = useRef(selection)
   selectionRef.current = selection
+  /** Frames selected TOGETHER with `selection` (which is then the primary one, with no path). */
+  const [extraBoards, setExtraBoards] = useState<string[]>([])
+  const extraBoardsRef = useRef(extraBoards)
+  extraBoardsRef.current = extraBoards
+  /** Grid lines over the canvas (and snapping to them). View preference, kept between sessions. */
+  const [gridLines, setGridLines] = useState(() => {
+    try {
+      return localStorage.getItem(GRID_LINES_KEY) === "1"
+    } catch {
+      return false
+    }
+  })
+  /** The alignment guides of the drag in progress (canvas units). */
+  const [guides, setGuides] = useState<SnapGuide[]>([])
   const [info, setInfo] = useState<DesignElementInfo | null>(null)
   const [selRect, setSelRect] = useState<DesignRect | null>(null)
   /** Outlines of the OTHER members of the multiple selection (the primary one uses selRect). */
@@ -436,7 +486,7 @@ function DesignEditor({
   dragRef.current = drag
   /** Last size of the element on resize — outside the state, so the re-renders
    *  in the middle of the drag (every step returns `info`) do not lose it. */
-  const resizeLast = useRef<{ w: number; h: number } | null>(null)
+  const resizeLast = useRef<{ w?: number; h?: number } | null>(null)
   /** History: the steps that can be undone, and the ones undone that can be redone. */
   const undoStack = useRef<HistoryEntry[]>([])
   const redoStack = useRef<HistoryEntry[]>([])
@@ -494,7 +544,7 @@ function DesignEditor({
   /** Right-click menu: where it is and what it acts on. */
   const [menu, setMenu] = useState<{ x: number; y: number; scope: "element" | "frame" | "canvas"; file: string; at?: { x: number; y: number } } | null>(null)
   const exportDesign = useCallback(
-    async (format: "pdf" | "png", files?: string[]) => {
+    async (format: "pdf" | "png" | "html", files?: string[]) => {
       if (!designId || exporting) return
       setExporting(true)
       setExportError(null)
@@ -689,6 +739,7 @@ function DesignEditor({
   const select = useCallback(
     (next: Selection | null) => {
       setSelection(next)
+      setExtraBoards([])
       setInfo(null)
       setSelRect(null)
       setGroupRects([])
@@ -704,6 +755,32 @@ function DesignEditor({
     [post],
   )
 
+  /** The frames selected as frames (primary first). Empty when an element is the selection. */
+  const framesOf = useCallback((): string[] => {
+    const sel = selectionRef.current
+    if (!sel || sel.path !== null) return []
+    return [sel.file, ...extraBoardsRef.current.filter((f) => f !== sel.file && boardsRef.current.some((b) => b.file === f))]
+  }, [])
+
+  /** Shift/⌘+click on a frame: adds it to the selected frames, or takes it out. */
+  const toggleFrame = useCallback(
+    (file: string) => {
+      const current = framesOf()
+      if (current.length === 0) {
+        select({ file, path: null })
+        return
+      }
+      const next = current.includes(file) ? current.filter((f) => f !== file) : [...current, file]
+      if (next.length === 0) {
+        select(null)
+        return
+      }
+      select({ file: next[0], path: null })
+      setExtraBoards(next.slice(1))
+    },
+    [framesOf, select],
+  )
+
   /**
    * Selection in the LAYERS LIST: the click swaps, Shift+click toggles the
    * element in the group — and only among siblings, as on the canvas (a group is always
@@ -713,7 +790,8 @@ function DesignEditor({
     (file: string, path: ElementPath | null, additive: boolean) => {
       let target = path && path.length > 0 ? path : null
       if (!target) {
-        select({ file, path: null })
+        if (additive) toggleFrame(file)
+        else select({ file, path: null })
         return
       }
       const current = selectionRef.current
@@ -743,7 +821,7 @@ function DesignEditor({
         if (other !== file) post(other, { type: "select", path: null, group: [] })
       }
     },
-    [post, select],
+    [post, select, toggleFrame],
   )
 
   const modeFor = useCallback(
@@ -847,23 +925,32 @@ function DesignEditor({
     }
   }, [])
 
-  /** Removes a board (a loose piece that was emptied or deleted) as ONE step of the history. */
-  const dropBoard = useCallback(
-    (file: string) => {
+  /** Removes several frames as ONE step of the history (a single undo brings them all back). */
+  const dropBoards = useCallback(
+    (files: string[]) => {
       if (!designId) return Promise.resolve()
-      const board = boardsRef.current.find((b) => b.file === file)
-      if (!board) return Promise.resolve()
-      const meta: BoardMeta = { board: looseMeta(board), index: boardsRef.current.indexOf(board) }
-      return chain(file, async () => {
-        const before = await designApi.readBoard(designId, file)
-        pushHistory({ files: { [file]: { before, after: null } }, boards: { [file]: { before: meta, after: null } } })
-        quietUntil.current = Date.now() + QUIET_MS
-        await designApi.removeBoard(designId, file)
-        putBoardLocal(file, null)
-        setCodeVersion((n) => n + 1)
-      })
+      const list = boardsRef.current.filter((b) => files.includes(b.file))
+      if (list.length === 0) return Promise.resolve()
+      return chainAll(
+        list.map((b) => b.file),
+        async () => {
+          const entry: HistoryEntry = { files: {}, boards: {} }
+          for (const board of list) {
+            const before = await designApi.readBoard(designId, board.file)
+            entry.files[board.file] = { before, after: null }
+            entry.boards![board.file] = { before: { board: looseMeta(board), index: boardsRef.current.indexOf(board) }, after: null }
+          }
+          pushHistory(entry)
+          quietUntil.current = Date.now() + QUIET_MS
+          for (const board of list) {
+            await designApi.removeBoard(designId, board.file)
+            putBoardLocal(board.file, null)
+          }
+          setCodeVersion((n) => n + 1)
+        },
+      )
     },
-    [chain, designId, pushHistory, putBoardLocal],
+    [chainAll, designId, pushHistory, putBoardLocal],
   )
 
   /**
@@ -1031,11 +1118,10 @@ function DesignEditor({
     const sel = selectionRef.current
     if (!sel) return
     if (!sel.path || sel.path.length === 0) {
-      // The whole artboard: only a loose piece can be deleted this way (a frame is the agent's).
-      if (boardsRef.current.find((b) => b.file === sel.file)?.free) {
-        select(null)
-        void dropBoard(sel.file)
-      }
+      // The selected frames (one or several): gone as one step, and ⌘Z brings them back.
+      const files = framesOf()
+      select(null)
+      void dropBoards(files.length > 0 ? files : [sel.file])
       return
     }
     const { file, path: target } = sel
@@ -1046,7 +1132,7 @@ function DesignEditor({
     void mutateSourceHtml(file, (html) => removeNodes(html, paths), true).then(() => {
       post(file, { type: "remove", paths })
     })
-  }, [dropBoard, mutateSourceHtml, post, select])
+  }, [dropBoards, framesOf, mutateSourceHtml, post, select])
 
   /** Applies one history step in one direction: rewrites each file, and re-creates or removes the
    *  boards the step created or removed. */
@@ -1067,6 +1153,12 @@ function DesignEditor({
           await designApi.writeBoard(designId, file, html)
         }
       }
+      for (const [file, change] of Object.entries(entry.layouts ?? {})) {
+        const patch = direction === "undo" ? change.before : change.after
+        await designApi.updateBoard(designId, file, patch)
+        const board = boardsRef.current.find((b) => b.file === file)
+        if (board) putBoardLocal(file, { board: { ...looseMeta(board), ...patch }, index: boardsRef.current.indexOf(board) })
+      }
       setSaveError(null)
       setCodeVersion((n) => n + 1)
     },
@@ -1085,7 +1177,7 @@ function DesignEditor({
       // The quiet window exists for edits that are ALREADY on screen. An undo is the opposite — the
       // screen has to catch up to the file — so a recent edit must not swallow its reload.
       quietUntil.current = 0
-      void chainAll(Object.keys(entry.files), () => applyEntry(entry, direction))
+      void chainAll([...Object.keys(entry.files), ...Object.keys(entry.layouts ?? {})], () => applyEntry(entry, direction))
     },
     [applyEntry, chainAll, designId],
   )
@@ -1120,10 +1212,12 @@ function DesignEditor({
             ...(info.label ? { label: info.label } : {}),
             ...(info.text ? { text: info.text.slice(0, 400) } : {}),
             html: info.html,
+            // A picture: the agent gets the image itself with the reference, not just its path.
+            ...(info.tag === "img" && imageSrcOf(info.html) ? { imageSrc: imageSrcOf(info.html), ...(designId ? { designId } : {}) } : {}),
           }
         : {}),
     })
-  }, [addQuote, info, path, title])
+  }, [addQuote, designId, info, path, title])
 
   /** Right click → "Reference in chat" on an artboard: the whole artboard, no element. */
   const referenceFrame = useCallback(
@@ -1149,7 +1243,11 @@ function DesignEditor({
   // --------------------------------------------- messages from the bridge
   const blurInspector = useCallback(() => {
     const active = document.activeElement as HTMLElement | null
-    if (active && active !== document.body && rootRef.current?.contains(active) && !active.closest(".cm-editor")) active.blur()
+    if (!active || active === document.body || active.closest(".cm-editor")) return
+    // Besides the inspector fields, a text field OUTSIDE the canvas (the chat composer) keeps the
+    // focus when the artboard cancels the mousedown — and then ⌘V/Delete would land there.
+    const textField = active.isContentEditable || /^(input|textarea|select)$/i.test(active.tagName)
+    if (rootRef.current?.contains(active) || textField) active.blur()
   }, [])
 
   /** The frame (and its artboard) a message came from — shown or still loading in the background. */
@@ -1247,15 +1345,64 @@ function DesignEditor({
     [groupRects, mutateSourceHtml, post, selRect],
   )
 
+  /** Duplicates the selected frames (boards): each copy lands to the right of its original, as one step of the history. */
+  const duplicateBoards = useCallback(
+    async (files: string[]) => {
+      if (!designId) return
+      const taken = boardsRef.current.map((b) => b.file)
+      const step: HistoryEntry = { files: {}, boards: {} }
+      const created: string[] = []
+      for (const file of files) {
+        const board = boardsRef.current.find((b) => b.file === file)
+        if (!board) continue
+        const html = await designApi.readBoard(designId, file)
+        const name = board.free ? looseFileName(taken) : copyFileName(file, taken)
+        taken.push(name)
+        created.push(name)
+        step.files[name] = { before: null, after: html }
+        step.boards![name] = {
+          before: null,
+          after: {
+            board: {
+              ...(board.title ? { title: board.title } : {}),
+              x: board.free ? board.x + PASTE_OFFSET : board.x + board.w + 80,
+              y: board.free ? board.y + PASTE_OFFSET : board.y,
+              w: board.w,
+              h: board.h,
+              ...(board.free ? { free: true } : {}),
+            },
+            index: boardsRef.current.length + created.length - 1,
+          },
+        }
+      }
+      if (created.length === 0) return
+      await chainAll(created, async () => {
+        quietUntil.current = 0
+        await applyEntry(step, "redo")
+        pushHistory(step)
+      })
+      setSelection({ file: created[0], path: null })
+      setExtraBoards(created.slice(1))
+      setGroupPaths([])
+    },
+    [applyEntry, chainAll, designId, pushHistory],
+  )
+
   /** Duplicates the selection (or the whole group): each clone enters right after its original. */
   const duplicateSelected = useCallback(() => {
     const sel = selectionRef.current
+    if (sel && sel.path === null) {
+      // A frame is selected (not an element of it): the frames themselves are copied.
+      const extra = extraBoardsRef.current.filter((f) => f !== sel.file && boardsRef.current.some((b) => b.file === f))
+      void duplicateBoards([sel.file, ...extra])
+      return
+    }
     if (!sel?.path || sel.path.length === 0) return
     const group = groupPathsRef.current.filter((p) => p.length > 0)
     const paths = group.length > 1 ? group : [sel.path]
     // Not quiet: the structure changed, so the disk notice reloads the artboard.
     void mutateSourceHtml(sel.file, (html) => duplicateNodes(html, paths), false)
-  }, [mutateSourceHtml])
+  }, [duplicateBoards, mutateSourceHtml])
 
   /** Moves the selected element one step up/down among its siblings (in the Layers order). */
   const stepSelected = useCallback(
@@ -1300,6 +1447,18 @@ function DesignEditor({
     },
     [post],
   )
+
+  const toggleGridLines = useCallback(() => {
+    setGridLines((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(GRID_LINES_KEY, next ? "1" : "0")
+      } catch {
+        // the preference just does not survive a reload
+      }
+      return next
+    })
+  }, [])
 
   const toggleHiddenSelected = useCallback(() => {
     const sel = selectionRef.current
@@ -1453,6 +1612,7 @@ function DesignEditor({
         html,
         board: { ...(board.title ? { title: board.title } : {}), w: board.w, h: board.h, ...(board.free ? { free: true } : {}) },
       }
+      void overlayApi.copy("").catch(() => {})
       return true
     }
     const group = groupPathsRef.current.filter((p) => p.length > 0)
@@ -1461,6 +1621,8 @@ function DesignEditor({
     const clip = buildClip(html, paths, { designId, file: sel.file, rects })
     if (!clip) return false
     sharedClip = { kind: "nodes", clip }
+    // The system clipboard no longer holds an older picture: ⌘V pastes THIS copy, not that image.
+    void overlayApi.copy("").catch(() => {})
     return true
   }, [designId])
 
@@ -1474,8 +1636,8 @@ function DesignEditor({
    * canvas as a loose piece of its own. `where` (a right click on the canvas) overrides both.
    */
   const paste = useCallback(
-    async (where?: { x: number; y: number }) => {
-      const entry = sharedClip
+    async (where?: { x: number; y: number }, override?: DesignClip) => {
+      const entry: TabClip | null = override ? { kind: "nodes", clip: override } : sharedClip
       if (!entry || !designId) return
       const sel = selectionRef.current
       const selBoard = sel ? boardsRef.current.find((b) => b.file === sel.file) : undefined
@@ -1571,6 +1733,67 @@ function DesignEditor({
       setGroupPaths(single ? [[0]] : [])
     },
     [applyEntry, chainAll, designId, mutateSourceHtml, pasteContextFor, planLoose, pushHistory, viewportCenter],
+  )
+
+  /** The clip of one picture that lives in the canvas folder (`assets/…`), at a size that fits the canvas. */
+  const imageClip = useCallback(
+    (image: { src: string; width: number; height: number }): DesignClip => {
+      const natural = image.width > 0 && image.height > 0 ? image : { width: 320, height: 240 }
+      const w = Math.min(natural.width, 480)
+      const h = Math.max(1, Math.round((w * natural.height) / natural.width))
+      const src = image.src.replace(/"/g, "%22")
+      return {
+        items: [`<img src="${src}" alt="" width="${w}" height="${h}" style="display:block;max-width:100%;height:auto">`],
+        styles: [],
+        links: [],
+        remote: [],
+        inherit: {},
+        html: {},
+        body: {},
+        designId: designId ?? null,
+        file: "",
+        size: { w, h },
+        layout: null,
+        label: image.src.split("/").pop() ?? "image",
+      }
+    },
+    [designId],
+  )
+
+  /** ⌘V with a picture on the system clipboard: it is saved in the canvas folder and pasted like any copied block. */
+  const pasteSystemImage = useCallback(
+    async (where?: { x: number; y: number }): Promise<boolean> => {
+      if (!designId) return false
+      const image = await designApi.pasteClipboardImage(designId).catch(() => null)
+      if (!image) return false
+      await paste(where, imageClip(image))
+      return true
+    },
+    [designId, imageClip, paste],
+  )
+
+  /** Pictures dropped from the system onto the canvas: each becomes a loose piece where it fell. */
+  const dropImageFiles = useCallback(
+    async (files: File[], at: { x: number; y: number }) => {
+      if (!designId) return
+      let offset = 0
+      for (const file of files) {
+        const saved = await designApi.saveAsset(designId, file.name, new Uint8Array(await file.arrayBuffer())).catch(() => null)
+        if (!saved) continue
+        let size = saved
+        if (!size.width || !size.height) {
+          size = await new Promise<typeof saved>((resolve) => {
+            const probe = new Image()
+            probe.onload = () => resolve({ ...saved, width: probe.naturalWidth, height: probe.naturalHeight })
+            probe.onerror = () => resolve(saved)
+            probe.src = URL.createObjectURL(file)
+          })
+        }
+        await paste({ x: at.x + offset, y: at.y + offset }, imageClip(size))
+        offset += PASTE_OFFSET
+      }
+    },
+    [designId, imageClip, paste],
   )
 
   // ---- drag between artboards and of loose pieces ----
@@ -1744,9 +1967,12 @@ function DesignEditor({
         })
         return
       }
-      if (moved) updateBoard(d.file, { x: d.last.x, y: d.last.y })
+      if (moved) {
+        updateBoard(d.file, { x: d.last.x, y: d.last.y })
+        pushHistory({ files: {}, layouts: { [d.file]: { before: { x: d.origin.x, y: d.origin.y }, after: { x: d.last.x, y: d.last.y } } } })
+      }
     },
-    [designId, post, transfer, updateBoard],
+    [designId, post, pushHistory, transfer, updateBoard],
   )
 
   const beginFreeDrag = useCallback(
@@ -1801,8 +2027,12 @@ function DesignEditor({
         void cutSelected()
         return true
       }
-      if (mod && lower === "v" && sharedClip) {
-        void paste()
+      if (mod && lower === "v") {
+        // A picture on the system clipboard wins (a canvas copy empties the clipboard, so it never
+        // hides a newer one); otherwise the block copied in the canvas.
+        void pasteSystemImage().then((done) => {
+          if (!done && sharedClip) void paste()
+        })
         return true
       }
       if (mod && (key.key === "=" || key.key === "+")) {
@@ -1819,6 +2049,10 @@ function DesignEditor({
       }
       if (mod && lower === "d") {
         duplicateSelected()
+        return true
+      }
+      if (mod && key.key === "'") {
+        toggleGridLines()
         return true
       }
       if (mod && key.shift && lower === "h") {
@@ -1870,7 +2104,7 @@ function DesignEditor({
       }
       return false
     },
-    [copySelected, cutSelected, deleteSelected, duplicateSelected, fit, paste, redo, select, stepSelected, toggleHiddenSelected, undo, wrapSelected, zoomCenter],
+    [copySelected, cutSelected, deleteSelected, duplicateSelected, fit, paste, redo, select, stepSelected, toggleGridLines, toggleHiddenSelected, undo, wrapSelected, zoomCenter],
   )
 
   useEffect(() => {
@@ -1930,6 +2164,13 @@ function DesignEditor({
           setHover((prev) => (msg.rect && msg.path ? { file, rect: msg.rect } : prev?.file === file ? null : prev))
           break
         case "select":
+          // Shift/⌘+click on the empty part of a frame: the frame joins (or leaves) the selected
+          // frames — the way to pick several of them to export or move together.
+          if (msg.shift && !(msg.path && msg.path.length > 0) && !(sel?.file === file && sel.path)) {
+            blurInspector()
+            toggleFrame(file)
+            break
+          }
           // The click on the artboard does not take the focus from the panel (the bridge cancels the
           // mousedown): an inspector field in the middle of an edit would stay focused and
           // the edit would be lost with the selection switch. The blur confirms the field
@@ -2073,7 +2314,7 @@ function DesignEditor({
     }
     window.addEventListener("message", onMessage)
     return () => window.removeEventListener("message", onMessage)
-  }, [beginCross, beginFreeDrag, blurInspector, crossBack, crossFinish, crossMove, frameOf, freeFinish, freeMove, handleKey, mutateSource, mutateSourceHtml, modeFor, post, startPlay, updateBoard, wheel])
+  }, [beginCross, beginFreeDrag, blurInspector, crossBack, crossFinish, crossMove, frameOf, freeFinish, freeMove, handleKey, mutateSource, mutateSourceHtml, modeFor, post, startPlay, toggleFrame, updateBoard, wheel])
 
   // The DOM tree only serves the Layers — it is requested the moment the panel
   // comes into view (and again on every reload, in `ready`). With the panel closed
@@ -2169,6 +2410,14 @@ function DesignEditor({
     }
   }
 
+  /** The boxes a moving or resizing frame can align with (every other visible frame). */
+  const snapTargets = (skip: Set<string>) =>
+    boardsRef.current.filter((b) => !skip.has(b.file) && !b.free && !hiddenBoards.has(b.file)).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h }))
+  const snapOptions = () => {
+    const z = viewRef.current.zoom
+    return { threshold: SNAP_PX / z, grid: gridLines ? gridStep(z) / z : undefined }
+  }
+
   const onDragMove = useRef<(e: PointerEvent) => void>(() => {})
   const onDragEnd = useRef<() => void>(() => {})
 
@@ -2183,29 +2432,63 @@ function DesignEditor({
     } else if (current.kind === "move") {
       const { dx, dy } = toCanvas(sx, sy)
       if (Math.abs(sx) + Math.abs(sy) > 3) markMoved(current)
-      setOverrides((prev) => ({
-        ...prev,
-        [current.file]: { ...prev[current.file], x: Math.round(current.origin.x + dx), y: Math.round(current.origin.y + dy) },
-      }))
+      const o = current.origin
+      let x = Math.round(o.x + dx)
+      let y = Math.round(o.y + dy)
+      // Edges snap to the other frames (and to the grid, when it is on); Alt turns it off.
+      if (!e.altKey) {
+        const moving = new Set([current.file, ...current.others.map((m) => m.file)])
+        const snap = snapMove({ x, y, w: o.w, h: o.h }, snapTargets(moving), snapOptions())
+        x = Math.round(snap.x)
+        y = Math.round(snap.y)
+        setGuides(snap.guides)
+      } else {
+        setGuides([])
+      }
+      setOverrides((prev) => {
+        const next = { ...prev, [current.file]: { ...prev[current.file], x, y } }
+        for (const other of current.others) {
+          next[other.file] = { ...prev[other.file], x: Math.round(other.x + (x - o.x)), y: Math.round(other.y + (y - o.y)) }
+        }
+        return next
+      })
     } else if (current.kind === "resize-board") {
       const { dx, dy } = toCanvas(sx, sy)
       const o = current.origin
-      const west = current.corner.includes("w")
-      const north = current.corner.includes("n")
-      const w = Math.max(40, Math.round(west ? o.w - dx : o.w + dx))
-      const h = Math.max(40, Math.round(north ? o.h - dy : o.h + dy))
+      const h = handleFlags(current.corner)
+      let box = {
+        x: h.west ? o.x + dx : o.x,
+        y: h.north ? o.y + dy : o.y,
+        w: h.east ? o.w + dx : h.west ? o.w - dx : o.w,
+        h: h.south ? o.h + dy : h.north ? o.h - dy : o.h,
+      }
+      if (!e.altKey) {
+        const snap = snapResize(box, current.corner, snapTargets(new Set([current.file])), snapOptions())
+        box = snap.box
+        setGuides(snap.guides)
+      } else {
+        setGuides([])
+      }
+      const w = Math.max(40, Math.round(box.w))
+      const hh = Math.max(40, Math.round(box.h))
       setOverrides((prev) => ({
         ...prev,
-        [current.file]: { ...prev[current.file], w, h, x: west ? o.x + o.w - w : o.x, y: north ? o.y + o.h - h : o.y },
+        [current.file]: { ...prev[current.file], w, h: hh, x: h.west ? o.x + o.w - w : o.x, y: h.north ? o.y + o.h - hh : o.y },
       }))
     } else {
       const { dx, dy } = toCanvas(sx, sy)
       const o = current.origin
-      const w = Math.max(1, Math.round(current.corner.includes("w") ? o.w - dx : o.w + dx))
-      const h = Math.max(1, Math.round(current.corner.includes("n") ? o.h - dy : o.h + dy))
-      post(current.file, { type: "style", path: current.path, prop: "width", value: `${w}px` })
-      post(current.file, { type: "style", path: current.path, prop: "height", value: `${h}px` })
-      resizeLast.current = { w, h }
+      const h = handleFlags(current.corner)
+      const last: { w?: number; h?: number } = {}
+      if (h.east || h.west) {
+        last.w = Math.max(1, Math.round(h.west ? o.w - dx : o.w + dx))
+        post(current.file, { type: "style", path: current.path, prop: "width", value: `${last.w}px` })
+      }
+      if (h.north || h.south) {
+        last.h = Math.max(1, Math.round(h.north ? o.h - dy : o.h + dy))
+        post(current.file, { type: "style", path: current.path, prop: "height", value: `${last.h}px` })
+      }
+      resizeLast.current = last
     }
   }
 
@@ -2213,19 +2496,43 @@ function DesignEditor({
     const current = dragRef.current
     dragRef.current = null
     setDrag(null)
+    setGuides([])
     if (!current) return
     if (current.kind === "pan") {
       if (!current.moved && current.clearOnClick) select(null)
     } else if (current.kind === "move") {
-      const board = boardsRef.current.find((b) => b.file === current.file)
-      if (current.moved && board) updateBoard(current.file, { x: board.x, y: board.y })
+      if (!current.moved) {
+        if (current.collapse) select({ file: current.file, path: null })
+        return
+      }
+      const layouts: NonNullable<HistoryEntry["layouts"]> = {}
+      const origins = [{ file: current.file, x: current.origin.x, y: current.origin.y }, ...current.others]
+      for (const { file, x, y } of origins) {
+        const board = boardsRef.current.find((b) => b.file === file)
+        if (!board) continue
+        updateBoard(file, { x: board.x, y: board.y })
+        if (board.x !== x || board.y !== y) layouts[file] = { before: { x, y }, after: { x: board.x, y: board.y } }
+      }
+      if (Object.keys(layouts).length > 0) pushHistory({ files: {}, layouts })
     } else if (current.kind === "resize-board") {
       const board = boardsRef.current.find((b) => b.file === current.file)
-      if (board) updateBoard(current.file, { x: board.x, y: board.y, w: board.w, h: board.h })
+      if (board) {
+        updateBoard(current.file, { x: board.x, y: board.y, w: board.w, h: board.h })
+        const o = current.origin
+        if (board.x !== o.x || board.y !== o.y || board.w !== o.w || board.h !== o.h) {
+          pushHistory({
+            files: {},
+            layouts: { [current.file]: { before: { x: o.x, y: o.y, w: o.w, h: o.h }, after: { x: board.x, y: board.y, w: board.w, h: board.h } } },
+          })
+        }
+      }
     } else if (resizeLast.current) {
       const last = resizeLast.current
       resizeLast.current = null
-      applyStyles(current.file, current.path, { width: `${last.w}px`, height: `${last.h}px` }, true)
+      const styles: Record<string, string> = {}
+      if (last.w !== undefined) styles.width = `${last.w}px`
+      if (last.h !== undefined) styles.height = `${last.h}px`
+      if (Object.keys(styles).length > 0) applyStyles(current.file, current.path, styles, true)
     }
   }
 
@@ -2338,15 +2645,65 @@ function DesignEditor({
   const canUndo = undoStack.current.length > 0
   const canRedo = redoStack.current.length > 0
 
-  const corners: Corner[] = ["nw", "ne", "sw", "se"]
-  const cornerStyle = (corner: Corner, w: number, h: number) => ({
-    width: handle,
-    height: handle,
-    left: (corner.includes("w") ? 0 : w) - handle / 2,
-    top: (corner.includes("n") ? 0 : h) - handle / 2,
-    borderWidth: line,
-    cursor: corner === "nw" || corner === "se" ? "nwse-resize" : "nesw-resize",
-  })
+  const handles: Handle[] = ["n", "s", "w", "e", "nw", "ne", "sw", "se"]
+  const isCorner = (h: Handle): h is Corner => h.length === 2
+  /** Where a handle sits: the corners are squares, the edges are thin strips along the whole side.
+   *  `visible` draws it; an invisible one is only a hit area (the cursor still changes over it). */
+  const handleStyle = (h: Handle, w: number, hh: number, visible: boolean) => {
+    // The hit areas sit OUTSIDE the box: a strip over the inside would swallow the pointer meant
+    // for the artboard (dragging near an edge, double click on a small text).
+    const strip = 8 / zoom
+    if (isCorner(h)) {
+      if (visible) {
+        return {
+          width: handle,
+          height: handle,
+          left: (h.includes("w") ? 0 : w) - handle / 2,
+          top: (h.includes("n") ? 0 : hh) - handle / 2,
+          borderWidth: line,
+          cursor: h === "nw" || h === "se" ? "nwse-resize" : "nesw-resize",
+        }
+      }
+      return {
+        width: strip,
+        height: strip,
+        left: h.includes("w") ? -strip : w,
+        top: h.includes("n") ? -strip : hh,
+        borderWidth: 0,
+        cursor: h === "nw" || h === "se" ? "nwse-resize" : "nesw-resize",
+      }
+    }
+    const horizontal = h === "n" || h === "s"
+    return horizontal
+      ? { left: 0, width: w, top: h === "n" ? -strip : hh, height: strip, cursor: "ns-resize" }
+      : { top: 0, height: hh, left: h === "w" ? -strip : w, width: strip, cursor: "ew-resize" }
+  }
+
+  /** The frames selected as frames, primary first (empty when an element is selected). */
+  const selectedFrames =
+    selection && selection.path === null
+      ? [selection.file, ...extraBoards.filter((f) => f !== selection.file && boards.some((b) => b.file === f))]
+      : []
+  /** What an "export selection" acts on: the selected frames, or the frame of the selected element. */
+  const exportTargets = selectedFrames.length > 0 ? selectedFrames : selection ? [selection.file] : []
+
+  /** Grid lines: minor every step, major every fifth — and the dots when the lines are off. */
+  const gridBackground = gridLines
+    ? {
+        backgroundImage: [
+          "linear-gradient(to right, color-mix(in oklab, var(--foreground) 22%, transparent) 1px, transparent 1px)",
+          "linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 22%, transparent) 1px, transparent 1px)",
+          "linear-gradient(to right, color-mix(in oklab, var(--foreground) 8%, transparent) 1px, transparent 1px)",
+          "linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 8%, transparent) 1px, transparent 1px)",
+        ].join(", "),
+        backgroundSize: `${grid * 5}px ${grid * 5}px, ${grid * 5}px ${grid * 5}px, ${grid}px ${grid}px, ${grid}px ${grid}px`,
+        backgroundPosition: `${view.x}px ${view.y}px`,
+      }
+    : {
+        backgroundImage: "radial-gradient(circle, color-mix(in oklab, var(--foreground) 14%, transparent) 1px, transparent 1px)",
+        backgroundSize: `${grid}px ${grid}px`,
+        backgroundPosition: `${view.x}px ${view.y}px`,
+      }
 
   const inspectorTabMeta = {
     properties: [SlidersHorizontal, t("design.inspector.properties")],
@@ -2453,6 +2810,7 @@ function DesignEditor({
             trees={trees}
             selection={selection}
             group={groupPaths}
+            frames={selectedFrames}
             onSelect={selectLayer}
             onMove={moveLayer}
             hiddenBoards={hiddenBoards}
@@ -2520,21 +2878,24 @@ function DesignEditor({
   // at a side the card is not on.
   const mod = /mac|iphone|ipad/i.test(navigator.platform) ? "⌘" : "Ctrl+"
   const contextItems = (m: { scope: "element" | "frame" | "canvas"; file: string; at?: { x: number; y: number } }): DesignMenuItem[] => {
-    const canPaste = sharedClip !== null
+    const canPaste = true
     if (m.scope === "canvas") {
       return [
         { label: t("design.ctx.referenceCanvas"), icon: AtSign, onSelect: referenceCanvas },
         { separator: true },
-        { label: t("design.ctx.pasteHere"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void paste(m.at) },
+        { label: t("design.ctx.pasteHere"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void pasteSystemImage(m.at).then((done) => { if (!done) return paste(m.at) }) },
       ]
     }
     if (m.scope === "frame") {
       const frameHidden = hiddenBoards.has(m.file)
+      // The menu acts on every selected frame when the one clicked is among them.
+      const frameTargets = selectedFrames.includes(m.file) ? selectedFrames : [m.file]
       return [
         { label: t("design.ctx.referenceFrame"), icon: AtSign, onSelect: () => referenceFrame(m.file) },
         { separator: true },
         { label: t("design.ctx.copyFrame"), icon: Copy, shortcut: `${mod}C`, onSelect: () => void copySelected() },
-        { label: t("design.ctx.paste"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void paste() },
+        { label: t("design.ctx.paste"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void pasteSystemImage().then((done) => { if (!done) return paste() }) },
+        { label: t("design.ctx.duplicate"), icon: Copy, shortcut: `${mod}D`, onSelect: () => void duplicateBoards(frameTargets) },
         { separator: true },
         { label: t("design.present.playHere"), icon: Play, disabled: !canPlay(m.file), onSelect: () => startPlay(m.file) },
         {
@@ -2544,13 +2905,25 @@ function DesignEditor({
           onSelect: () => designId && usePanelStore.getState().openDesignPlayTab(designId, m.file, fullscreen),
         },
         { separator: true },
-        { label: t("design.exportPdf"), icon: Download, disabled: exporting, onSelect: () => void exportDesign("pdf", [m.file]) },
-        { label: t("design.exportPng"), icon: FileImage, disabled: exporting, onSelect: () => void exportDesign("png", [m.file]) },
+        { label: t("design.exportPdf"), icon: Download, disabled: exporting, onSelect: () => void exportDesign("pdf", frameTargets) },
+        { label: t("design.exportPng"), icon: FileImage, disabled: exporting, onSelect: () => void exportDesign("png", frameTargets) },
+        { label: t("design.exportHtml"), icon: FileCode2, disabled: exporting, onSelect: () => void exportDesign("html", frameTargets) },
         { separator: true },
         {
           label: t(frameHidden ? "design.layersShow" : "design.layersHide"),
           icon: frameHidden ? Eye : EyeOff,
           onSelect: () => toggleHidden(m.file, null),
+        },
+        { separator: true },
+        {
+          label: frameTargets.length > 1 ? t("design.ctx.deleteFrames", { count: frameTargets.length }) : t("design.ctx.deleteFrame"),
+          icon: Trash2,
+          shortcut: "⌫",
+          destructive: true,
+          onSelect: () => {
+            select(null)
+            void dropBoards(frameTargets)
+          },
         },
       ]
     }
@@ -2570,7 +2943,7 @@ function DesignEditor({
       { label: t("design.ctx.paste"), icon: ClipboardPaste, shortcut: `${mod}V`, disabled: !canPaste, onSelect: () => void paste() },
       { separator: true },
       { label: t("design.ctx.duplicate"), icon: Copy, shortcut: `${mod}D`, disabled: !hasEl, onSelect: duplicateSelected },
-      { label: t("design.ctx.delete"), icon: Trash2, shortcut: "⌫", disabled: !hasEl, destructive: true, onSelect: deleteSelected },
+      { label: t("design.ctx.delete"), icon: Trash2, shortcut: "⌫", disabled: !hasEl && !(sel && sel.path === null), destructive: true, onSelect: deleteSelected },
       { separator: true },
       { label: t("design.ctx.group"), icon: Group, shortcut: `${mod}G`, disabled: !multi, onSelect: () => wrapSelected("block") },
       { label: t("design.ctx.autoLayout"), icon: LayoutPanelLeft, shortcut: "⇧A", disabled: !multi, onSelect: () => wrapSelected("flex") },
@@ -2654,6 +3027,7 @@ function DesignEditor({
             {Math.round(zoom * 100)}%
           </button>
           {wide && <IconAction icon={Plus} label={t("design.zoomIn")} onClick={() => zoomCenter((z) => z * 1.25)} />}
+          <IconAction icon={Grid3x3} label={t("design.gridLines")} active={gridLines} onClick={toggleGridLines} />
           <div className="mx-1 h-4 w-px bg-border" />
           <Hint label={t("design.undo")}>
             <Button
@@ -2695,15 +3069,19 @@ function DesignEditor({
                 <DropdownMenuLabel>{t("design.exportAll")}</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => exportDesign("pdf")}>{t("design.exportPdf")}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => exportDesign("png")}>{t("design.exportPng")}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => exportDesign("html")}>{t("design.exportHtml")}</DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{t("design.exportSelection")}</DropdownMenuLabel>
-                <DropdownMenuItem disabled={!selection} onClick={() => exportDesign("pdf", selection ? [selection.file] : undefined)}>
+                <DropdownMenuItem disabled={exportTargets.length === 0} onClick={() => exportDesign("pdf", exportTargets)}>
                   {t("design.exportPdf")}
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={!selection} onClick={() => exportDesign("png", selection ? [selection.file] : undefined)}>
+                <DropdownMenuItem disabled={exportTargets.length === 0} onClick={() => exportDesign("png", exportTargets)}>
                   {t("design.exportPng")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={exportTargets.length === 0} onClick={() => exportDesign("html", exportTargets)}>
+                  {t("design.exportHtml")}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
@@ -2762,10 +3140,15 @@ function DesignEditor({
             "relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden select-none",
             panning ? (drag?.kind === "pan" ? "cursor-grabbing" : "cursor-grab") : "cursor-default",
           )}
-          style={{
-            backgroundImage: "radial-gradient(circle, color-mix(in oklab, var(--foreground) 14%, transparent) 1px, transparent 1px)",
-            backgroundSize: `${grid}px ${grid}px`,
-            backgroundPosition: `${view.x}px ${view.y}px`,
+          style={gridBackground}
+          onDragOver={(e) => {
+            if (Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault()
+          }}
+          onDrop={(e) => {
+            const files = Array.from(e.dataTransfer.files).filter((f) => /^image\/(png|jpe?g|gif|webp)$/.test(f.type))
+            if (files.length === 0) return
+            e.preventDefault()
+            void dropImageFiles(files, canvasPoint(e.clientX, e.clientY))
           }}
           onPointerDown={(e) => {
             if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.canvasLayer !== undefined) startPan(e, !panning)
@@ -2808,6 +3191,7 @@ function DesignEditor({
                 )
               }
               const isBoardSelected = selection?.file === board.file && selection.path === null
+              const isExtraSelected = !isBoardSelected && selection?.path === null && extraBoards.includes(board.file)
               const isPlaying = playing === board.file
               const elementRect = selection?.file === board.file && selection.path ? selRect : null
               const groupRectList = selection?.file === board.file && selection.path ? groupRects : []
@@ -2835,7 +3219,7 @@ function DesignEditor({
                         )}
                         onContextMenu={(e) => {
                           e.preventDefault()
-                          select({ file: board.file, path: null })
+                          if (!selectedFrames.includes(board.file)) select({ file: board.file, path: null })
                           setMenu({ x: e.clientX, y: e.clientY, scope: "frame", file: board.file })
                         }}
                         onPointerDown={(e) => {
@@ -2844,8 +3228,28 @@ function DesignEditor({
                           e.preventDefault()
                           e.stopPropagation()
                           blurInspector()
-                          select({ file: board.file, path: null })
-                          beginDrag({ kind: "move", file: board.file, startX: e.clientX, startY: e.clientY, origin: board, moved: false })
+                          // Shift/⌘+click picks several frames; a plain click on one of them
+                          // keeps the whole set so they can be dragged together.
+                          if (e.shiftKey || e.metaKey || e.ctrlKey) {
+                            toggleFrame(board.file)
+                            return
+                          }
+                          const keep = selectedFrames.length > 1 && selectedFrames.includes(board.file)
+                          if (!keep) select({ file: board.file, path: null })
+                          const together = keep ? selectedFrames.filter((f) => f !== board.file) : []
+                          beginDrag({
+                            kind: "move",
+                            file: board.file,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origin: board,
+                            moved: false,
+                            collapse: keep,
+                            others: together.flatMap((file) => {
+                              const other = boardsRef.current.find((b) => b.file === file)
+                              return other ? [{ file, x: other.x, y: other.y }] : []
+                            }),
+                          })
                         }}
                       >
                         {board.title ?? board.file}
@@ -2982,11 +3386,11 @@ function DesignEditor({
                       className="pointer-events-none absolute"
                       style={{ left: elementRect.x, top: elementRect.y, width: elementRect.w, height: elementRect.h, outline: `${line}px solid var(--primary)` }}
                     >
-                      {corners.map((corner) => (
+                      {handles.map((hd) => (
                         <div
-                          key={corner}
-                          className="pointer-events-auto absolute rounded-[1px] border-primary bg-background"
-                          style={cornerStyle(corner, elementRect.w, elementRect.h)}
+                          key={hd}
+                          className={cn("pointer-events-auto absolute", isCorner(hd) && "rounded-[1px] border-primary bg-background")}
+                          style={handleStyle(hd, elementRect.w, elementRect.h, isCorner(hd))}
                           onPointerDown={(e) => {
                             if (!selection?.path) return
                             e.preventDefault()
@@ -2996,7 +3400,7 @@ function DesignEditor({
                               kind: "resize-el",
                               file: board.file,
                               path: selection.path,
-                              corner,
+                              corner: hd,
                               startX: e.clientX,
                               startY: e.clientY,
                               origin: elementRect,
@@ -3018,21 +3422,33 @@ function DesignEditor({
                       style={{ outline: `${2 / zoom}px solid var(--primary)`, background: "color-mix(in oklab, var(--primary) 6%, transparent)" }}
                     />
                   )}
-                  {isBoardSelected && (
-                    <div className="pointer-events-none absolute inset-0" style={{ outline: `${line}px solid var(--primary)` }}>
-                      {/* A loose piece is as big as its content: there is nothing to resize. */}
-                      {!board.free && corners.map((corner) => (
-                        <div
-                          key={corner}
-                          className="pointer-events-auto absolute rounded-[1px] border-primary bg-background"
-                          style={cornerStyle(corner, board.w, board.h)}
-                          onPointerDown={(e) => {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            beginDrag({ kind: "resize-board", file: board.file, corner, startX: e.clientX, startY: e.clientY, origin: board })
-                          }}
-                        />
-                      ))}
+                  {(isBoardSelected || isExtraSelected) && (
+                    <div className="pointer-events-none absolute inset-0" style={{ outline: `${line}px solid var(--primary)` }} />
+                  )}
+                  {/* Resize handles: the corners and the whole length of each edge. They exist on every
+                      frame (the cursor changes over the border and dragging resizes it); only the
+                      selected one draws the corner squares. A loose piece is as big as its content:
+                      there is nothing to resize. */}
+                  {!board.free && !isPlaying && (
+                    <div className="pointer-events-none absolute inset-0">
+                      {handles.map((hd) => {
+                        const visible = isBoardSelected && extraBoards.length === 0 && isCorner(hd)
+                        return (
+                          <div
+                            key={hd}
+                            className={cn("pointer-events-auto absolute", visible && "rounded-[1px] border-primary bg-background")}
+                            style={handleStyle(hd, board.w, board.h, visible)}
+                            onPointerDown={(e) => {
+                              if (e.button !== 0) return
+                              e.preventDefault()
+                              e.stopPropagation()
+                              blurInspector()
+                              if (!selectedFrames.includes(board.file) || selectedFrames.length > 1) select({ file: board.file, path: null })
+                              beginDrag({ kind: "resize-board", file: board.file, corner: hd, startX: e.clientX, startY: e.clientY, origin: board })
+                            }}
+                          />
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -3040,6 +3456,56 @@ function DesignEditor({
             })}
             {/* The elements being dragged out of an artboard: a placeholder of their size under
                 the pointer, until they are dropped into an artboard or onto the empty canvas. */}
+            {guides.map((g, index) =>
+              g.gap !== undefined ? (
+                // Spacing guide: a measuring line with end ticks and the distance.
+                <div
+                  key={`guide-${index}`}
+                  className="pointer-events-none absolute z-30"
+                  style={
+                    g.axis === "y"
+                      ? { top: g.at - 0.5 / zoom, left: g.from, height: 1 / zoom, width: g.to - g.from, background: GUIDE_COLOR }
+                      : { left: g.at - 0.5 / zoom, top: g.from, width: 1 / zoom, height: g.to - g.from, background: GUIDE_COLOR }
+                  }
+                >
+                  {[0, 1].map((end) => (
+                    <div
+                      key={end}
+                      className="absolute"
+                      style={
+                        g.axis === "y"
+                          ? { left: end ? "100%" : 0, top: -4 / zoom, width: 1 / zoom, height: 9 / zoom, background: GUIDE_COLOR }
+                          : { top: end ? "100%" : 0, left: -4 / zoom, height: 1 / zoom, width: 9 / zoom, background: GUIDE_COLOR }
+                      }
+                    />
+                  ))}
+                  <span
+                    className="absolute rounded font-mono whitespace-nowrap text-white"
+                    style={{
+                      left: "50%",
+                      top: "50%",
+                      transform: "translate(-50%, -50%)",
+                      padding: `0 ${3 / zoom}px`,
+                      fontSize: 10 / zoom,
+                      lineHeight: 1.4,
+                      background: GUIDE_COLOR,
+                    }}
+                  >
+                    {Math.round(g.gap)}
+                  </span>
+                </div>
+              ) : (
+                <div
+                  key={`guide-${index}`}
+                  className="pointer-events-none absolute z-30"
+                  style={
+                    g.axis === "x"
+                      ? { left: g.at - 0.5 / zoom, top: g.from, width: 1 / zoom, height: g.to - g.from, background: GUIDE_COLOR }
+                      : { top: g.at - 0.5 / zoom, left: g.from, height: 1 / zoom, width: g.to - g.from, background: GUIDE_COLOR }
+                  }
+                />
+              ),
+            )}
             {ghost && (
               <div
                 className="pointer-events-none absolute z-30 rounded-[2px]"
@@ -3090,7 +3556,7 @@ function DesignEditor({
         )}
 
         {/* Fullscreen: the canvas takes everything and the sidebars float over it, with the
-            look of the standard sidebar (round, floating, opens on the edge hover
+            look of the standard sidebar (round, floating, opened only by its button
             when closed). Left: layers. Right: properties and
             code, in tabs as in the side panel. */}
         {fullscreen && (
@@ -3146,6 +3612,21 @@ function DesignEditor({
                 {renderInspectorBody(rightTab)}
               </div>
             </FloatingSidebar>
+            {/* The agent is answering and its conversation is out of sight (the left sidebar is
+                closed or on the layers): a badge says so, and opens the conversation. */}
+            {agentBusy && (!leftSideOpen || leftTab === "layers") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLeftSideOpen(true)
+                  setLeftTab("conversation")
+                }}
+                className="pointer-events-auto absolute left-1/2 top-2 z-30 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-sidebar-border bg-card/95 px-2.5 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
+              >
+                <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+                {t("design.agentWorking")}
+              </button>
+            )}
             <FullscreenComposer
               sessionId={chatSessionId}
               pinned={composerPinned}

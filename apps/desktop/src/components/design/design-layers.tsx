@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Box, ChevronRight, Eye, EyeOff, ImageIcon, LayoutGrid, Loader2, MousePointerClick, Shapes, Type, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -30,6 +30,13 @@ const LAYER_DND_MIME = "application/x-orbit-design-layer"
 
 const keyOf = (file: string, path: ElementPath) => `${file}:${path.join(".")}`
 
+/** Height of a row (`h-6`): the list is windowed, so every row must have the same fixed height. */
+const ROW_H = 24
+/** Rows drawn above and below what is visible, so a fast scroll does not show blank space. */
+const OVERSCAN = 12
+/** Vertical padding of the list (`py-1`). */
+const LIST_PAD = 4
+
 /** Is `a` an ancestor of `b`? (the path is the chain of child indexes) */
 const isAncestor = (a: ElementPath, b: ElementPath) =>
   a.length < b.length && a.every((n, i) => b[i] === n)
@@ -40,6 +47,8 @@ interface Props {
   selection: { file: string; path: ElementPath | null } | null
   /** The OTHER members of the multiple selection (the primary one is `selection.path`). */
   group: ElementPath[]
+  /** The artboards selected together as frames (the primary one included). */
+  frames?: string[]
   /** `additive` = Shift+click: toggles the element in the group. */
   onSelect: (file: string, path: ElementPath | null, additive: boolean) => void
   /** `file` null = the pointer left the list (removes the outline). */
@@ -59,6 +68,7 @@ export function DesignLayers({
   trees,
   selection,
   group,
+  frames,
   onSelect,
   onHover,
   onMove,
@@ -67,33 +77,80 @@ export function DesignLayers({
   onContextMenu,
 }: Props) {
   const { t } = useTranslation()
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  // Everything starts closed, and a row opens only when the person opens it — or when something
+  // INSIDE it is selected (on the canvas or in the list), which opens the way down to it.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const isCollapsed = (key: string) => !expanded.has(key)
   /** Where the dropped row is going to land (row + mode) — the drag guide. */
   const [drop, setDrop] = useState<{ key: string; mode: DropMode } | null>(null)
   const dragging = useRef<{ file: string; path: ElementPath } | null>(null)
-  const selectedRef = useRef<HTMLButtonElement | null>(null)
 
-  // The selection made on the canvas opens its ancestors in the list and scrolls there —
-  // otherwise clicking a button deep down would have no visible response here.
+  // The selection opens the ANCESTORS of the selected row and scrolls there — otherwise clicking a
+  // button deep down on the canvas would have no visible response here. The selected row itself
+  // stays as it is: selecting a layer does not open it.
   const selectionKey = selection ? keyOf(selection.file, selection.path ?? []) : null
+  const revealRef = useRef(false)
   useEffect(() => {
     if (!selection) return
-    setCollapsed((prev) => {
+    const path = selection.path ?? []
+    setExpanded((prev) => {
       const next = new Set(prev)
       let changed = false
-      const path = selection.path ?? []
-      for (let i = 0; i <= path.length; i++) {
+      for (let i = 0; i < path.length; i++) {
         const key = keyOf(selection.file, path.slice(0, i))
-        if (next.delete(key)) changed = true
+        if (!next.has(key)) {
+          next.add(key)
+          changed = true
+        }
       }
       return changed ? next : prev
     })
-    window.setTimeout(() => selectedRef.current?.scrollIntoView({ block: "nearest" }), 0)
+    revealRef.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectionKey])
 
+  // Windowing: only the rows near the viewport exist in the DOM. A canvas with thousands of
+  // nodes used to mount (and re-render on every hover/selection message) one row each.
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const scrollerRef = useRef<HTMLElement | null>(null)
+  const [view, setView] = useState({ top: 0, height: 800 })
+  const measure = useCallback(() => {
+    const root = rootRef.current
+    const scroller = scrollerRef.current
+    if (!root || !scroller) return
+    const offset = root.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+    const top = Math.max(0, scroller.scrollTop - offset)
+    const height = scroller.clientHeight
+    setView((prev) => (Math.abs(prev.top - top) < ROW_H / 2 && prev.height === height ? prev : { top, height }))
+  }, [])
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    let el: HTMLElement | null = root.parentElement
+    while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement
+    if (!el) return
+    scrollerRef.current = el
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        measure()
+      })
+    }
+    el.addEventListener("scroll", onScroll, { passive: true })
+    const observer = new ResizeObserver(onScroll)
+    observer.observe(el)
+    measure()
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      el.removeEventListener("scroll", onScroll)
+      observer.disconnect()
+    }
+  }, [measure])
+
   const toggle = (key: string) =>
-    setCollapsed((prev) => {
+    setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(key)) next.delete(key)
       else next.add(key)
@@ -106,18 +163,33 @@ export function DesignLayers({
       const tree = trees[board.file]
       const boardKey = keyOf(board.file, [])
       out.push({ file: board.file, node: null, board, depth: 0, key: boardKey, hasChildren: Boolean(tree?.children.length), inheritedHidden: false })
-      if (!tree || collapsed.has(boardKey)) continue
+      if (!tree || !expanded.has(boardKey)) continue
       const boardHidden = hiddenBoards.has(board.file)
       const walk = (node: DesignTreeNode, depth: number, ancestorHidden: boolean) => {
         const key = keyOf(board.file, node.path)
         out.push({ file: board.file, node, depth, key, hasChildren: node.children.length > 0, inheritedHidden: ancestorHidden })
-        if (collapsed.has(key)) return
+        if (!expanded.has(key)) return
         for (const child of node.children) walk(child, depth + 1, ancestorHidden || Boolean(node.hidden))
       }
       for (const child of tree.children) walk(child, 1, boardHidden)
     }
     return out
-  }, [boards, trees, collapsed, hiddenBoards])
+  }, [boards, trees, expanded, hiddenBoards])
+
+  // Brings the selected row into view (it may not be mounted: the list is windowed).
+  useEffect(() => {
+    if (!revealRef.current) return
+    const scroller = scrollerRef.current
+    const root = rootRef.current
+    if (!scroller || !root || !selectionKey) return
+    const index = rows.findIndex((row) => row.key === selectionKey)
+    if (index < 0) return
+    revealRef.current = false
+    const offset = root.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+    const top = offset + LIST_PAD + index * ROW_H
+    if (top < scroller.scrollTop) scroller.scrollTop = top
+    else if (top + ROW_H > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top + ROW_H - scroller.clientHeight
+  }, [rows, selectionKey])
 
   if (boards.length === 0) {
     return <p className="px-3 py-3 text-[11px] text-muted-foreground">{t("design.empty")}</p>
@@ -138,8 +210,13 @@ export function DesignLayers({
     return "inside"
   }
 
+  const first = Math.max(0, Math.floor((view.top - LIST_PAD) / ROW_H) - OVERSCAN)
+  const last = Math.min(rows.length, Math.ceil((view.top + view.height) / ROW_H) + OVERSCAN)
+  const visibleRows = rows.slice(first, last)
+
   return (
     <div
+      ref={rootRef}
       className="flex flex-col py-1"
       onMouseLeave={() => onHover(null, null)}
       onDragEnd={() => {
@@ -147,11 +224,13 @@ export function DesignLayers({
         setDrop(null)
       }}
     >
-      {rows.map((row) => {
+      <div aria-hidden className="shrink-0" style={{ height: first * ROW_H }} />
+      {visibleRows.map((row) => {
         const path = row.node?.path ?? null
         const isSelected = Boolean(
           selection && selection.file === row.file && (row.node ? samePath(selection.path, path) : selection.path === null),
         )
+        const frameInGroup = !row.node && !isSelected && Boolean(frames?.includes(row.file))
         const inGroup =
           Boolean(row.node) && Boolean(selection && selection.file === row.file && group.some((p) => samePath(p, path)))
         const Icon = row.node ? KIND_ICON[row.node.kind] : LayoutGrid
@@ -166,8 +245,8 @@ export function DesignLayers({
           <div
             key={row.key}
             className={cn(
-              "group/layer relative flex h-6 items-center pr-2 text-[11px]",
-              isSelected ? "bg-primary/15 text-foreground" : inGroup ? "bg-primary/10 text-foreground" : "text-foreground/85 hover:bg-accent/50",
+              "group/layer relative flex h-6 shrink-0 items-center pr-2 text-[11px]",
+              isSelected ? "bg-primary/15 text-foreground" : inGroup || frameInGroup ? "bg-primary/10 text-foreground" : "text-foreground/85 hover:bg-accent/50",
               hint === "inside" && "bg-primary/15",
               dimmed && "opacity-50",
             )}
@@ -214,15 +293,14 @@ export function DesignLayers({
             {hint === "after" && <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary" />}
             <button
               type="button"
-              aria-label={collapsed.has(row.key) ? t("design.layersExpand") : t("design.layersCollapse")}
+              aria-label={isCollapsed(row.key) ? t("design.layersExpand") : t("design.layersCollapse")}
               onClick={() => toggle(row.key)}
               className={cn("flex size-4 shrink-0 items-center justify-center text-muted-foreground", !row.hasChildren && "invisible")}
             >
-              <ChevronRight className={cn("size-3 transition-transform", !collapsed.has(row.key) && "rotate-90")} />
+              <ChevronRight className={cn("size-3 transition-transform", !isCollapsed(row.key) && "rotate-90")} />
             </button>
             <Hint label={row.node ? `<${row.node.tag}> ${name}` : name}>
               <button
-                ref={isSelected ? selectedRef : undefined}
                 type="button"
                 draggable={Boolean(row.node)}
                 onDragStart={(e) => {
@@ -232,7 +310,7 @@ export function DesignLayers({
                   e.dataTransfer.setData(LAYER_DND_MIME, JSON.stringify(payload))
                   e.dataTransfer.effectAllowed = "move"
                 }}
-                onClick={(e) => onSelect(row.file, path, e.shiftKey)}
+                onClick={(e) => onSelect(row.file, path, e.shiftKey || e.metaKey || e.ctrlKey)}
                 className="flex min-w-0 flex-1 select-none items-center gap-1.5 text-left"
               >
        
@@ -263,6 +341,7 @@ export function DesignLayers({
           </div>
         )
       })}
+      <div aria-hidden className="shrink-0" style={{ height: Math.max(0, rows.length - last) * ROW_H }} />
     </div>
   )
 }

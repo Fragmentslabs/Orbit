@@ -1,4 +1,56 @@
 {
+  "agentForm": {
+    "newTitle": "Novo agente",
+    "editTitle": "Editar agente",
+    "save": "Salvar",
+    "saving": "Salvando…",
+    "cancel": "Cancelar",
+    "name": "Nome",
+    "namePlaceholder": "Ex.: Revisor de contrato",
+    "icon": "Ícone",
+    "whenToUse": "Quando usar",
+    "whenToUsePlaceholder": "Quando eu colar um contrato ou uma cláusula e quiser entender os riscos.",
+    "prompt": "Instruções",
+    "promptPlaceholder": "Como o agente deve trabalhar. Vazio = nenhuma instrução extra.",
+    "features": "Recursos",
+    "featuresNote": "Tudo desligado num agente novo. Ligar só libera: o recurso ainda segue as suas configurações.",
+    "feature": {
+      "vision": { "name": "Visão", "description": "Ler imagens e telas" },
+      "memories": { "name": "Memórias", "description": "Usar o que o Orbit já sabe de você" },
+      "subagents": { "name": "Subagentes", "description": "Dividir tarefas em ajudantes" },
+      "orchestra": { "name": "Orquestra", "description": "Planejar e delegar trabalhos longos" },
+      "loop": { "name": "Loop", "description": "Repetir até o resultado ficar bom" }
+    },
+    "pinnedSkills_one": "{{count}} skill fixada. Escolha as skills no Orbit do computador.",
+    "pinnedSkills_other": "{{count}} skills fixadas. Escolha as skills no Orbit do computador.",
+    "delete": "Excluir agente",
+    "deleteTitle": "Excluir agente?",
+    "deleteBody": "“{{name}}” será excluído. Os chats que já usam esse agente voltam a usar o geral.",
+    "nameRequiredTitle": "Falta o nome",
+    "nameRequiredBody": "Dê um nome ao agente para salvar.",
+    "errorTitle": "Não foi possível salvar",
+    "error": {
+      "name": "Dê um nome ao agente.",
+      "limit": "Você chegou ao limite de agentes. Exclua um para criar outro.",
+      "missing": "Este agente foi excluído no computador.",
+      "unreachable": "Não foi possível falar com o Orbit do computador."
+    }
+  },
+  "agent": {
+    "general": { "name": "Geral", "description": "Prompt completo, memórias e skills" },
+    "fragment": { "name": "Fragmento", "description": "Enxuto, só páginas do Orbit" },
+    "motion": { "name": "Motion", "description": "Enxuto, só animação" },
+    "design": { "name": "Design", "description": "Enxuto, só telas e layout" },
+    "custom": { "description": "Seu agente" },
+    "group": { "builtin": "Nativos", "mine": "Meus agentes" },
+    "strip": { "label": "Conversando com", "change": "Trocar", "changeLabel": "Trocar o agente deste chat" },
+    "sheet": {
+      "title": "Agente deste chat",
+      "subtitle": "Vale para o chat inteiro. Depois da primeira mensagem não dá para trocar.",
+      "noneYet": "Você ainda não criou agentes. Crie no Orbit do computador e eles aparecem aqui."
+    },
+    "badge": "Agente deste chat: {{name}}"
+  },
   "orbitUi": {
     "nav": {
       "open": "Abrir",
@@ -55,21 +107,7 @@
       "full": "Total"
     },
     "autoFolders": "Pastas automáticas",
-    "autoFoldersDescription": "Agrupa novos chats de código em pastas pelo nome do diretório",
-    "activeModes": "Modos ativos por padrão",
-    "chatDefaults": "Chat",
-    "codeDefaults": "Código",
-    "modes": {
-      "simple": "Simples",
-      "brain": "Memória",
-      "thinking": "Thinking",
-      "search": "Pesquisa",
-      "vision": "Visão",
-      "browser": "Browser",
-      "plan": "Modo Plano",
-      "subagents": "Subagentes",
-      "orchestra": "Orquestra"
-    }
+    "autoFoldersDescription": "Agrupa novos chats de código em pastas pelo nome do diretório"
   },
   "notificationsScreen": {
     "title": "Notificações",
@@ -90,10 +128,12 @@
     "title": "Sobre o Orbit",
     "version": "Versão {{version}}",
     "intro": "O Orbit é um ambiente de trabalho para agentes de IA, criado para transformar ideias em trabalho executável. Converse, escreva código, pesquise, teste aplicações e acompanhe tarefas longas em um único lugar. Com memória, Browser integrado, ferramentas, Skills e Esteiras, o Orbit ajuda você a delegar trabalhos complexos sem perder o controle do processo.",
-    "fraglab": "A Fragments Labs é um laboratório independente de software que cria ferramentas práticas para desenvolvedores, criadores e pequenas equipes. Entre seus projetos estão ferramentas como o Orbit, o Nodara e o Fracta, cada uma criada para tornar o trabalho técnico mais acessível, automatizado e eficiente.",
     "support": "Apoie o desenvolvimento do Orbit",
     "website": "fragmentslabs.com",
-    "github": "GitHub"
+    "github": "GitHub",
+    "developedBy": "Desenvolvido por",
+    "site": "Site do Orbit",
+    "githubHint": "Fonte e problemas"
   },
   "sidebar": {
     "modeChat": "Chat",
@@ -257,7 +297,8 @@
       "realtimeEnded": "A ligação foi encerrada pelo desktop"
     },
     "modes": {
-      "research": "Pesquisa",
+      "web": "Web",
+      "research": "Web",
       "browser": "Browser",
       "simple": "Simples",
       "brain": "Memória",
@@ -1015,6 +1056,13 @@
     ]
   },
   "toolsScreen": {
+    "tabAgents": "Agentes",
+    "searchAgents": "Buscar agente",
+    "agentsN_one": "{{count}} agente",
+    "agentsN_other": "{{count}} agentes",
+    "agentSkillsN_one": "{{count}} skill",
+    "agentSkillsN_other": "{{count}} skills",
+    "noAgentsYet": "Nenhum agente ainda. Toque em Adicionar para criar o primeiro.",
     "title": "Ferramentas",
     "toolsCount_one": "{{count}} tool",
     "toolsCount_other": "{{count}} tools",

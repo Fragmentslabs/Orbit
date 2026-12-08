@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { LucideIcon } from "lucide-react"
 import { AudioLines, CheckIcon, Folder, FolderGit2, Inbox, LayoutGrid, Pause, Terminal, ChevronDown, ChevronLeft, ChevronRight, CodeXml, FileText, HardDriveIcon, ImageOff, Layers, MessageSquare, RefreshCw, Search, Trash2, X } from "lucide-react"
-import { assetUrl, mediaKind, mediaMime, thumbUrl, MEDIA_DND_MIME, VIDEO_SCHEME, type MediaEntry, type MediaKind } from "@shared/media"
+import { assetUrl, mediaKind, thumbUrl, VIDEO_SCHEME, type MediaEntry, type MediaKind } from "@shared/media"
+import { startMediaDrag } from "@/src/lib/media-drag"
 import { remoteSessionId } from "@shared/peers"
 import { folderKey, normalizeFolderName } from "@shared/chat"
 import {
@@ -181,26 +182,7 @@ function Thumb({ entry, selected, selecting, onToggle, onOpen, versions = 1 }: {
         draggable
         onClick={() => (selecting ? onToggle() : isAudio ? togglePlay() : onOpen())}
         className="block size-full cursor-pointer"
-        onDragStart={(event) => {
-          // EVERY tile — image, video, motion, artifact, document, audio — is
-          // draggable to the composer AS AN ATTACHMENT: the payload carries only the
-          // IDENTITY of the item (id, name, type and a preview URL). The attachment
-          // stays being a REFERENCE to the file that is already here — nothing is
-          // copied, and the drop pastes no path as text into the input.
-          // `draggable` is mandatory in the tiles without <img> (audio falls into the icon).
-          event.dataTransfer.setData(
-            MEDIA_DND_MIME,
-            JSON.stringify({
-              id: entry.id,
-              name: entry.name || entry.id,
-              kind,
-              mime: mediaMime(entry),
-              url: thumbUrl(entry, isDark) ?? assetUrl(entry),
-            }),
-          )
-          event.dataTransfer.setData("text/plain", assetUrl(entry))
-          event.dataTransfer.effectAllowed = "copy"
-        }}
+        onDragStart={(event) => startMediaDrag(event, entry, isDark)}
       >
         {failed || !preview ? (
           <div className={cn("flex size-full items-center justify-center", playing ? "text-primary" : "text-muted-foreground")}>

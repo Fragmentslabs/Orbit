@@ -13,3 +13,6 @@ export const MOBILE_DOWNLOAD_URL = "https://orbit.fragmentslabs.com/mobile"
 export const WEBSITE_URL = "https://fragmentslabs.com"
 export const GITHUB_URL = "https://github.com/fragmentslabs"
 export const KO_FI_URL = "https://ko-fi.com/fragmentslabs"
+/** The Orbit product itself: its site and its repository (the About screen). */
+export const ORBIT_SITE_URL = "https://orbit.fragmentslabs.com"
+export const ORBIT_GITHUB_URL = "https://github.com/Fragmentslabs/Orbit"

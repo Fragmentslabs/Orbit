@@ -1,3 +1,4 @@
+import type { RuntimeId, RuntimeSignInPrompt, RuntimeStatus, RuntimeUsage } from "@shared/agent-runtimes"
 import type { MotionPropsInfo } from "./motion-props-form"
 import { getActivePeer, namespaced } from "./env-source"
 import type {
@@ -253,6 +254,34 @@ export const authApi = {
   set: (providerId: string, key: string) => window.ipcRenderer.invoke("auth:set", providerId, key),
   remove: (providerId: string) => window.ipcRenderer.invoke("auth:remove", providerId),
   list: () => window.ipcRenderer.invoke("auth:list") as Promise<string[]>,
+}
+
+/** Agent CLIs (Claude Code, OpenCode) that run a turn with the person's own sign-in. */
+export const runtimesApi = {
+  list: (refresh = false) => window.ipcRenderer.invoke("runtimes:list", refresh) as Promise<RuntimeStatus[]>,
+  /** Runs the CLI's own sign-in and resolves with the new state; rejects with a readable message. */
+  signIn: (id: RuntimeId) => window.ipcRenderer.invoke("runtimes:sign-in", id) as Promise<RuntimeStatus | null>,
+  cancelSignIn: (id: RuntimeId) => window.ipcRenderer.invoke("runtimes:cancel-sign-in", id) as Promise<void>,
+  /** The code that the provider's page showed, for a sign-in that waits for one. */
+  submitSignInCode: (id: RuntimeId, code: string) => window.ipcRenderer.invoke("runtimes:sign-in-code", id, code) as Promise<void>,
+  /** What a sign-in asks of the person: a page to open and a code to confirm there. */
+  onSignInPrompt: (listener: (id: RuntimeId, prompt: RuntimeSignInPrompt) => void) => {
+    if (!window.ipcRenderer) return () => {}
+    const wrapper = window.ipcRenderer.on("runtimes:sign-in-prompt", (payload) => {
+      const { id, prompt } = payload as { id: RuntimeId; prompt: RuntimeSignInPrompt }
+      listener(id, prompt)
+    })
+    return () => window.ipcRenderer.off("runtimes:sign-in-prompt", wrapper)
+  },
+  /** A turn reported new plan limits or a context window. */
+  onUsage: (listener: (id: RuntimeId, usage: RuntimeUsage) => void) => {
+    if (!window.ipcRenderer) return () => {}
+    const wrapper = window.ipcRenderer.on("runtimes:usage", (payload) => {
+      const { id, usage } = payload as { id: RuntimeId; usage: RuntimeUsage }
+      listener(id, usage)
+    })
+    return () => window.ipcRenderer.off("runtimes:usage", wrapper)
+  },
 }
 
 export interface DetectResult {
@@ -1102,11 +1131,18 @@ export const designApi = {
     board: { title?: string; x: number; y: number; w: number; h: number; free?: boolean },
     index?: number,
   ) => window.ipcRenderer.invoke("design:addBoard", { id, file, html, board, index }) as Promise<void>,
+  /** Saves a picture (dropped file) in the canvas folder; `src` is the relative address for an `<img>`. */
+  saveAsset: (id: string, name: string, data: Uint8Array) =>
+    window.ipcRenderer.invoke("design:saveAsset", { id, name, data }) as Promise<{ src: string; width: number; height: number }>,
+  /** The image on the system clipboard, saved in the canvas folder; `null` when there is none. */
+  pasteClipboardImage: (id: string) =>
+    window.ipcRenderer.invoke("design:pasteClipboardImage", { id }) as Promise<{ src: string; width: number; height: number } | null>,
   /** Removes an artboard: its canvas.json entry and its file. */
   removeBoard: (id: string, file: string) => window.ipcRenderer.invoke("design:removeBoard", { id, file }) as Promise<void>,
-  /** Exports the canvas (or only the artboard `files`): PDF (one page per artboard) or PNG (one image per artboard).
+  /** Exports the canvas (or only the artboard `files`): PDF (one page per artboard), PNG (one image per artboard) or HTML
+   *  (one self-contained file; several artboards come as a .zip with a folder of separate files).
    *  `canceled` is the user giving up in the dialog, not a failure. */
-  export: (id: string, format: "pdf" | "png", suggestedName?: string, files?: string[]) =>
+  export: (id: string, format: "pdf" | "png" | "html", suggestedName?: string, files?: string[]) =>
     window.ipcRenderer.invoke("design:export", id, format, suggestedName, files) as Promise<
       { ok: true; path: string } | { ok: false; canceled?: boolean; error?: string }
     >,

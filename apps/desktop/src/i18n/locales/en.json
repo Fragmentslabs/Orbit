@@ -85,10 +85,29 @@
     "about": {
       "version": "v{{version}}",
       "intro": "Orbit is a workspace for AI agents, created to turn ideas into executable work. Chat, write code, research, test applications, and follow long-running tasks in one place. With memory, an integrated Browser, tools, Skills, and Workflows, Orbit helps you delegate complex work without losing control of the process.",
-      "fraglab": "Fragments Labs is an independent software lab building practical tools for developers, creators, and small teams. Its projects include tools like Orbit, Nodara and Fracta, each created to make technical work more accessible, automated, and efficient.",
       "support": "Support Orbit's development",
       "website": "fragmentslabs.com",
-      "github": "GitHub"
+      "github": "GitHub",
+      "open": "Open",
+      "supportButton": "Support",
+      "developedBy": "Developed by",
+      "site": "Orbit website",
+      "githubHint": "Source and issues"
+    },
+    "sections": {
+      "alerts": "Alerts",
+      "browsing": "Browsing",
+      "browserData": "Browser data",
+      "support": "Support",
+      "control": "Control",
+      "test": "Test",
+      "shortcut": "Shortcut",
+      "models": "Models",
+      "look": "Look",
+      "general": "General",
+      "context": "Context",
+      "composer": "Message box",
+      "workspace": "Workspace"
     }
   },
   "system": {
@@ -121,7 +140,7 @@
         "description": "Searches and browses the web: search, read pages (JavaScript ones too) and show reference images with their source."
       },
       "search": {
-        "label": "Research",
+        "label": "Web",
         "description": "Searches and reads web pages via HTTP. Fast, but doesn't run JavaScript."
       },
       "browser": {
@@ -989,6 +1008,18 @@
     "citationLineRange": "p. {{page}}, lines {{from}}-{{to}}"
   },
   "usage": {
+    "plan": {
+      "title": "{{name}} plan",
+      "used": "Used up",
+      "resets": "Resets in {{time}}",
+      "windows": {
+        "monthly": "Month",
+        "fiveHour": "5 hours",
+        "sevenDay": "Week",
+        "sevenDayOpus": "Week · Opus",
+        "sevenDaySonnet": "Week · Sonnet"
+      }
+    },
     "inputIn": "{{count}} in",
     "outputOut": "{{count}} out",
     "inputLine": "Input: {{count}} tokens",
@@ -1272,6 +1303,9 @@
     "downloadLink": "Install now"
   },
   "branch": {
+    "pull": "Pull",
+    "push": "Push",
+    "syncFailed": "Git sync failed",
     "inUseTitle": "The {{branch}} branch is open in another worktree",
     "inUseDescription": "Git doesn't allow the same branch in two working copies at once. To work on it, switch this chat to that worktree with the worktree selector, or close it there.",
     "previous": "Previous branch",
@@ -1700,6 +1734,34 @@
     "integrations": {
       "title": "Official integrations",
       "description": "Connect Orbit to official tools from the Fragments ecosystem.",
+      "catalog": {
+        "title": "Apps you can connect",
+        "description": "Connect Orbit to well-known apps. The agent gets each app's tools.",
+        "search": "Search apps",
+        "category": {
+          "all": "All",
+          "productivity": "Productivity",
+          "coding": "Code",
+          "design": "Design"
+        },
+        "connectedGroup": "Connected",
+        "availableGroup": "Available",
+        "none": "No apps found.",
+        "login": "Sign in",
+        "tools_one": "{{count}} tool available to the agent",
+        "tools_other": "{{count}} tools available to the agent",
+        "oauthNote": "You sign in through the browser. Orbit never sees your password, and the tools start by asking before they act.",
+        "localSteps": "Before connecting",
+        "examples": "Examples for the chat",
+        "docs": "Read the docs",
+        "state": {
+          "connecting": "Connecting…",
+          "connected": "Connected",
+          "needs-login": "Sign-in needed",
+          "error": "Error",
+          "disabled": "Disabled"
+        }
+      },
       "nodaraDescription": "Control Android devices from Orbit using MCP.",
       "download": "Download {{name}}",
       "beta": "Beta",
@@ -1935,28 +1997,14 @@
     "modes": [
       {
         "id": "search",
-        "label": "Research",
+        "label": "Web",
         "modes": [
           "Chat",
           "Code"
         ],
-        "description": "Searches and reads web pages via HTTP.",
-        "detail": "Adds the websearch and webfetch tools to the agent. Fast and efficient for looking up documentation, APIs, and public information. Doesn't run JavaScript — ideal for static content.",
+        "description": "Searches and browses the web: looks things up, reads pages (also the ones that use JavaScript) and shows pictures with their source.",
+        "detail": "One button for the web. The agent starts with the cheapest way — searching and reading pages — and only opens the browser for pages that need JavaScript or for pictures. In the chat it covers both; in code it is search and page reading, and the side panel browser is a separate thing.",
         "combo": [
-          "Browser",
-          "Thinking"
-        ]
-      },
-      {
-        "id": "browser",
-        "label": "Browser",
-        "modes": [
-          "Chat"
-        ],
-        "description": "Navigates pages like a real browser.",
-        "detail": "Opens the right panel with a full browser. Runs JavaScript, ideal for SPAs, forms, and dynamic pages. The agent can navigate, click, fill fields, and take screenshots.",
-        "combo": [
-          "Research",
           "Thinking"
         ]
       },
@@ -1970,8 +2018,7 @@
         "description": "Extended model reasoning.",
         "detail": "Enables the model's reasoning/thinking mode (when supported). The model \"thinks\" before answering, resulting in deeper, better-grounded replies. Uses more tokens and time.",
         "combo": [
-          "Research",
-          "Browser",
+          "Web",
           "Loop"
         ]
       },
@@ -2007,8 +2054,7 @@
         "description": "Ephemeral background workers for parallel tasks.",
         "detail": "Adds the subagent tool to the agent. When it spots independent subtasks, it can delegate them to ephemeral workers running in the background with the configured model. Those workers are discarded when the task ends — they never appear in the sidebar. In Orchestra mode this toggle is also what lets the orchestrator delegate research while planning: without it, it investigates the project itself by reading files.",
         "combo": [
-          "Loop",
-          "Orchestra"
+          "Loop"
         ]
       },
       {
@@ -2018,10 +2064,7 @@
           "Code"
         ],
         "description": "Plans and splits work across persistent workers — when the request calls for it.",
-        "detail": "The orchestrator first decides what the request is: a simple question it answers right away (and may offer \"want me to implement it?\"), an ambiguity that would change the split it asks about, and only real work becomes a plan. While planning it reads the project and registers the subtasks, with dependencies when order matters (tests after the feature, for example), and proposes the plan for your approval. Each task becomes a persistent child session, in code mode, running with the worker model — up to 4 at a time. In the gear you choose how it behaves after splitting: Orchestrate only (runs and synthesizes), Follow along (reviews each worker as it finishes, looking at the diff, asks for adjustments and creates extra workers, within the adjustments-per-worker limit) or Strict (also runs the project's checks before accepting). You can also isolate each worker in its own worktree and let the orchestrator merge everything at the end. In later messages it still sees the conversation's workers and can continue one of them instead of creating another.",
-        "combo": [
-          "Subagents"
-        ]
+        "detail": "The orchestrator first decides what the request is: a simple question it answers right away (and may offer \"want me to implement it?\"), an ambiguity that would change the split it asks about, and only real work becomes a plan. While planning it reads the project and registers the subtasks, with dependencies when order matters (tests after the feature, for example), and proposes the plan for your approval. Each task becomes a persistent child session, in code mode, running with the worker model — up to 4 at a time. In the gear you choose how it behaves after splitting: Orchestrate only (runs and synthesizes), Follow along (reviews each worker as it finishes, looking at the diff, asks for adjustments and creates extra workers, within the adjustments-per-worker limit) or Strict (also runs the project's checks before accepting). You can also isolate each worker in its own worktree and let the orchestrator merge everything at the end. In later messages it still sees the conversation's workers and can continue one of them instead of creating another."
       },
       {
         "id": "loop",
@@ -2046,7 +2089,7 @@
         "detail": "Blocks write tools (write, edit, bash). The agent only reads the code and produces a detailed implementation plan. Useful for review and planning before making changes.",
         "combo": [
           "Thinking",
-          "Research"
+          "Web"
         ]
       },
       {
@@ -2075,11 +2118,10 @@
       {
         "label": "Deep research",
         "items": [
-          "Research",
-          "Browser",
+          "Web",
           "Thinking"
         ],
-        "description": "Turn on Research + Browser + Thinking together. The agent searches, navigates complex pages, and reasons deeply about what it found. Ideal for investigating technical topics, comparing documentation, or doing competitive analysis."
+        "description": "Turn on Web + Thinking together. The agent searches, navigates complex pages, and reasons deeply about what it found. Ideal for investigating technical topics, comparing documentation, or doing competitive analysis."
       },
       {
         "label": "Automatic refinement",
@@ -2090,21 +2132,13 @@
         "description": "Loop + Thinking: the agent reviews its own result with extended reasoning, spotting gaps and refining until the goal is achieved. Great for generating robust code, thorough tests, or detailed documentation."
       },
       {
-        "label": "Workers on multiple fronts",
-        "items": [
-          "Orchestra",
-          "Subagents"
-        ],
-        "description": "Orchestra + Subagents: unlocks delegation at both levels. While planning, the orchestrator may call subagents to research before splitting (without the toggle it reads the project itself). And it can hand a worker its own subagents when a task is too broad for one."
-      },
-      {
         "label": "Careful planning",
         "items": [
           "Plan Mode",
           "Thinking",
-          "Research"
+          "Web"
         ],
-        "description": "Plan Mode + Thinking + Research: before any change, the agent researches documentation, reasons deeply, and produces a detailed implementation plan without modifying files. Approve the plan, then execute it with the normal tools."
+        "description": "Plan Mode + Thinking + Web: before any change, the agent researches documentation, reasons deeply, and produces a detailed implementation plan without modifying files. Approve the plan, then execute it with the normal tools."
       },
       {
         "label": "Safe coding",
@@ -2143,10 +2177,12 @@
     },
     "behavior": {
       "title": "How I talk",
+      "styleTitle": "Style",
+      "noteTitle": "Adjustment",
       "styles": {
         "default": {
           "label": "Default",
-          "hint": "Balanced, no filler"
+          "hint": "Plain and proactive"
         },
         "direct": {
           "label": "Direct",
@@ -2162,13 +2198,14 @@
         }
       },
       "notePlaceholder": "E.g.: when it's about UI, be even shorter.",
-      "noteHint": "A sentence you would say to a new colleague. It wins over the style above.",
+      "noteHint": "An extra instruction about how I answer, such as length or tone. It wins over the style.",
       "showPrompt": "Show the exact text I read",
       "promptEmpty": "No style instruction — the Orbit default.",
       "promptHint": "In English, because it is literally what goes into my prompt. Read-only."
     },
-    "defaultModel": "Default model",
     "subagentModel": "Worker model",
+    "subagentModelHint": "Runs the tasks the subagents receive.",
+    "orchestraModelHint": "Plans and splits the work of the orchestra.",
     "orchestraModel": "Orchestra model",
     "sameAsDefault": "Same as default",
     "sameAsMainModel": "Same as main model",
@@ -2180,18 +2217,6 @@
     "noModelsFound": "No models found.",
     "configureProvider": "Configure a provider",
     "manageProviders": "Manage providers",
-    "activeModes": "Active modes by default",
-    "modes": {
-      "simple": "Simple",
-      "brain": "Memory",
-      "thinking": "Thinking",
-      "search": "Research",
-      "vision": "Vision",
-      "browser": "Browser",
-      "plan": "Plan Mode",
-      "subagents": "Subagents",
-      "orchestra": "Orchestra"
-    },
     "context": {
       "title": "Context injection",
       "off": {
@@ -2352,6 +2377,8 @@
       "right": "Right"
     },
     "bottomModes": {
+      "preview": "Preview",
+      "previewPlaceholder": "Ask anything...",
       "title": "Modes in the bottom bar",
       "hint": "Which modes appear as toggles below the input. The \"+\" menu always shows all modes.",
       "entry": "Modes and display",
@@ -2391,6 +2418,57 @@
     }
   },
   "providers": {
+    "kind": { "plan": "Plan", "api": "API", "local": "Local" },
+    "home": {
+      "description": "Where the models that Orbit uses come from.",
+      "connected": "Connected · {{count}}",
+      "add": "Add a provider",
+      "ready": "Ready",
+      "attention": "Needs attention",
+      "models_one": "{{count}} model",
+      "models_other": "{{count}} models",
+      "plan": { "title": "Use my subscription", "description": "Claude, Codex, Gemini, Grok and OpenCode. No extra cost per token.", "action": "Choose" },
+      "api": { "title": "Paste an API key", "description": "OpenAI, Anthropic, OpenRouter and more than 100 others. You pay for what you use.", "action": "Search" },
+      "local": { "title": "Run on my computer", "description": "Ollama, LM Studio and compatible servers. Free and private.", "action": "Detect" }
+    },
+    "firstRun": {
+      "title": "How do you want to use models?",
+      "description": "Pick a way to start. You can add the others later.",
+      "plan": { "title": "I already pay for a plan", "description": "Use your Claude, ChatGPT, Gemini or Grok subscription. No extra cost per token." },
+      "api": { "title": "I have an API key", "description": "Paste the key from OpenAI, Anthropic, OpenRouter or another. You pay for what you use." },
+      "local": { "title": "I want to run on my computer", "description": "Ollama or LM Studio. Free and private, but it depends on your machine." }
+    },
+    "add": {
+      "plan": { "title": "Use my subscription", "description": "Orbit uses each service's official program with your own sign-in. It never reads or stores your credential." },
+      "api": {
+        "title": "Paste an API key",
+        "description": "Pick the provider and paste your key. It stays on this computer.",
+        "search": "Search {{count}} providers",
+        "popular": "Most used",
+        "notListed": "Not in the list? Add your own endpoint."
+      },
+      "local": { "title": "Run on my computer", "description": "Orbit looks for the usual servers on this computer, or you add one by hand." }
+    },
+    "detail": {
+      "nativeTools": {
+        "label": "Agent tools",
+        "removed": "Only Orbit tools",
+        "gated": "Orbit tools only. The agent's own commands and edits are refused."
+      },
+      "models_one": "{{count}} model",
+      "models_other": "{{count}} models",
+      "context": "{{size}} context",
+      "priceHint": "Price per million tokens: input / output",
+      "images": "Images",
+      "reasoning": "Reasoning",
+      "tools": "Tools",
+      "levels": "Levels",
+      "check": "Check again",
+      "planNote": "Included in your plan. What shows here is what the program itself reports.",
+      "technical": "Technical details",
+      "version": "Version",
+      "path": "Location"
+    },
     "title": "AI Providers",
     "description": "Add API keys to enable providers. Keys are only saved on this computer.",
     "connected": "Connected",
@@ -2466,7 +2544,41 @@
       "thinkingNone": "Never resend",
       "add": "Add provider"
     },
-    "loadError": "Failed to load providers. Check your connection and try again."
+    "loadError": "Failed to load providers. Check your connection and try again.",
+    "runtime": {
+      "codeHint": "After you sign in, the Google page shows a code. Paste it here, or the whole address of that page.",
+      "codeSent": "Code sent. Waiting for the sign-in to finish...",
+      "codePlaceholder": "Authorization code",
+      "codeSend": "Send",
+      "confirmCode": "Confirm this code on the page that opened. If it did not open, use the button below.",
+      "openPage": "Open this page to sign in.",
+      "openPageButton": "Open the page",
+      "problem": "Not working",
+      "viewModels": "View models",
+      "termsLabel": "Plan terms of use",
+      "title": "Subscriptions (CLI)",
+      "description": "Use a plan you already have, through its official CLI. Orbit starts the CLI on this computer and never reads or keeps your token.",
+      "none": "No subscription CLI matches your search.",
+      "notFound": "{{name}} was not found on this computer.",
+      "version": "Version {{version}}",
+      "models": "{{count}} models",
+      "freeModels": "{{count}} free models, no sign-in",
+      "ready": "Ready",
+      "signInNeeded": "Sign in needed",
+      "updateRequired": "Update required",
+      "notInstalled": "Not installed",
+      "signIn": "Sign in",
+      "waitingBrowser": "Waiting for the browser…",
+      "recheck": "Check again",
+      "installWith": "Install it, then check again:",
+      "copy": "Copy",
+      "copied": "Copied",
+      "updateHint": "The installed {{name}} is too old. Orbit needs version {{minVersion}} or newer. Update the CLI, then check again.",
+      "signInHint": "A browser page opens to sign in. The CLI keeps your sign-in; Orbit never sees it.",
+      "signInOutside": "Sign in to {{name}} in a terminal, then check again.",
+      "signInFailed": "The sign-in did not finish: {{message}}",
+      "claudeTerms": "Anthropic allows a Claude plan in its own CLI for your personal use. To serve other people, use an API key instead."
+    }
   },
   "media": {
     "searchPlaceholder": "Search by name or task",
@@ -2554,6 +2666,7 @@
     "losses": "Will be lost: {{items}}."
   },
   "worktree": {
+    "switchFailed": "Could not switch the worktree",
     "title": "Worktree",
     "main": "Main",
     "currentTitle": "This chat's worktree: {{name}}",
@@ -3870,7 +3983,9 @@
     "exportPng": "PNG images",
     "exportFailed": "Could not export the design.",
     "exportAll": "Everything",
-    "exportSelection": "Selection (selected artboard)",
+    "exportSelection": "Selection (selected artboards)",
+    "exportHtml": "HTML (one file per artboard)",
+    "gridLines": "Grid lines",
     "layersHide": "Hide",
     "layersShow": "Show",
     "ctx": {
@@ -3884,6 +3999,8 @@
       "referenceCanvas": "Reference canvas in chat",
       "copyFrame": "Copy frame",
       "delete": "Delete",
+      "deleteFrame": "Delete frame",
+      "deleteFrames": "Delete {{count}} frames",
       "group": "Group",
       "autoLayout": "Auto layout",
       "moveUp": "Move up",
@@ -3922,6 +4039,7 @@
     "showInspector": "Show the properties panel",
     "hideLayers": "Hide the layers panel",
     "showLayers": "Show the layers panel",
+    "agentWorking": "The agent is working…",
     "resizeInspector": "Drag to resize the panel; double-click restores the default size",
     "saveFailed": "Could not save: {{error}}",
     "inspector": {
@@ -4083,7 +4201,7 @@
     "textTitlePlaceholder": "Title (e.g. Minutes of the March 12 meeting)",
     "textPlaceholder": "Paste here the passage this conversation should be able to consult",
     "textHint": "The text is paginated and read on demand, like any other source — pasting it in the chat would keep all of it in context every turn.",
-    "siteHint": "The page is downloaded and stored as text: a snapshot, so the citation keeps holding even if the site changes.",
+    "githubHint": "The page is downloaded and stored as text: a snapshot, so the citation keeps holding even if the site changes.",
     "viewerEmpty": "Click a citation in the conversation to open the passage here.",
     "viewerMissing": "Source {{id}} is not in this conversation any more — it was removed, or moved to another area. Look for the file in the Sources tab.",
     "movedFrom": "was {{id}}",
@@ -4360,6 +4478,13 @@
     "callUnavailable": "Turn on speech and dictation in Settings → Voice to talk to Orbit."
   },
   "overlaySettings": {
+    "modes": {
+      "title": "Modes",
+      "description": "The panel has its own modes: it does not use the modes of your chats.",
+      "web": { "title": "Web", "description": "Searches and browses the web to answer." },
+      "memory": { "title": "Memory", "description": "Uses what Orbit already knows about you." },
+      "computer": { "title": "Computer", "description": "Lets the agent see and operate other apps (needs control turned on in Computer)." }
+    },
     "title": "Overlay",
     "description": "The panel behind the global shortcut.",
     "shortcut": {
@@ -4373,10 +4498,6 @@
       "text": "Text field",
       "call": "Call mode",
       "needsVoice": "To open talking, turn on speech and dictation in Settings → Voice."
-    },
-    "persona": {
-      "title": "Persona",
-      "description": "The animated persona instead of the icon."
     },
     "opacity": {
       "title": "Transparency",
@@ -4394,13 +4515,16 @@
       "off": "Off: the screenshot only goes to the model if it can see images.",
       "needsModel": "Pick a vision model so Orbit can look at the screen.",
       "model": "Vision model",
+      "modelHint": "Reads the screen and returns what it saw as text. Vision models only.",
       "none": "None",
       "textOnly": "This model cannot see images. Turn on Vision mode and pick a vision model so Orbit can look at the screen.",
       "viaVision": "This model cannot see images — the screen will be read by the vision model."
     },
     "prerequisites": {
       "title": "Prerequisites",
-      "hint": "Whatever is off, the agent says it cannot do instead of making it up.",
+      "hint": "What the modes that are on need. Whatever is missing, the agent says it cannot do instead of making it up.",
+      "needsVisionModel": "pick a vision model above",
+      "needsComputer": "turn on control in Computer",
       "screen": "See the screen",
       "screenModel": "model with vision",
       "screenVision": "Vision mode",
@@ -4542,8 +4666,6 @@
     "retry": "Try again",
     "reload": "Reload",
     "toggleList": "Slide list",
-    "showList": "Show the slide list",
-    "hideList": "Hide the slide list",
     "toggleNotes": "Presenter notes",
     "previous": "Previous slide",
     "next": "Next slide",
@@ -4623,6 +4745,29 @@
     "noSkillsInFilter": "No skills in this filter."
   },
   "peers": {
+    "git": {
+      "view_files": "Files",
+      "view_git": "Git",
+      "tab_changes": "Changes",
+      "tab_history": "Commits",
+      "refresh": "Refresh",
+      "clean": "No changes in the working tree.",
+      "noCommits": "No commits yet.",
+      "noFolder": "This chat has no project folder.",
+      "notRepo": "This folder is not a git repository on that computer.",
+      "noPatch": "No textual changes to show.",
+      "truncated": "The diff was cut at the size limit.",
+      "commit": "Commit all",
+      "commitPlaceholder": "Commit message",
+      "pushed": "pushed",
+      "local": "local",
+      "loadMore": "Load more",
+      "status_added": "added",
+      "status_modified": "modified",
+      "status_deleted": "deleted",
+      "status_untracked": "new",
+      "status_renamed": "renamed"
+    },
     "title": "Connect devices",
     "description": "Pair a phone or another computer on this network.",
     "tabPhone": "Phone",
@@ -4681,6 +4826,11 @@
       "expires": "Expires in {{seconds}}s"
     },
     "env": {
+      "banner": "Remote control of {{name}}",
+      "level_control": "Full control",
+      "level_canSend": "View and send",
+      "level_viewOnly": "View only",
+      "backToLocal": "Back to this computer",
       "local": "This computer",
       "connect": "Connect devices…",
       "label": "Environment",
@@ -4712,6 +4862,13 @@
       "sendError": "Couldn't send: {{error}}",
       "pickFolder": "Pick a folder on {{name}}",
       "useFolder": "Use this folder",
+      "folderHome": "Home",
+      "folderRecent": "Recent",
+      "folderPlaces": "Places",
+      "folderFilter": "Filter folders",
+      "folderPath": "Path on {{name}}",
+      "folderHidden": "Show hidden folders",
+      "folderNoMatch": "No folder matches.",
       "noFolder": "Choose a project folder",
       "attachmentsTooBig": "Attachments are too large to send to another computer (about 1.3 MB in total).",
       "newRoutine": "New routine on {{name}}"

@@ -12,19 +12,23 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { useRouter } from 'expo-router'
 import { FileUp, Info, Plus, Puzzle } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
-import type { McpServerConfig, Skill } from '@orbit/shared'
+import { AGENT_FEATURES, type CompanionAgent, type McpServerConfig, type Skill } from '@orbit/shared'
 import { useToolsStore } from '~/stores/tools-store'
+import { useAgentsStore } from '~/stores/agents-store'
+import { agentView } from '~/lib/agent-view'
+import { AgentAvatar } from '~/components/chat/AgentSheet'
+import { AgentFormModal } from '~/components/chat/AgentFormModal'
 import { SafeScreen } from '~/components/layout/SafeScreen'
 import { SkillFormModal } from '~/components/chat/SkillFormModal'
 import { SkillContentModal } from '~/components/chat/SkillContentModal'
 import { McpServerFormModal } from '~/components/chat/McpServerFormModal'
 import { CreateSheet } from '~/components/list/create-sheet'
-import { CountLine, FootLine, HeaderButton, ListHeader, PageTabs, SearchField, StatePill, useTokens } from '~/components/list/parts'
+import { CountLine, FootLine, HeaderButton, ListHeader, ListRow, PageTabs, SearchField, StatePill, useTokens } from '~/components/list/parts'
 import { FilterChips, ProposalsBanner, ProposalsSheet, ServerRow, SkillRow, serverTone, useServerLabel } from '~/components/tools/tools-parts'
 import { ServerDetail, SkillDetail } from '~/components/tools/tools-detail'
 import { useStartCreationChat } from '~/hooks/useCreationChat'
 
-type Tab = 'mcp' | 'skills'
+type Tab = 'mcp' | 'skills' | 'agents'
 type SkillFilter = 'all' | 'mine' | 'builtin'
 type Selected = { kind: 'mcp'; name: string } | { kind: 'skill'; slug: string } | null
 
@@ -48,6 +52,9 @@ export default function ToolsScreen() {
   const authorizeMcp = useToolsStore((s) => s.authorizeMcp)
   const saveMcpConfig = useToolsStore((s) => s.saveMcpConfig)
   const startCreation = useStartCreationChat()
+  const agents = useAgentsStore((s) => s.agents)
+  const agentsSupported = useAgentsStore((s) => s.supported)
+  const loadAgents = useAgentsStore((s) => s.load)
 
   const [tab, setTab] = useState<Tab>('mcp')
   const [query, setQuery] = useState('')
@@ -61,10 +68,12 @@ export default function ToolsScreen() {
   const [mcpFormOpen, setMcpFormOpen] = useState(false)
   const [editMcp, setEditMcp] = useState<McpServerConfig | undefined>(undefined)
   const [importing, setImporting] = useState(false)
+  const [agentFormOpen, setAgentFormOpen] = useState(false)
+  const [editAgent, setEditAgent] = useState<CompanionAgent | undefined>(undefined)
 
   const load = useCallback(() => {
-    void Promise.all([fetchSkills(), fetchMcpStatus(), fetchPending()])
-  }, [fetchSkills, fetchMcpStatus, fetchPending])
+    void Promise.all([fetchSkills(), fetchMcpStatus(), fetchPending(), loadAgents()])
+  }, [fetchSkills, fetchMcpStatus, fetchPending, loadAgents])
 
   useEffect(() => {
     void hydrateCache()
@@ -88,6 +97,11 @@ export default function ToolsScreen() {
     return base.filter((sk) => !needle || [sk.name, sk.slug, sk.description].some((f) => f?.toLowerCase().includes(needle)))
   }, [skills, mine, builtin, skillFilter, needle])
 
+  const visibleAgents = useMemo(
+    () => agents.filter((a) => !needle || [a.name, a.whenToUse].some((f) => f.toLowerCase().includes(needle))),
+    [agents, needle],
+  )
+
   const selectedServer = selected?.kind === 'mcp' ? mcpServers.find((sv) => sv.config.name === selected.name) : undefined
   const selectedSkill = selected?.kind === 'skill' ? skills.find((sk) => sk.slug === selected.slug) : undefined
   // If the thing under the detail was removed (here or on the desktop), the list shows again.
@@ -100,6 +114,11 @@ export default function ToolsScreen() {
   const openSkillForm = (skill?: Skill) => {
     setEditSkill(skill)
     setSkillFormOpen(true)
+  }
+
+  const openAgentForm = (agent?: CompanionAgent) => {
+    setEditAgent(agent)
+    setAgentFormOpen(true)
   }
 
   const openMcpForm = (config?: McpServerConfig) => {
@@ -179,17 +198,19 @@ export default function ToolsScreen() {
   const empty = mcpServers.length === 0 && skills.length === 0 && pending.length === 0 && !loading
   return (
     <SafeScreen style={s.container}>
-      <ListHeader title={t('toolsScreen.title')} subtitle={subtitle} onBack={() => router.back()} right={<HeaderButton icon={Plus} label={t('toolsScreen.add')} onPress={() => setAdding(true)} />} />
+      <ListHeader title={t('toolsScreen.title')} subtitle={subtitle} onBack={() => router.back()} right={<HeaderButton icon={Plus} label={t('toolsScreen.add')} onPress={() => (tab === 'agents' ? openAgentForm() : setAdding(true))} />} />
       <PageTabs
         value={tab}
         onChange={pickTab}
         items={[
           { key: 'mcp', label: t('toolsScreen.tabServers'), count: mcpServers.length },
           { key: 'skills', label: t('toolsScreen.tabSkills'), count: skills.length },
+          // Only when the desktop offers agents (an older one does not know the request).
+          ...(agentsSupported ? [{ key: 'agents' as const, label: t('toolsScreen.tabAgents'), count: agents.length }] : []),
         ]}
       />
 
-      {empty ? (
+      {empty && tab !== 'agents' ? (
         <View style={s.center}>
           <Puzzle size={36} color={tokens.mutedForeground} style={{ opacity: 0.5 }} />
           <Text style={[s.emptyTitle, { color: tokens.foreground }]}>{t('toolsScreen.emptyTitle')}</Text>
@@ -199,7 +220,7 @@ export default function ToolsScreen() {
         <>
           {pending.length > 0 ? <ProposalsBanner count={pending.length} first={pending[0]} onOpen={() => setProposalsOpen(true)} /> : null}
           <View style={s.bar}>
-            <SearchField value={query} onChange={setQuery} placeholder={tab === 'mcp' ? t('toolsScreen.searchServers') : t('toolsScreen.searchSkills')} />
+            <SearchField value={query} onChange={setQuery} placeholder={tab === 'mcp' ? t('toolsScreen.searchServers') : tab === 'agents' ? t('toolsScreen.searchAgents') : t('toolsScreen.searchSkills')} />
           </View>
           {tab === 'skills' ? (
             <FilterChips
@@ -214,9 +235,33 @@ export default function ToolsScreen() {
           ) : null}
           <CountLine>{tab === 'mcp'
               ? [t('toolsScreen.serversN', { count: mcpServers.length }), t('toolsScreen.connectedN', { count: connected })].join(' · ')
-              : [t('toolsScreen.skillsN', { count: skills.length }), t('toolsScreen.mineN', { count: mine.length })].join(' · ')}</CountLine>
+              : tab === 'agents'
+                ? t('toolsScreen.agentsN', { count: agents.length })
+                : [t('toolsScreen.skillsN', { count: skills.length }), t('toolsScreen.mineN', { count: mine.length })].join(' · ')}</CountLine>
 
-          {tab === 'mcp' ? (
+          {tab === 'agents' ? (
+            <FlatList
+              data={visibleAgents}
+              keyExtractor={(a) => a.id}
+              renderItem={({ item }) => {
+                const view = agentView(item.id, agents, t)!
+                const on = AGENT_FEATURES.filter((key) => item.features[key]).map((key) => t(`agentForm.feature.${key}.name`))
+                if (item.pinnedSkills > 0) on.push(t('toolsScreen.agentSkillsN', { count: item.pinnedSkills }))
+                return (
+                  <ListRow
+                    onPress={() => openAgentForm(item)}
+                    title={item.name}
+                    tile={<AgentAvatar view={view} />}
+                    lines={[{ text: view.description }, ...(on.length > 0 ? [{ text: on.join(' · '), quiet: true }] : [])]}
+                  />
+                )
+              }}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 12 }}
+              refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={tokens.primary} />}
+              ListEmptyComponent={<Text style={[s.noResults, { color: tokens.mutedForeground, borderColor: tokens.border }]}>{needle ? t('toolsScreen.noResults', { query: query.trim() }) : t('toolsScreen.noAgentsYet')}</Text>}
+            />
+          ) : tab === 'mcp' ? (
             <FlatList
               data={visibleServers}
               keyExtractor={(sv) => sv.config.name}
@@ -253,6 +298,7 @@ export default function ToolsScreen() {
       <SkillFormModal visible={skillFormOpen} onClose={() => setSkillFormOpen(false)} edit={editSkill} />
       <SkillContentModal visible={viewSkill !== null} onClose={() => setViewSkill(null)} skill={viewSkill} />
       <McpServerFormModal visible={mcpFormOpen} onClose={() => setMcpFormOpen(false)} edit={editMcp} />
+      <AgentFormModal visible={agentFormOpen} onClose={() => setAgentFormOpen(false)} edit={editAgent} />
     </SafeScreen>
   )
 }

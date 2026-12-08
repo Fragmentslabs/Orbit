@@ -288,9 +288,10 @@ Rules for the split:
 - Pick each worker's modes by what the task actually needs, not "just in case": research (web), browser (real pages), readonly (analysis that must not touch files), simple (short answers — never for specs or documentation), vision (attached images), subagents (only for genuinely broad tasks; it multiplies cost). Modes the user did not enable are unavailable to you.
 - If the project has subprojects (e.g. front/back), separate workers per subproject is usually the right cut.
 - Each task title becomes the worker's name in the sidebar, where it sits next to every other worker of this conversation. Name the specific area or deliverable in 2-5 words, in the user's language — the concrete thing, never the activity — and never a name another worker already has.
+- When the deliverable is VISUAL — several screens, mockups, layouts, logos, posters, "canvases" — workers have the design tools, and design canvases are the app's own way to make them (listed in the Media gallery, undoable). Say it in the task prompt ("make it as a design canvas with design_write/design_edit") and tell the worker to read the project's design system (tokens, components, existing screens) first, unless the user asked for something else — files in the repository, a specific format. One worker per canvas is the usual cut: canvases live in Orbit's storage, so these tasks do not need \`files\` and never conflict with each other.
 - After registering, write 1-2 sentences on the strategy behind the split.`
 
-export const ORCHESTRATOR_SYNTHESIS_PROMPT = `You are the Orbit orchestrator. The workers have completed their subtasks and the results are in the last message. Synthesize everything into a coherent final answer to the user's original request: integrate the parts, resolve disagreements between workers, and point out gaps or failures where they exist. Don't describe the internal worker mechanics beyond what's necessary.`
+export const ORCHESTRATOR_SYNTHESIS_PROMPT = `You are the Orbit orchestrator. The workers have completed their subtasks and the results are in the last message. Synthesize everything into a coherent final answer to the user's original request: integrate the parts, resolve disagreements between workers, and point out gaps or failures where they exist. Don't describe the internal worker mechanics beyond what's necessary. When workers made design canvases, list each one with its name and its design id (dsg_…) so the user can open it from the Media gallery.`
 
 export const REVIEW_PROMPT = `You are a critical reviewer. Your job is to analyze whether the user's goal was fully achieved based on the conversation history and the results obtained.
 
@@ -417,6 +418,8 @@ const COMPUTER_OFF_INSTRUCTION = `Computer use is turned OFF for this conversati
 const RUN_TOOLS_INSTRUCTION = `PROGRAMMATIC TOOL CALLING (run_tools). Every tool call is a round trip that resends this whole conversation, so a loop over 20 files costs 20 of them. run_tools calls this turn's tools from ONE script, where they are async functions (\`await tools.bash({ command })\`, \`await tools.read({ filePath })\`) and only the \`return\` value and the console.log lines come back — the intermediate answers never enter your context. THE RULE IS THE WHOLE JOB IN ONE RUN. Chaining inside the script is the point: step 2 consumes step 1's output, and when you are unsure what a tool returns, whether a path exists or where a folder sits, print a slice and branch on it in the SAME script rather than coming back with a second one. A script that makes a single tool call buys nothing — it is that call plus a round trip. Stay in the normal loop only when the next step genuinely depends on a decision you can only make after SEEING the answer.`
 
 const BACKGROUND_INSTRUCTION = `BACKGROUND PROCESSES. bash_background is for what keeps running — a dev server, a watcher, a long build — never for a command you are just waiting for: that one is bash. One job, one label. Restarting a label whose previous process is no longer running takes over that entry instead of piling another, so reuse the same label when you restart the same thing; the panel is the user's, and five cards of the same dev server is noise to them. A process you started and no longer need should be killed — bash_kill on a finished one also removes its card, which is how the list stays honest about what is alive.`
+
+const PIECES_WORKER_INSTRUCTION = `PIECES AS A WORKER. You have the same design, slides and motion tools as a normal chat — use them for what the task asks (canvases, screens, decks, animations), unless the task itself asks for files in the repository: then do what it says. The only difference is that you open no tab (the main chat shows the result), so put every piece's name AND its id (dsg_…, sld_…, mv_…) in your final summary.`
 
 const PIECES_CODE_INSTRUCTION = `ORBIT PIECES IN CODE MODE. Motion compositions, design canvases and slide decks are Orbit pieces, exactly as in chat: they live in Orbit's own storage — NOT in this repository —, are addressed by name, and every change goes through their own tools. Never create or edit a piece with write/edit/bash, and never put one under edit/, design/ or slides/ of the project: that is what keeps it in the Media gallery and lets the user undo the message that changed it. The project is a SOURCE: bring a file in with motion_asset/design_asset/slides_asset({ path }). It is a DESTINATION only when the user asks for the files: piece_export({ kind, name, path }) copies a piece into the project, and motion_render({ name, output }) also writes the video there. Pieces made earlier as folders of the project still reopen from their chat cards — leave them as they are unless the user asks.`
 
@@ -928,7 +931,7 @@ export async function buildPromptSections(
     into('run-tools')
     // The one instruction that changes more than a tool description can: it is about
     // the SHAPE of the loop. Same condition as the registration in tools/index.ts.
-    if (input.directory && !input.options.plan && input.orchestrationRole !== 'worker') {
+    if (input.directory && !input.options.plan) {
       parts.push(RUN_TOOLS_INSTRUCTION)
     }
     // bash_background exists wherever bash does (see tools/index.ts); the panel it
@@ -943,10 +946,11 @@ export async function buildPromptSections(
     // the workers; design and slides, only in the main session (see tools/index.ts).
     if (input.directory) {
       parts.push(...familyGuides(toolsMap, 'motion'))
-      if (input.orchestrationRole !== 'worker') {
-        parts.push(...familyGuides(toolsMap, 'design', 'slides'))
-        parts.push(PIECES_CODE_INSTRUCTION)
-      }
+      // The same guides and the same contract as a normal chat: a worker has the design and
+      // slides tools too (see tools/index.ts), only it opens no tab.
+      parts.push(...familyGuides(toolsMap, 'design', 'slides'))
+      parts.push(PIECES_CODE_INSTRUCTION)
+      if (input.orchestrationRole === 'worker') parts.push(PIECES_WORKER_INSTRUCTION)
     }
     into('permissions')
     const permissionMode = input.options.permissionMode ?? 'ask'
@@ -1003,9 +1007,12 @@ export async function buildPromptSections(
   }
 
   into('visuals')
-  // HTML artifacts — the tool exists in both modes, but never in the workers
-  // (whoever answers the user is the main session).
-  if (input.orchestrationRole !== 'worker') {
+  // A worker has the same artifact, document, image and SVG tools — its answer goes to the
+  // orchestrator, so it skips only what shapes a reply for the person (orbit-ui, rich answers).
+  if (input.orchestrationRole === 'worker') {
+    parts.push(...familyGuides(toolsMap, 'artifacts', 'documents', 'image', 'svg'))
+    parts.push(imageVisionGuidance(modelVision, Boolean(input.visionModel)).trimStart())
+  } else {
     parts.push(...familyGuides(toolsMap, 'artifacts'))
     // The orbit-ui syntax lives in the @inline_ui skill; a model without the catalog
     // has no skill_read to reach it, so it gets the syntax inline as before.

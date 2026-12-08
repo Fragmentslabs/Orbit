@@ -29,6 +29,8 @@ import {
 import { cn } from "@/lib/utils"
 import { parseMessageReply, replyExcerpt, replySnippet } from "@shared/chat"
 import { parseRemoteSessionId } from "@shared/peers"
+import { revertRemoteSession } from "@/src/hooks/use-remote-session-actions"
+import { usePeersStore } from "@/src/stores/peers-store"
 import type { AgentPart, ChatMessage, MessageErrorKind, ReasoningPart, RoutineRunPart, ToolPart } from "@shared/chat"
 import { useMessageReply } from "@/src/stores/message-reply"
 import { useReplyLabel } from "@/src/components/reply-bar"
@@ -724,17 +726,24 @@ export function RevertAction({ messageId, sessionId }: {
 }) {
   const { t } = useTranslation()
   const revertToMessage = useSessionStore((s) => s.revertToMessage)
+  const remote = sessionId ? parseRemoteSessionId(sessionId) : null
   const activeRevert = useSessionStore((s) =>
     sessionId ? s.sessions.find((x) => x.id === sessionId)?.revert : undefined,
   )
-  // A chat of another desktop is reverted there, not from here.
-  if (!sessionId || activeRevert || parseRemoteSessionId(sessionId)) return null
+  const remoteRevert = usePeersStore((s) =>
+    remote ? s.sessionsByPeer[remote.peerId]?.find((x) => x.id === sessionId)?.revert : undefined,
+  )
+  // A chat of another desktop is reverted over there, when it granted `control`.
+  const canControl = usePeersStore((s) =>
+    remote ? s.snapshot?.peers.find((p) => p.peerId === remote.peerId)?.grants.control === true : true,
+  )
+  if (!sessionId || activeRevert || remoteRevert || !canControl) return null
 
   return (
     <Action
       tooltip={t("chat.revert")}
       label={t("chat.revert")}
-      onClick={() => void revertToMessage(sessionId, messageId)}
+      onClick={() => void (remote ? revertRemoteSession(sessionId, messageId) : revertToMessage(sessionId, messageId))}
     >
       <Undo2Icon className="size-3.5" />
     </Action>

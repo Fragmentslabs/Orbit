@@ -61,3 +61,6 @@ apps/desktop/.cache
 # The real file lives in the home directory; the one in here is a symlink — never commit.
 apps/desktop/electron-builder.env
 electron-builder.env
+
+# Reports of the live runtime smoke tests (electron/lib/agent-runtimes/testing/live-smoke.test.ts)
+.orbit-build/

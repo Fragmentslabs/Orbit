@@ -1,8 +1,6 @@
 import { create } from "zustand"
 
 const DEFAULT_MODE_KEY = "orbit-default-mode"
-const CHAT_MODEL_KEY = "orbit-chat-model"
-const CODE_MODEL_KEY = "orbit-code-model"
 const CHAT_ACTIVE_MODES_KEY = "orbit-chat-active-modes"
 const CODE_ACTIVE_MODES_KEY = "orbit-code-active-modes"
 const CHAT_PERM_MODE_KEY = "orbit-chat-perm-mode"
@@ -86,8 +84,6 @@ const DEFAULT_CODE_MODES: ActiveModeDefaults = {
 
 interface ModelModePrefsState {
   defaultMode: "chat" | "code"
-  chatModel: DefaultModel | null
-  codeModel: DefaultModel | null
   chatActiveModes: ActiveModeDefaults
   codeActiveModes: ActiveModeDefaults
   chatPermissionMode: "ask" | "approve" | "full"
@@ -95,8 +91,8 @@ interface ModelModePrefsState {
   autoCreateFolders: boolean
 
   setDefaultMode: (mode: "chat" | "code") => void
-  setChatModel: (model: DefaultModel | null) => void
-  setCodeModel: (model: DefaultModel | null) => void
+  /** Records the modes of the chat that was just used: the next new chat starts with them. */
+  rememberModes: (kind: "chat" | "code", modes: Partial<ActiveModeDefaults>) => void
   setChatActiveMode: (key: keyof ActiveModeDefaults, value: boolean) => void
   setCodeActiveMode: (key: keyof ActiveModeDefaults, value: boolean) => void
   setChatPermissionMode: (mode: "ask" | "approve" | "full") => void
@@ -106,8 +102,6 @@ interface ModelModePrefsState {
 
 export const useModelModePrefs = create<ModelModePrefsState>((set) => ({
   defaultMode: loadJson<"chat" | "code">(DEFAULT_MODE_KEY, "chat"),
-  chatModel: loadJson<DefaultModel | null>(CHAT_MODEL_KEY, null),
-  codeModel: loadJson<DefaultModel | null>(CODE_MODEL_KEY, null),
   chatActiveModes: loadModes(CHAT_ACTIVE_MODES_KEY, DEFAULT_CHAT_MODES),
   codeActiveModes: loadModes(CODE_ACTIVE_MODES_KEY, DEFAULT_CODE_MODES),
   chatPermissionMode: loadJson<"ask" | "approve" | "full">(CHAT_PERM_MODE_KEY, "ask"),
@@ -118,15 +112,14 @@ export const useModelModePrefs = create<ModelModePrefsState>((set) => ({
     localStorage.setItem(DEFAULT_MODE_KEY, JSON.stringify(mode))
     set({ defaultMode: mode })
   },
-  setChatModel: (model) => {
-    if (model) localStorage.setItem(CHAT_MODEL_KEY, JSON.stringify(model))
-    else localStorage.removeItem(CHAT_MODEL_KEY)
-    set({ chatModel: model })
-  },
-  setCodeModel: (model) => {
-    if (model) localStorage.setItem(CODE_MODEL_KEY, JSON.stringify(model))
-    else localStorage.removeItem(CODE_MODEL_KEY)
-    set({ codeModel: model })
+  rememberModes: (kind, modes) => {
+    set((state) => {
+      const current = kind === "code" ? state.codeActiveModes : state.chatActiveModes
+      const next = { ...current, ...modes }
+      if ((Object.keys(next) as (keyof ActiveModeDefaults)[]).every((k) => next[k] === current[k])) return {}
+      localStorage.setItem(kind === "code" ? CODE_ACTIVE_MODES_KEY : CHAT_ACTIVE_MODES_KEY, JSON.stringify(next))
+      return kind === "code" ? { codeActiveModes: next } : { chatActiveModes: next }
+    })
   },
   setChatActiveMode: (key, value) => {
     set((state) => {

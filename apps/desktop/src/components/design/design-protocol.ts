@@ -779,6 +779,18 @@ export interface DesignClip {
   styles: string[]
   /** The `href` of every stylesheet linked in the head of the origin, as written. */
   links: string[]
+  /**
+   * What the head loaded from the network or configured in script — web fonts, a CSS CDN and its
+   * config — as markup, in head order. Without it a block copied from a page that used them
+   * arrives unstyled in another one.
+   */
+  remote: string[]
+  /**
+   * The inherited properties (font, color, line height…) the block received from its ancestors,
+   * the page rules and the origin `<html>`/`<body>`: pasted elsewhere they would otherwise fall
+   * back to that page's own defaults.
+   */
+  inherit: Record<string, string>
   /** `class`/`style` of the origin `<html>` and `<body>` — they carry the inherited typography. */
   html: Record<string, string>
   body: Record<string, string>
@@ -844,6 +856,96 @@ function labelFor(node: Node): string {
   return node.nodeType === 1 ? (node as Element).tagName.toLowerCase() : "text"
 }
 
+/** The properties an element hands down to its children (the ones a pasted block can lose). */
+const INHERITED_PROPS = new Set([
+  "color", "font", "font-family", "font-size", "font-style", "font-weight", "font-variant", "font-stretch", "font-feature-settings",
+  "line-height", "letter-spacing", "word-spacing", "text-align", "text-transform", "text-indent", "text-shadow", "white-space",
+  "direction", "visibility", "cursor", "list-style", "-webkit-font-smoothing", "-moz-osx-font-smoothing",
+])
+
+function declarationsOf(body: string): Array<[string, string]> {
+  const out: Array<[string, string]> = []
+  for (const part of body.split(";")) {
+    const colon = part.indexOf(":")
+    if (colon < 1) continue
+    const name = part.slice(0, colon).trim().toLowerCase()
+    const value = part.slice(colon + 1).replace(/\s*!important\s*$/i, "").trim()
+    if (value && INHERITED_PROPS.has(name)) out.push([name, value])
+  }
+  return out
+}
+
+/** The top-level style rules of a stylesheet (at-rules are left out). */
+function styleRules(css: string): Array<{ selector: string; body: string }> {
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, "")
+  const rules: Array<{ selector: string; body: string }> = []
+  let depth = 0
+  let start = 0
+  let open = -1
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i]
+    if (ch === ";" && depth === 0) start = i + 1
+    else if (ch === "{") {
+      if (depth === 0) open = i
+      depth += 1
+    } else if (ch === "}") {
+      depth = Math.max(0, depth - 1)
+      if (depth === 0) {
+        const selector = source.slice(start, open).trim()
+        if (selector && !selector.startsWith("@")) rules.push({ selector, body: source.slice(open + 1, i) })
+        start = i + 1
+      }
+    }
+  }
+  return rules
+}
+
+/**
+ * The inherited properties the nodes of a clip received: the page's rules and inline styles of
+ * `<html>`, `<body>` and every ancestor, outermost first so the closer one wins.
+ */
+function inheritedFor(doc: Document, top: Node[]): Record<string, string> {
+  const chain: Element[] = []
+  const first = top[0]
+  for (let el: Element | null = first.nodeType === 1 ? (first as Element).parentElement : first.parentElement; el; el = el.parentElement) chain.unshift(el)
+  if (chain.length === 0) return {}
+  const rules = Array.from(doc.head.querySelectorAll("style")).flatMap((el) => styleRules(el.textContent ?? ""))
+  const out: Record<string, string> = {}
+  for (const el of chain) {
+    for (const rule of rules) {
+      let hit = false
+      for (const sel of rule.selector.split(",")) {
+        try {
+          if (el.matches(sel.trim())) hit = true
+        } catch {
+          // a selector this parser does not know: it simply does not match
+        }
+      }
+      if (hit) for (const [name, value] of declarationsOf(rule.body)) out[name] = value
+    }
+    for (const [name, value] of declarationsOf(el.getAttribute("style") ?? "")) out[name] = value
+  }
+  return out
+}
+
+/** Head resources a copied block may depend on that are not plain relative CSS. */
+function remoteHead(doc: Document): string[] {
+  const out: string[] = []
+  for (const el of Array.from(doc.head.children)) {
+    if (el.hasAttribute("data-orbit-design-runtime") || el.hasAttribute("data-orbit-fonts")) continue
+    const tag = el.tagName
+    if (tag === "LINK") {
+      const href = el.getAttribute("href") ?? ""
+      const rel = (el.getAttribute("rel") ?? "").toLowerCase()
+      if (/^(https?:)?\/\//i.test(href) && (rel.includes("stylesheet") || rel.includes("preconnect"))) out.push(el.outerHTML)
+    } else if (tag === "SCRIPT") {
+      const src = el.getAttribute("src") ?? ""
+      if (src ? /^(https?:)?\/\//i.test(src) : /tailwind/i.test(el.textContent ?? "")) out.push(el.outerHTML)
+    }
+  }
+  return out
+}
+
 /**
  * Copies the nodes of `paths` out of the SOURCE of an artboard. The addresses are resolved before
  * anything is read, in DOM order — the same contract as removeNodes/duplicateNodes.
@@ -873,6 +975,8 @@ export function buildClip(
     links: Array.from(doc.head.querySelectorAll('link[rel~="stylesheet"][href]'))
       .map((el) => el.getAttribute("href") ?? "")
       .filter((href) => href && !/^(https?:|data:|\/\/)/i.test(href)),
+    remote: remoteHead(doc),
+    inherit: inheritedFor(doc, top),
     html: attrsOf(doc.documentElement, ["class", "style", "lang"]),
     body: attrsOf(doc.body, ["class", "style"]),
     designId: meta.designId,
@@ -976,6 +1080,55 @@ function mergeClipStyles(doc: Document, clip: DesignClip, ctx: PasteContext, pag
     } else if (ctx.inlineCss?.[href]) add(ctx.inlineCss[href])
   }
   for (const css of clip.styles) add(css)
+  // Web fonts, a CSS CDN and its config: added once, at the end of the head (a CDN script reads the
+  // config that comes before it, so the order of the origin is kept).
+  const present = new Set(Array.from(doc.head.children).map((el) => el.outerHTML))
+  const seenUrl = new Set(
+    Array.from(doc.head.querySelectorAll("[href], [src]")).map((el) => el.getAttribute("href") ?? el.getAttribute("src") ?? ""),
+  )
+  for (const markup of clip.remote ?? []) {
+    const holder = doc.createElement("template")
+    holder.innerHTML = markup
+    const node = holder.content.firstElementChild
+    if (!node) continue
+    const url = node.getAttribute("href") ?? node.getAttribute("src")
+    if (present.has(node.outerHTML) || (url && seenUrl.has(url))) continue
+    present.add(node.outerHTML)
+    if (url) seenUrl.add(url)
+    // A script pasted from markup does not run; a fresh element does.
+    if (node.tagName === "SCRIPT") {
+      const script = doc.createElement("script")
+      for (const attr of Array.from(node.attributes)) script.setAttribute(attr.name, attr.value)
+      script.textContent = node.textContent
+      doc.head.appendChild(script)
+    } else doc.head.appendChild(doc.importNode(node, true))
+  }
+}
+
+/**
+ * Gives the pasted elements the inherited properties they had where they were copied. The rule
+ * is `:where()` — zero specificity — so anything the block (or its new page) says for itself wins,
+ * and only what would have fallen back to a default is filled in.
+ */
+function applyInherit(doc: Document, nodes: Node[], clip: DesignClip): void {
+  const entries = Object.entries(clip.inherit ?? {})
+  if (entries.length === 0) return
+  const body = entries.map(([name, value]) => `${name}:${value}`).join(";")
+  let hash = 0
+  for (let i = 0; i < body.length; i += 1) hash = (hash * 31 + body.charCodeAt(i)) >>> 0
+  const key = hash.toString(36)
+  let any = false
+  for (const node of nodes) {
+    if (node.nodeType !== 1) continue
+    ;(node as Element).setAttribute("data-orbit-inherit", key)
+    any = true
+  }
+  if (!any || doc.head.querySelector(`style[data-orbit-inherit-rule="${key}"]`)) return
+  const style = doc.createElement("style")
+  style.setAttribute("data-orbit-pasted", "")
+  style.setAttribute("data-orbit-inherit-rule", key)
+  style.textContent = `\n:where([data-orbit-inherit="${key}"]){${body}}\n`
+  doc.head.appendChild(style)
 }
 
 function nodesOf(doc: Document, items: string[]): Node[] {
@@ -1012,7 +1165,10 @@ export function pasteClip(html: string, clip: DesignClip, at: PasteAt, ctx: Past
   if (!parentPath) throw new Error("paste: target not found in the artboard source")
   const nodes = nodesOf(doc, clip.items)
   if (nodes.length === 0) throw new Error("paste: nothing to paste")
-  if (!ctx.sameFile) mergeClipStyles(doc, clip, ctx, true)
+  if (!ctx.sameFile) {
+    mergeClipStyles(doc, clip, ctx, true)
+    applyInherit(doc, nodes, clip)
+  }
   const reference = parent.children[index] ?? null
   const paths: ElementPath[] = []
   let offset = 0
@@ -1048,7 +1204,9 @@ export function looseDocument(clip: DesignClip, width: number, ctx: PasteContext
     `body{${layout}width:${w}px !important;border:0 !important}` +
     `body>*{margin:0 !important}`
   doc.head.appendChild(reset)
-  for (const node of nodesOf(doc, clip.items)) doc.body.appendChild(node)
+  const nodes = nodesOf(doc, clip.items)
+  applyInherit(doc, nodes, clip)
+  for (const node of nodes) doc.body.appendChild(node)
   return serializeHtml(doc, "<!doctype html>")
 }
 

@@ -199,6 +199,27 @@ export async function cleanOrphans(
   }
 }
 
+/**
+ * Does the worktree hold changes of the task? The `node_modules` links that Orbit made (a symlink, where the
+ * filesystem has no copy-on-write) are not changes: a `.gitignore` with `node_modules/` does not ignore a
+ * symlink, so git lists it as untracked, and that must not keep an orphan worktree alive.
+ */
+async function hasOwnChanges(worktreePath: string): Promise<boolean> {
+  let status: string
+  try {
+    status = await git(worktreePath, ['status', '--porcelain'])
+  } catch {
+    return false
+  }
+  for (const line of status.split('\n').filter(Boolean)) {
+    const entry = line.slice(3).replace(/\/$/u, '')
+    const isModules = line.startsWith('?? ') && path.basename(entry) === 'node_modules'
+    if (isModules && (await fs.lstat(path.join(worktreePath, entry)).then((st) => st.isSymbolicLink(), () => false))) continue
+    return true
+  }
+  return false
+}
+
 /** Deletes the task folders without a live task. Returns whether it deleted any. */
 async function sweep(folder: string, liveTasks: Set<string>): Promise<boolean> {
   let tasks: string[]
@@ -213,10 +234,7 @@ async function sweep(folder: string, liveTasks: Set<string>): Promise<boolean> {
     const worktreePath = path.join(folder, taskId)
     // Safety net: the task list read from disk may have come back empty
     // (corrupted file) — with uncommitted changes, the folder stays.
-    const dirty = await git(worktreePath, ['status', '--porcelain']).then(
-      (s) => s.length > 0,
-      () => false,
-    )
+    const dirty = await hasOwnChanges(worktreePath)
     if (dirty) {
       console.warn(`[pipeline] worktree without a task, but with uncommitted changes — kept: ${worktreePath}`)
       continue

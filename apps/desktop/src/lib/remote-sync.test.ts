@@ -15,6 +15,14 @@ describe("applySyncEvent", () => {
     expect(s.queues.a).toHaveLength(1)
   })
 
+  it("keeps the rotations and the one chosen per chat", () => {
+    const config = { rotations: [{ id: "r1", name: "Fallback", models: [{ providerId: "p", modelId: "m" }] }], sessionOverrides: { a: "r1" } }
+    const s = applySyncEvent(EMPTY_SYNC, { type: "rotation:change", config })
+    expect(s.rotation?.rotations[0].name).toBe("Fallback")
+    expect(s.rotation?.sessionOverrides.a).toBe("r1")
+    expect(EMPTY_SYNC.rotation?.rotations).toEqual([])
+  })
+
   it("ignores events that are not settings (notifications)", () => {
     const s = applySyncEvent(EMPTY_SYNC, { type: "notify:new-message", sessionId: "a", title: "t", preview: "p" } as never)
     expect(s).toBe(EMPTY_SYNC)

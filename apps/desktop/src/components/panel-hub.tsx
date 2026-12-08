@@ -7,7 +7,8 @@ import { useTheme } from "@/components/theme-provider"
 import { useWorkspace } from "@/lib/workspace-context"
 import { cn } from "@/lib/utils"
 import { mediaApi } from "@/src/lib/ipc"
-import { groupMediaByRoot } from "@/src/lib/media-groups"
+import { pickRecents } from "@/src/lib/media-recents"
+import { startMediaDrag } from "@/src/lib/media-drag"
 import { KIND_ICON } from "@/src/lib/media-kind-icon"
 import { CREATIONS } from "@/src/lib/creation-kinds"
 import { startCreation } from "@/src/lib/start-creation"
@@ -29,19 +30,19 @@ export function CreateCards() {
   return (
     <section className="flex flex-col gap-2.5">
       <SectionTitle>{t("panel.hub.create")}</SectionTitle>
-      <div className="grid grid-cols-2 gap-2 @md:grid-cols-3 @lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 @[22rem]:grid-cols-3 @2xl:grid-cols-6">
         {CREATIONS.map(({ kind, Icon, tone }) => (
           <button
             key={kind}
             type="button"
             title={t("panel.hub.createHint")}
             onClick={() => void startCreation(mode, kind, t(`panel.hub.${kind}.prompt`))}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-sidebar-border bg-card px-1 pt-3.5 pb-3 text-xs transition-colors hover:bg-sidebar-accent"
+            className="flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-xl border border-sidebar-border bg-card px-2 text-xs font-medium transition-colors hover:bg-sidebar-accent"
           >
-            <span className={cn("flex size-8 items-center justify-center rounded-lg", tone)}>
-              <Icon className="size-[17px]" />
+            <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", tone)}>
+              <Icon className="size-3.5" />
             </span>
-            {t(`panel.hub.${kind}.label`)}
+            <span className="truncate">{t(`panel.hub.${kind}.label`)}</span>
           </button>
         ))}
       </div>
@@ -58,14 +59,21 @@ function RecentTile({ entry, onOpen }: { entry: MediaEntry; onOpen: () => void }
   const KindIcon = KIND_ICON[kind]
   const preview = thumbUrl(entry, isDark)
   return (
-    <button type="button" onClick={onOpen} className="group flex min-w-0 cursor-pointer flex-col gap-1 text-left">
+    // Draggable into the composer as an attachment, like the tiles of the Media tab.
+    <button
+      type="button"
+      draggable
+      onDragStart={(event) => startMediaDrag(event, entry, isDark)}
+      onClick={onOpen}
+      className="group flex min-w-0 cursor-pointer flex-col gap-1 text-left"
+    >
       <span className="relative block aspect-square overflow-hidden rounded-xl border border-sidebar-border bg-muted/30 transition-colors group-hover:border-ring">
         {failed || !preview ? (
           <span className="flex size-full items-center justify-center text-muted-foreground">
             <ImageOff className="size-4" />
           </span>
         ) : (
-          <img src={preview} alt={entry.name ?? entry.id} loading="lazy" onError={() => setFailed(true)} className="size-full object-cover" />
+          <img src={preview} alt={entry.name ?? entry.id} loading="lazy" draggable={false} onError={() => setFailed(true)} className="size-full object-cover" />
         )}
         <span title={t(`media.kind.${kind}`)} className="absolute bottom-1 left-1 flex items-center rounded bg-background/85 px-1 py-0.5 text-foreground">
           <KindIcon className="size-3" />
@@ -77,7 +85,7 @@ function RecentTile({ entry, onOpen }: { entry: MediaEntry; onOpen: () => void }
 }
 
 /**
- * "Recent": the last pieces generated in the current mode. A piece with a tab of its own opens
+ * "Recent": the last pieces generated or modified in the current mode. A piece with a tab of its own opens
  * there (`onOpenEntry` answers false for image, video and audio, which open in a viewer right here);
  * "see all" goes to the Media tab.
  */
@@ -85,6 +93,7 @@ export function RecentMedia({ onOpenEntry, onSeeAll }: { onOpenEntry: (entry: Me
   const { t } = useTranslation()
   const { mode } = useWorkspace()
   const sessions = useSessionStore((s) => s.sessions)
+  const currentSessionId = useSessionStore((s) => s.activeIds[mode]) ?? undefined
   const [entries, setEntries] = useState<MediaEntry[]>([])
   const [preview, setPreview] = useState<MediaEntry | null>(null)
 
@@ -99,13 +108,11 @@ export function RecentMedia({ onOpenEntry, onSeeAll }: { onOpenEntry: (entry: Me
     }
   }, [])
 
+  // Last modified first, with what the open chat made or changed ahead of the rest.
   const recent = useMemo(() => {
-    const ofMode = new Set(sessions.filter((s) => s.mode === mode).map((s) => s.id))
-    const scoped = entries.filter((entry) => !entry.sessionId || ofMode.has(entry.sessionId))
-    // One tile per original piece (its versions stay behind it), the newest first.
-    const { covers } = groupMediaByRoot(scoped, scoped)
-    return [...covers].sort((a, b) => b.createdAt - a.createdAt).slice(0, RECENT_COUNT)
-  }, [entries, sessions, mode])
+    const modeSessionIds = new Set(sessions.filter((s) => s.mode === mode).map((s) => s.id))
+    return pickRecents(entries, { modeSessionIds, currentSessionId, limit: RECENT_COUNT })
+  }, [entries, sessions, mode, currentSessionId])
 
   return (
     <section className="flex flex-col gap-2.5">

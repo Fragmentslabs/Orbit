@@ -6,6 +6,7 @@ import { generateVariants, isAlwaysOnModel, toModelInput, variantLabel } from '.
 import { dataDir } from './storage'
 import { listCustomProviders, seedCustomProviders } from './custom-providers'
 import { modelRuntime } from './provider-npm'
+import { runtimeCatalogProviders } from './agent-runtimes'
 
 /**
  * Catalog of providers/models from models.dev — the same source used
@@ -134,13 +135,17 @@ export async function getCatalog(): Promise<Catalog> {
 export async function getMergedCatalog(): Promise<Catalog> {
   const catalog = await getCatalog()
   const custom = await listCustomProviders()
-  if (custom.length === 0) return catalog
+  // Agent CLIs that are installed (cli:claude-code, cli:opencode): their models come
+  // from the CLI itself, not from models.dev.
+  const runtimes = await runtimeCatalogProviders().catch(() => [])
+  if (custom.length === 0 && runtimes.length === 0) return catalog
 
   // A copy, not a write to the cache: `cached` is the whole module. Writing the
   // custom ones into it made a removed provider stay in the catalog until
   // the app restarted, and erased the distinction between catalog and local registration.
   const merged: Catalog = { ...catalog }
   for (const provider of custom) merged[provider.id] = enrichProvider(provider.id, provider)
+  for (const provider of runtimes) merged[provider.id] = provider
   return merged
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { DraftInputBridge } from "@/src/components/draft-input-bridge"
 import { PlusIcon } from "lucide-react"
 import type { ChatMessage, FilePart, SendMessageOptions } from "@shared/chat"
 import type { RemoteSendExtras } from "@shared/peers"
@@ -124,6 +125,7 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
 
   return (
     <PromptInputProvider>
+      {sessionId ? <DraftInputBridge sessionId={sessionId} /> : null}
       <SlashPalette commands={canControl ? commands : []} className="mx-auto w-full max-w-2xl">
         <div ref={composerRef} className="mx-auto w-full max-w-2xl pb-4 @container">
           {canControl && sessionId ? (
@@ -177,7 +179,11 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                   />
                 ) : null}
                 {canControl ? (
-                  <ModelPicker value={state.model} onValueChange={(m) => m && remote.selectModel(m)} hideRotationOptions />
+                  <ModelPicker
+                    value={state.model}
+                    onValueChange={(m) => m && remote.selectModel(m)}
+                    rotationSource={{ rotations: remote.rotations, selectedId: remote.rotationId, onSelect: remote.selectRotation }}
+                  />
                 ) : null}
                 {canControl && kind === "code" ? (
                   <PermissionModePicker value={state.permission} onValueChange={remote.setPermission} />

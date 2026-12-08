@@ -85,10 +85,29 @@
     "about": {
       "version": "v{{version}}",
       "intro": "O Orbit é um ambiente de trabalho para agentes de IA, criado para transformar ideias em trabalho executável. Converse, escreva código, pesquise, teste aplicações e acompanhe tarefas longas em um único lugar. Com memória, Browser integrado, ferramentas, Skills e Esteiras, o Orbit ajuda você a delegar trabalhos complexos sem perder o controle do processo.",
-      "fraglab": "A Fragments Labs é um laboratório independente de software que cria ferramentas práticas para desenvolvedores, criadores e pequenas equipes. Entre seus projetos estão ferramentas como o Orbit, o Nodara e o Fracta, cada uma criada para tornar o trabalho técnico mais acessível, automatizado e eficiente.",
       "support": "Apoie o desenvolvimento do Orbit",
       "website": "fragmentslabs.com",
-      "github": "GitHub"
+      "github": "GitHub",
+      "open": "Abrir",
+      "supportButton": "Apoiar",
+      "developedBy": "Desenvolvido por",
+      "site": "Site do Orbit",
+      "githubHint": "Fonte e problemas"
+    },
+    "sections": {
+      "alerts": "Alertas",
+      "browsing": "Navegação",
+      "browserData": "Dados do navegador",
+      "support": "Apoio",
+      "control": "Controle",
+      "test": "Testar",
+      "shortcut": "Atalho",
+      "models": "Modelos",
+      "look": "Aparência",
+      "general": "Geral",
+      "context": "Contexto",
+      "composer": "Campo de mensagem",
+      "workspace": "Área de trabalho"
     }
   },
   "system": {
@@ -121,7 +140,7 @@
         "description": "Pesquisa e navega na web: busca, lê páginas (também as que usam JavaScript) e mostra imagens de referência com a fonte."
       },
       "search": {
-        "label": "Pesquisa",
+        "label": "Web",
         "description": "Busca e lê páginas da web via HTTP. Rápido, mas não executa JavaScript."
       },
       "browser": {
@@ -989,6 +1008,18 @@
     "citationLineRange": "p. {{page}}, linhas {{from}}-{{to}}"
   },
   "usage": {
+    "plan": {
+      "title": "Plano {{name}}",
+      "used": "Esgotado",
+      "resets": "Renova em {{time}}",
+      "windows": {
+        "monthly": "Mês",
+        "fiveHour": "5 horas",
+        "sevenDay": "Semana",
+        "sevenDayOpus": "Semana · Opus",
+        "sevenDaySonnet": "Semana · Sonnet"
+      }
+    },
     "inputIn": "{{count}} de entrada",
     "outputOut": "{{count}} de saída",
     "inputLine": "Entrada: {{count}} tokens",
@@ -1272,6 +1303,9 @@
     "downloadLink": "Instale agora"
   },
   "branch": {
+    "pull": "Pull",
+    "push": "Push",
+    "syncFailed": "Falha ao sincronizar o git",
     "inUseTitle": "O branch {{branch}} está aberto em outro worktree",
     "inUseDescription": "O git não deixa o mesmo branch em duas cópias de trabalho ao mesmo tempo. Para trabalhar nele, troque este chat para aquele worktree pelo seletor de worktree, ou feche-o lá.",
     "previous": "Ramo anterior",
@@ -1700,6 +1734,60 @@
     "integrations": {
       "title": "Integrações oficiais",
       "description": "Conecte o Orbit a ferramentas oficiais do ecossistema Fragments.",
+      "catalog": {
+        "title": "Apps conectáveis",
+        "description": "Conecte o Orbit a apps conhecidos. O agente passa a usar as ferramentas de cada um.",
+        "search": "Buscar app",
+        "category": {
+          "all": "Todos",
+          "productivity": "Produtividade",
+          "coding": "Código",
+          "design": "Design"
+        },
+        "connectedGroup": "Conectados",
+        "availableGroup": "Disponíveis",
+        "none": "Nenhum app encontrado.",
+        "login": "Entrar",
+        "tools_one": "{{count}} ferramenta disponível para o agente",
+        "tools_other": "{{count}} ferramentas disponíveis para o agente",
+        "oauthNote": "Você entra pelo navegador. O Orbit nunca vê a sua senha, e as ferramentas começam pedindo permissão antes de agir.",
+        "localSteps": "Antes de conectar",
+        "examples": "Exemplos para o chat",
+        "docs": "Ver documentação",
+        "state": {
+          "connecting": "Conectando…",
+          "connected": "Conectado",
+          "needs-login": "Precisa entrar",
+          "error": "Erro",
+          "disabled": "Desativado"
+        },
+        "notion": "Busque, leia e escreva páginas e bancos de dados",
+        "notionPrompts": [
+          "Resuma as páginas editadas esta semana",
+          "Crie uma página de reunião com estas notas"
+        ],
+        "linear": "Encontre, crie e atualize issues e projetos",
+        "linearPrompts": [
+          "Quais issues estão atribuídas a mim?",
+          "Crie uma issue para este bug com os passos para reproduzir"
+        ],
+        "supabase": "Inspecione projetos, tabelas e logs",
+        "supabasePrompts": [
+          "Liste as tabelas do meu projeto",
+          "Mostre os erros dos logs da última hora"
+        ],
+        "figma-desktop": "Leia layout, variáveis e capturas do arquivo aberto",
+        "figma-desktopPrompts": [
+          "Monte um componente a partir do frame selecionado",
+          "Liste as variáveis de cor deste arquivo"
+        ],
+        "figma-desktopSteps": [
+          "Abra o app do Figma e entre na conta. O servidor exige um assento Dev ou Full em um plano pago.",
+          "Abra um arquivo de design de um projeto de equipe, não de Rascunhos.",
+          "Ative \"Enable desktop MCP server\" na paleta de comandos.",
+          "Deixe o Figma aberto enquanto o agente usa."
+        ]
+      },
       "nodaraDescription": "Controle dispositivos Android pelo Orbit usando MCP.",
       "download": "Baixar {{name}}",
       "beta": "Beta",
@@ -1935,28 +2023,14 @@
     "modes": [
       {
         "id": "search",
-        "label": "Pesquisa",
+        "label": "Web",
         "modes": [
           "Chat",
           "Código"
         ],
-        "description": "Busca e lê páginas da web via HTTP.",
-        "detail": "Adiciona as ferramentas websearch e webfetch ao agente. Rápido e eficiente para consultar documentação, APIs e informações públicas. Não executa JavaScript — ideal para conteúdo estático.",
+        "description": "Pesquisa e navega na web: busca, lê páginas (também as que usam JavaScript) e mostra imagens com a fonte.",
+        "detail": "Um botão só para a web. O agente começa pelo mais barato — busca e leitura de páginas — e só abre o navegador para páginas que precisam de JavaScript ou para buscar imagens. No chat vale para os dois jeitos; no código fica a busca e a leitura de páginas, e o navegador do painel lateral é outra coisa.",
         "combo": [
-          "Browser",
-          "Thinking"
-        ]
-      },
-      {
-        "id": "browser",
-        "label": "Browser",
-        "modes": [
-          "Chat"
-        ],
-        "description": "Navega em páginas como um browser real.",
-        "detail": "Abre o painel direito com um navegador completo. Executa JavaScript, ideal para SPAs, formulários e páginas dinâmicas. O agente pode navegar, clicar, preencher campos e tirar screenshots.",
-        "combo": [
-          "Pesquisa",
           "Thinking"
         ]
       },
@@ -1970,8 +2044,7 @@
         "description": "Raciocínio estendido do modelo.",
         "detail": "Ativa o modo reasoning/thinking do modelo (quando suportado). O modelo \"pensa\" antes de responder, resultando em respostas mais profundas e bem fundamentadas. Consome mais tokens e tempo.",
         "combo": [
-          "Pesquisa",
-          "Browser",
+          "Web",
           "Loop"
         ]
       },
@@ -2007,8 +2080,7 @@
         "description": "Workers efêmeros em background para tarefas paralelas.",
         "detail": "Adiciona a ferramenta subagent ao agente. Quando ele identifica subtarefas independentes, pode delegá-las a workers efêmeros que rodam em background com o modelo configurado. Os workers são descartados ao fim da tarefa — não aparecem na sidebar. No modo Orquestra, este toggle também é o que libera o orquestrador a delegar pesquisa durante o planejamento: sem ele, ele investiga o projeto sozinho, lendo os arquivos.",
         "combo": [
-          "Loop",
-          "Orquestra"
+          "Loop"
         ]
       },
       {
@@ -2018,10 +2090,7 @@
           "Código"
         ],
         "description": "Planeja e divide o trabalho em workers persistentes — quando o pedido pede isso.",
-        "detail": "O orquestrador primeiro decide o que o pedido é: dúvida simples ele responde na hora (e pode oferecer \"quer que eu implemente?\"), ambiguidade que mudaria a divisão ele pergunta, e só trabalho de verdade vira plano. Ao planejar, ele lê o projeto e registra as subtarefas, com dependências quando a ordem importa (testes depois da funcionalidade, por exemplo), e propõe o plano para sua aprovação. Cada tarefa vira uma sessão filha persistente, em modo código, rodando com o modelo worker — até 4 ao mesmo tempo. Na engrenagem você escolhe o comportamento dele depois de dividir: Só orquestrar (roda e sintetiza), Acompanhar (revisa cada worker ao terminar, olhando o diff, pede ajustes e cria workers extras, dentro do limite de ajustes por worker) ou Rigoroso (ainda roda as verificações do projeto antes de aceitar). Também dá para isolar cada worker num worktree próprio e deixar o orquestrador juntar tudo no fim. Nas mensagens seguintes ele continua enxergando os workers da conversa e pode continuar a conversa de um deles em vez de criar outro.",
-        "combo": [
-          "Subagentes"
-        ]
+        "detail": "O orquestrador primeiro decide o que o pedido é: dúvida simples ele responde na hora (e pode oferecer \"quer que eu implemente?\"), ambiguidade que mudaria a divisão ele pergunta, e só trabalho de verdade vira plano. Ao planejar, ele lê o projeto e registra as subtarefas, com dependências quando a ordem importa (testes depois da funcionalidade, por exemplo), e propõe o plano para sua aprovação. Cada tarefa vira uma sessão filha persistente, em modo código, rodando com o modelo worker — até 4 ao mesmo tempo. Na engrenagem você escolhe o comportamento dele depois de dividir: Só orquestrar (roda e sintetiza), Acompanhar (revisa cada worker ao terminar, olhando o diff, pede ajustes e cria workers extras, dentro do limite de ajustes por worker) ou Rigoroso (ainda roda as verificações do projeto antes de aceitar). Também dá para isolar cada worker num worktree próprio e deixar o orquestrador juntar tudo no fim. Nas mensagens seguintes ele continua enxergando os workers da conversa e pode continuar a conversa de um deles em vez de criar outro."
       },
       {
         "id": "loop",
@@ -2046,7 +2115,7 @@
         "detail": "Bloqueia ferramentas de escrita (write, edit, bash). O agente apenas lê o código e produz um plano de implementação detalhado. Útil para revisão e planejamento antes de executar alterações.",
         "combo": [
           "Thinking",
-          "Pesquisa"
+          "Web"
         ]
       },
       {
@@ -2075,11 +2144,10 @@
       {
         "label": "Pesquisa aprofundada",
         "items": [
-          "Pesquisa",
-          "Browser",
+          "Web",
           "Thinking"
         ],
-        "description": "Ative Pesquisa + Browser + Thinking juntos. O agente searching, navega em páginas complexas e raciocina profundamente sobre o que encontrou. Ideal para investigar tópicos técnicos, comparar documentações ou fazer análise competitiva."
+        "description": "Ative Web + Thinking juntos. O agente pesquisa, navega em páginas complexas e raciocina profundamente sobre o que encontrou. Ideal para investigar tópicos técnicos, comparar documentações ou fazer análise competitiva."
       },
       {
         "label": "Refinamento automático",
@@ -2090,21 +2158,13 @@
         "description": "Loop + Thinking: o agente revisa o próprio resultado com raciocínio estendido, identificando gaps e refinando até o objetivo ser atingido. Excelente para gerar código robusto, testes completos ou documentação detalhada."
       },
       {
-        "label": "Workers em múltiplas frentes",
-        "items": [
-          "Orquestra",
-          "Subagentes"
-        ],
-        "description": "Orquestra + Subagentes: libera delegação nos dois níveis. No planejamento, o orquestrador pode acionar subagentes para pesquisar antes de dividir (sem o toggle, ele lê o projeto sozinho). E ele passa a poder dar subagentes próprios a um worker, quando a tarefa é ampla demais para um só."
-      },
-      {
         "label": "Planejamento cuidadoso",
         "items": [
           "Modo Plano",
           "Thinking",
-          "Pesquisa"
+          "Web"
         ],
-        "description": "Modo Plano + Thinking + Pesquisa: antes de qualquer alteração, o agente pesquisa documentação, raciocina profundamente e produz um plano detalhado de implementação sem modificar arquivos. Aprove o plano e depois execute com as ferramentas normais."
+        "description": "Modo Plano + Thinking + Web: antes de qualquer alteração, o agente pesquisa documentação, raciocina profundamente e produz um plano detalhado de implementação sem modificar arquivos. Aprove o plano e depois execute com as ferramentas normais."
       },
       {
         "label": "Código com segurança",
@@ -2143,10 +2203,12 @@
     },
     "behavior": {
       "title": "Como eu falo",
+      "styleTitle": "Estilo",
+      "noteTitle": "Ajuste",
       "styles": {
         "default": {
           "label": "Padrão",
-          "hint": "Equilibrado, sem enfeite"
+          "hint": "Simples e proativo"
         },
         "direct": {
           "label": "Direto",
@@ -2162,13 +2224,14 @@
         }
       },
       "notePlaceholder": "Ex.: quando for assunto de interface, seja ainda mais curto.",
-      "noteHint": "Uma frase que você diria a um colega novo. Vale mais que o estilo acima.",
+      "noteHint": "Uma instrução extra sobre como eu respondo, como tamanho ou tom. Vale mais que o estilo.",
       "showPrompt": "Ver o texto exato que eu leio",
       "promptEmpty": "Sem instrução de estilo — o padrão do Orbit.",
       "promptHint": "Em inglês, porque é literalmente o que entra no meu prompt. Só leitura."
     },
-    "defaultModel": "Modelo padrão",
     "subagentModel": "Modelo dos workers",
+    "subagentModelHint": "Executa as tarefas que os subagentes recebem.",
+    "orchestraModelHint": "Planeja e divide o trabalho da orquestra.",
     "orchestraModel": "Modelo de orquestra",
     "sameAsDefault": "Mesmo que padrão",
     "sameAsMainModel": "Mesmo que o modelo principal",
@@ -2180,18 +2243,6 @@
     "noModelsFound": "Nenhum modelo encontrado.",
     "configureProvider": "Configurar um provedor",
     "manageProviders": "Gerenciar provedores",
-    "activeModes": "Modos ativos por padrão",
-    "modes": {
-      "simple": "Simples",
-      "brain": "Memória",
-      "thinking": "Thinking",
-      "search": "Pesquisa",
-      "vision": "Visão",
-      "browser": "Browser",
-      "plan": "Modo Plano",
-      "subagents": "Subagentes",
-      "orchestra": "Orquestra"
-    },
     "context": {
       "title": "Injeção de contexto",
       "off": {
@@ -2352,6 +2403,8 @@
       "right": "Direita"
     },
     "bottomModes": {
+      "preview": "Pré-visualização",
+      "previewPlaceholder": "Pergunte qualquer coisa...",
       "title": "Modos na barra inferior",
       "hint": "Quais modos aparecem como toggles abaixo do input. O menu \"+\" sempre mostra todos.",
       "entry": "Modos e exibição",
@@ -2391,6 +2444,57 @@
     }
   },
   "providers": {
+    "kind": { "plan": "Plano", "api": "API", "local": "Local" },
+    "home": {
+      "description": "De onde vêm os modelos que o Orbit usa.",
+      "connected": "Conectados · {{count}}",
+      "add": "Adicionar provedor",
+      "ready": "Pronto",
+      "attention": "Precisa de atenção",
+      "models_one": "{{count}} modelo",
+      "models_other": "{{count}} modelos",
+      "plan": { "title": "Usar minha assinatura", "description": "Claude, Codex, Gemini, Grok e OpenCode. Sem custo extra por token.", "action": "Escolher" },
+      "api": { "title": "Colar uma chave de API", "description": "OpenAI, Anthropic, OpenRouter e mais de 100 outros. Você paga pelo uso.", "action": "Buscar" },
+      "local": { "title": "Rodar no meu computador", "description": "Ollama, LM Studio e servidores compatíveis. Grátis e privado.", "action": "Detectar" }
+    },
+    "firstRun": {
+      "title": "Como você quer usar os modelos?",
+      "description": "Escolha um caminho para começar. Você pode adicionar os outros depois.",
+      "plan": { "title": "Já pago um plano", "description": "Use sua assinatura do Claude, ChatGPT, Gemini ou Grok. Sem custo extra por token." },
+      "api": { "title": "Tenho uma chave de API", "description": "Cole a chave da OpenAI, Anthropic, OpenRouter ou outro. Você paga pelo uso." },
+      "local": { "title": "Quero rodar no meu computador", "description": "Ollama ou LM Studio. Grátis e privado, mas depende da sua máquina." }
+    },
+    "add": {
+      "plan": { "title": "Usar minha assinatura", "description": "O Orbit usa o programa oficial de cada serviço, com o seu login. Ele nunca lê nem guarda a sua credencial." },
+      "api": {
+        "title": "Colar uma chave de API",
+        "description": "Escolha o provedor e cole a sua chave. Ela fica neste computador.",
+        "search": "Buscar entre {{count}} provedores",
+        "popular": "Mais usados",
+        "notListed": "Não está na lista? Adicione o seu próprio endpoint."
+      },
+      "local": { "title": "Rodar no meu computador", "description": "O Orbit procura os servidores mais comuns neste computador, ou você adiciona um à mão." }
+    },
+    "detail": {
+      "nativeTools": {
+        "label": "Ferramentas do agente",
+        "removed": "Só as ferramentas do Orbit",
+        "gated": "Só as ferramentas do Orbit. Comandos e edições do próprio agente são recusados."
+      },
+      "models_one": "{{count}} modelo",
+      "models_other": "{{count}} modelos",
+      "context": "{{size}} de contexto",
+      "priceHint": "Preço por milhão de tokens: entrada / saída",
+      "images": "Imagens",
+      "reasoning": "Raciocínio",
+      "tools": "Ferramentas",
+      "levels": "Níveis",
+      "check": "Verificar de novo",
+      "planNote": "Incluído no seu plano. O que aparece aqui é o que o próprio programa informa.",
+      "technical": "Detalhes técnicos",
+      "version": "Versão",
+      "path": "Local"
+    },
     "title": "Provedores de IA",
     "description": "Adicione chaves de API para habilitar provedores. As chaves ficam salvas apenas neste computador.",
     "connected": "Conectado",
@@ -2466,7 +2570,41 @@
       "thinkingNone": "Nunca reenviar",
       "add": "Adicionar provedor"
     },
-    "loadError": "Falha ao carregar provedores. Verifique sua conexão e tente novamente."
+    "loadError": "Falha ao carregar provedores. Verifique sua conexão e tente novamente.",
+    "runtime": {
+      "codeHint": "Depois de entrar, a página do Google mostra um código. Cole aqui o código, ou o endereço inteiro da página.",
+      "codeSent": "Código enviado. Esperando o login terminar...",
+      "codePlaceholder": "Código de autorização",
+      "codeSend": "Enviar",
+      "confirmCode": "Confirme este código na página que abriu. Se ela não abriu, use o botão abaixo.",
+      "openPage": "Abra esta página para entrar.",
+      "openPageButton": "Abrir a página",
+      "problem": "Não funciona",
+      "viewModels": "Ver modelos",
+      "termsLabel": "Termos de uso do plano",
+      "title": "Assinaturas (CLI)",
+      "description": "Use um plano que você já tem, pelo CLI oficial. O Orbit abre o CLI neste computador e nunca lê nem guarda o seu token.",
+      "none": "Nenhum CLI de assinatura corresponde à busca.",
+      "notFound": "O {{name}} não foi encontrado neste computador.",
+      "version": "Versão {{version}}",
+      "models": "{{count}} modelos",
+      "freeModels": "{{count}} modelos gratuitos, sem login",
+      "ready": "Pronto",
+      "signInNeeded": "Falta entrar",
+      "updateRequired": "Atualização necessária",
+      "notInstalled": "Não instalado",
+      "signIn": "Entrar",
+      "waitingBrowser": "Aguardando o navegador…",
+      "recheck": "Verificar de novo",
+      "installWith": "Instale e depois verifique de novo:",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "updateHint": "O {{name}} instalado é antigo demais. O Orbit precisa da versão {{minVersion}} ou mais nova. Atualize o CLI e verifique de novo.",
+      "signInHint": "Uma página do navegador abre para você entrar. O CLI guarda o login; o Orbit nunca o vê.",
+      "signInOutside": "Entre no {{name}} em um terminal e verifique de novo.",
+      "signInFailed": "O login não terminou: {{message}}",
+      "claudeTerms": "A Anthropic permite um plano Claude no próprio CLI para o seu uso pessoal. Para atender outras pessoas, use uma chave de API."
+    }
   },
   "media": {
     "searchPlaceholder": "Buscar por nome ou tarefa",
@@ -2554,6 +2692,7 @@
     "losses": "Será perdido: {{items}}."
   },
   "worktree": {
+    "switchFailed": "Não foi possível trocar de worktree",
     "title": "Worktree",
     "main": "Principal",
     "currentTitle": "Worktree deste chat: {{name}}",
@@ -3870,7 +4009,9 @@
     "exportPng": "Imagens PNG",
     "exportFailed": "Não foi possível exportar o design.",
     "exportAll": "Tudo",
-    "exportSelection": "Seleção (prancheta selecionada)",
+    "exportSelection": "Seleção (pranchetas selecionadas)",
+    "exportHtml": "HTML (um arquivo por prancheta)",
+    "gridLines": "Linhas de grade",
     "layersHide": "Ocultar",
     "layersShow": "Mostrar",
     "ctx": {
@@ -3884,6 +4025,8 @@
       "referenceCanvas": "Referenciar canvas no chat",
       "copyFrame": "Copiar frame",
       "delete": "Excluir",
+      "deleteFrame": "Excluir frame",
+      "deleteFrames": "Excluir {{count}} frames",
       "group": "Agrupar",
       "autoLayout": "Auto layout",
       "moveUp": "Mover para cima",
@@ -3922,6 +4065,7 @@
     "showInspector": "Mostrar o painel de propriedades",
     "hideLayers": "Esconder o painel de camadas",
     "showLayers": "Mostrar o painel de camadas",
+    "agentWorking": "O agente está trabalhando…",
     "resizeInspector": "Arraste para redimensionar o painel; duplo clique volta ao tamanho padrão",
     "saveFailed": "Não foi possível salvar: {{error}}",
     "inspector": {
@@ -4083,7 +4227,7 @@
     "textTitlePlaceholder": "Título (ex.: Ata da reunião de 12/03)",
     "textPlaceholder": "Cole aqui o trecho que a conversa deve poder consultar",
     "textHint": "O texto é paginado e lido sob demanda, como qualquer outra fonte — colar direto no chat manteria tudo no contexto a cada turno.",
-    "siteHint": "A página é baixada e guardada como texto: uma fotografia do momento, para a citação continuar valendo mesmo que o site mude.",
+    "githubHint": "A página é baixada e guardada como texto: uma fotografia do momento, para a citação continuar valendo mesmo que o site mude.",
     "viewerEmpty": "Clique numa citação da conversa para abrir o trecho aqui.",
     "viewerMissing": "A fonte {{id}} não está mais nesta conversa — foi removida, ou movida para outra área. Procure o arquivo na aba Fontes.",
     "movedFrom": "era {{id}}",
@@ -4360,6 +4504,13 @@
     "callUnavailable": "Ligue a fala e o ditado em Preferências → Voz para falar com o Orbit."
   },
   "overlaySettings": {
+    "modes": {
+      "title": "Modos",
+      "description": "O painel tem os próprios modos: ele não usa os modos dos seus chats.",
+      "web": { "title": "Web", "description": "Pesquisa e navega na web para responder." },
+      "memory": { "title": "Memória", "description": "Usa o que o Orbit já sabe sobre você." },
+      "computer": { "title": "Computador", "description": "Deixa o agente ver e operar outros apps (exige o controle ligado em Computador)." }
+    },
     "title": "Overlay",
     "description": "O painel do atalho global.",
     "shortcut": {
@@ -4373,10 +4524,6 @@
       "text": "Campo de texto",
       "call": "Modo chamada",
       "needsVoice": "Para abrir falando, ligue a fala e o ditado em Preferências → Voz."
-    },
-    "persona": {
-      "title": "Persona",
-      "description": "A persona animada no lugar do ícone."
     },
     "opacity": {
       "title": "Transparência",
@@ -4394,13 +4541,16 @@
       "off": "Desligado: a imagem só vai ao modelo se ele enxergar.",
       "needsModel": "Escolha um modelo de visão para o Orbit conseguir olhar a tela.",
       "model": "Modelo de visão",
+      "modelHint": "Lê a tela e devolve o que viu em texto. Só modelos com visão.",
       "none": "Nenhum",
       "textOnly": "Este modelo não vê imagens. Ligue o modo visão e escolha um modelo de visão para o Orbit conseguir olhar a tela.",
       "viaVision": "Este modelo não vê imagens — a tela será lida pelo modelo de visão."
     },
     "prerequisites": {
       "title": "Pré-requisitos",
-      "hint": "O que estiver desligado o agente diz que não consegue fazer, em vez de inventar.",
+      "hint": "O que os modos ligados precisam. O que faltar, o agente diz que não consegue fazer, em vez de inventar.",
+      "needsVisionModel": "escolha um modelo de visão acima",
+      "needsComputer": "ligue o controle em Computador",
       "screen": "Ver a tela",
       "screenModel": "modelo com visão",
       "screenVision": "modo visão",
@@ -4542,8 +4692,6 @@
     "retry": "Tentar de novo",
     "reload": "Recarregar",
     "toggleList": "Lista de slides",
-    "showList": "Mostrar a lista de slides",
-    "hideList": "Ocultar a lista de slides",
     "toggleNotes": "Notas do apresentador",
     "previous": "Slide anterior",
     "next": "Próximo slide",
@@ -4623,6 +4771,29 @@
     "noSkillsInFilter": "Nenhuma skill neste filtro."
   },
   "peers": {
+    "git": {
+      "view_files": "Arquivos",
+      "view_git": "Git",
+      "tab_changes": "Alterações",
+      "tab_history": "Commits",
+      "refresh": "Atualizar",
+      "clean": "Nenhuma alteração na árvore de trabalho.",
+      "noCommits": "Ainda não há commits.",
+      "noFolder": "Este chat não tem pasta de projeto.",
+      "notRepo": "Esta pasta não é um repositório git naquele computador.",
+      "noPatch": "Nenhuma alteração em texto para mostrar.",
+      "truncated": "O diff foi cortado no limite de tamanho.",
+      "commit": "Commitar tudo",
+      "commitPlaceholder": "Mensagem do commit",
+      "pushed": "enviado",
+      "local": "local",
+      "loadMore": "Carregar mais",
+      "status_added": "novo",
+      "status_modified": "alterado",
+      "status_deleted": "removido",
+      "status_untracked": "novo",
+      "status_renamed": "renomeado"
+    },
     "title": "Conectar dispositivos",
     "description": "Pareie um celular ou outro computador desta rede.",
     "tabPhone": "Celular",
@@ -4681,6 +4852,11 @@
       "expires": "Expira em {{seconds}}s"
     },
     "env": {
+      "banner": "Controlando {{name}}",
+      "level_control": "Controle total",
+      "level_canSend": "Ver e enviar",
+      "level_viewOnly": "Somente leitura",
+      "backToLocal": "Voltar a este computador",
       "local": "Este computador",
       "connect": "Conectar dispositivos…",
       "label": "Ambiente",
@@ -4712,6 +4888,13 @@
       "sendError": "Não foi possível enviar: {{error}}",
       "pickFolder": "Escolher pasta em {{name}}",
       "useFolder": "Usar esta pasta",
+      "folderHome": "Início",
+      "folderRecent": "Recentes",
+      "folderPlaces": "Locais",
+      "folderFilter": "Filtrar pastas",
+      "folderPath": "Caminho em {{name}}",
+      "folderHidden": "Mostrar pastas ocultas",
+      "folderNoMatch": "Nenhuma pasta corresponde.",
       "noFolder": "Escolher pasta do projeto",
       "attachmentsTooBig": "Os anexos são grandes demais para enviar a outro computador (cerca de 1,3 MB no total).",
       "newRoutine": "Nova rotina em {{name}}"

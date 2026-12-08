@@ -148,6 +148,8 @@ export interface DesignQuote {
   label?: string
   text?: string
   html?: string
+  designId?: string
+  imageSrc?: string
 }
 
 /**
