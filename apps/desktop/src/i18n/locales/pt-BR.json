@@ -4057,6 +4057,7 @@
     "showInspector": "Mostrar o painel de propriedades",
     "hideLayers": "Esconder o painel de camadas",
     "showLayers": "Mostrar o painel de camadas",
+    "agentWorking": "O agente está trabalhando…",
     "resizeInspector": "Arraste para redimensionar o painel; duplo clique volta ao tamanho padrão",
     "saveFailed": "Não foi possível salvar: {{error}}",
     "inspector": {
@@ -4111,7 +4112,6 @@
       },
       "sizing": {
         "fixed": "Fix",
-    "agentWorking": "O agente está trabalhando…",
         "fill": "Fill",
         "hug": "Hug"
       },

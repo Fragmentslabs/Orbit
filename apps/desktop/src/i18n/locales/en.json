@@ -4031,6 +4031,7 @@
     "showInspector": "Show the properties panel",
     "hideLayers": "Hide the layers panel",
     "showLayers": "Show the layers panel",
+    "agentWorking": "The agent is working…",
     "resizeInspector": "Drag to resize the panel; double-click restores the default size",
     "saveFailed": "Could not save: {{error}}",
     "inspector": {
@@ -4059,7 +4060,6 @@
       "padding": "Padding",
       "margin": "Margin",
       "typography": "Typography",
-    "agentWorking": "The agent is working…",
       "fontSize": "Size/weight",
       "lineHeight": "Line height",
       "letterSpacing": "Letter spacing",
