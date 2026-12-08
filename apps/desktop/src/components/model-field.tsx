@@ -113,13 +113,15 @@ export function ModelField({
           <ModelSelectorInput placeholder={t("preferences.searchModels")} />
           <ModelSelectorList>
             {nullLabel && (
+              <ModelSelectorGroup>
               <ModelSelectorItem
                 onSelect={() => { onChange(null); setOpen(false) }}
                 value={nullLabel}
-                className={!value ? "bg-primary/10" : undefined}
+                selected={!value}
               >
                 <span className="text-muted-foreground">{nullLabel}</span>
               </ModelSelectorItem>
+              </ModelSelectorGroup>
             )}
             <ModelSelectorEmpty>{t("preferences.noModelsFound")}</ModelSelectorEmpty>
             {groups.map(({ provider, models }) => (
@@ -132,11 +134,7 @@ export function ModelField({
                       setOpen(false)
                     }}
                     value={`${provider.name} ${model.name} ${model.id}`}
-                    className={
-                      value?.providerId === provider.id && value.modelId === model.id
-                        ? "bg-primary/10"
-                        : undefined
-                    }
+                    selected={value?.providerId === provider.id && value.modelId === model.id}
                   >
                     <ModelSelectorLogo provider={provider.id} />
                     <ModelSelectorName>{model.name}</ModelSelectorName>
@@ -174,6 +172,8 @@ export function ModelField({
       </ModelSelector>
       {action}
       </div>
+  )
+
   if (Icon && stacked) {
     return (
       <SettingCard icon={Icon} title={label} description={description}>
@@ -182,8 +182,6 @@ export function ModelField({
       </SettingCard>
     )
   }
-
-  )
 
   if (Icon) {
     return (

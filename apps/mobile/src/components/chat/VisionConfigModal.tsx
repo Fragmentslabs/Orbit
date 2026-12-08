@@ -10,6 +10,7 @@ import { getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
 import { hslToRgba } from '~/lib/theme'
 import { CatalogModelList } from './CatalogModelList'
+import { SelectedRing } from '~/components/ui/selected-ring'
 
 interface VisionConfigModalProps {
   visible: boolean
@@ -95,6 +96,7 @@ function VisionConfigSheet({
           >
             <Eye size={16} color={tokens.primary} />
             <Text style={[s.disabledText, { color: tokens.foreground }]}>{t('visionConfig.disabled')}</Text>
+            {!visionModel && <SelectedRing color={tokens.primary} />}
             {!visionModel && <Check size={16} color={tokens.primary} />}
           </Pressable>
 

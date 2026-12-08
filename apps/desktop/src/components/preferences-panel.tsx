@@ -4,8 +4,6 @@ import {
   Bot,
   Brain,
   Network,
-  ChevronDown,
-  FileSearch,
   FolderIcon,
   MessageCircle,
   PenLine,
@@ -13,14 +11,13 @@ import {
   Lightbulb,
 } from "lucide-react"
 import { SettingRow, SettingSegment, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
-import { Button } from "@/components/ui/button"
 import { ModelField } from "@/src/components/model-field"
 import { ThinkingMenu } from "@/src/components/thinking-menu"
 import { GeneralSettings } from "@/src/components/general-settings"
 import { PermissionRulesPanel, PermissionRulesRow } from "@/src/components/permission-rules-section"
 import { WorktreeSettings } from "@/src/components/worktree-settings"
 import { useAppSettings } from "@/src/stores/app-settings"
-import { PERSONA_NOTE_MAX, personaPromptLines, type PersonaStyle } from "@shared/persona"
+import { PERSONA_NOTE_MAX, type PersonaStyle } from "@shared/persona"
 import { useProviderStore } from "@/src/stores/provider-store"
 import { useModelModePrefs } from "@/src/stores/model-mode-prefs"
 import type { BrainContextMode, SkillHintsMode } from "@/src/stores/brain-prefs"
@@ -208,18 +205,12 @@ const PERSONA_OPTIONS: PersonaStyle[] = ["default", "direct", "mentor", "technic
  *
  * The adjustment is a COMPLEMENT, not an edit of the prompt: the text the model reads lives
  * in English in the shared package, and the user writes in their language a
- * sentence that is added to the style. The "see the exact text" shows the literal, read-
- * only — whoever wants to check can check, and nobody breaks the identity without
- * noticing.
+ * sentence that is added to the style.
  */
 function BehaviorSection() {
   const { t } = useTranslation()
   const persona = useAppSettings((s) => s.settings.persona)
   const update = useAppSettings((s) => s.update)
-  const [showPrompt, setShowPrompt] = useState(false)
-  // Chat composition (style + adjustment); in code one more line of register
-  // calibration enters that is not worth showing here.
-  const exact = personaPromptLines(persona.style, persona.note, "chat").join("\n\n")
 
   return (
     <SettingsSection title={t("preferences.behavior.title")}>
@@ -251,22 +242,6 @@ function BehaviorSection() {
           className="w-full resize-none rounded-md border border-input bg-transparent px-2.5 py-2 text-xs leading-relaxed outline-none transition-colors placeholder:text-muted-foreground/60 focus-visible:border-ring"
         />
       </div>
-
-      {/* Only when there is something to show: the default style with no adjustment sends no extra text. */}
-      {exact && (
-        <>
-          <SettingRow icon={FileSearch} title={t("preferences.behavior.showPrompt")} description={t("preferences.behavior.promptHint")}>
-            <Button variant="outline" size="sm" aria-expanded={showPrompt} onClick={() => setShowPrompt((v) => !v)}>
-              <ChevronDown className={`size-3.5 transition-transform ${showPrompt ? "rotate-180" : ""}`} />
-            </Button>
-          </SettingRow>
-          {showPrompt && (
-            <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/30 p-3 font-mono text-[10px] leading-relaxed text-muted-foreground">
-              {exact}
-            </pre>
-          )}
-        </>
-      )}
     </SettingsSection>
   )
 }

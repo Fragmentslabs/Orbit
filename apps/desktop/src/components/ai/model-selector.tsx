@@ -1,7 +1,7 @@
 "use client"
 
 import { useTranslation } from "react-i18next"
-import { Terminal } from "lucide-react"
+import { CheckIcon, Terminal } from "lucide-react"
 import { isRuntimeProviderId, runtimeLogoId } from "@shared/agent-runtimes"
 import type { ComponentProps, ReactNode } from "react"
 import {
@@ -100,9 +100,18 @@ export type ModelSelectorGroupProps = ComponentProps<typeof CommandGroup>
 
 export const ModelSelectorGroup = (props: ModelSelectorGroupProps) => <CommandGroup {...props} />
 
-export type ModelSelectorItemProps = ComponentProps<typeof CommandItem>
+export type ModelSelectorItemProps = ComponentProps<typeof CommandItem> & { selected?: boolean }
 
-export const ModelSelectorItem = (props: ModelSelectorItemProps) => <CommandItem {...props} />
+/** `selected`: ghost outline with a faint primary fill and a check on the right — the pattern for every picker row. */
+export const ModelSelectorItem = ({ selected, className, children, ...props }: ModelSelectorItemProps) => (
+  <CommandItem
+    className={cn(selected && "bg-primary/8 ring-1 ring-inset ring-primary/35", className)}
+    {...props}
+  >
+    {children}
+    {selected && <CheckIcon className="ml-auto size-3.5 shrink-0 text-primary" />}
+  </CommandItem>
+)
 
 export type ModelSelectorShortcutProps = ComponentProps<typeof CommandShortcut>
 
@@ -288,7 +297,7 @@ export default function ModelSelectorDemo() {
                         setOpen(false)
                       }}
                       value={model.id}
-                      className={selectedModel === model.id ? "bg-primary/10" : undefined}
+                      selected={selectedModel === model.id}
                     >
                       <ModelSelectorLogo provider={model.chefSlug} />
                       <ModelSelectorName>{model.name}</ModelSelectorName>

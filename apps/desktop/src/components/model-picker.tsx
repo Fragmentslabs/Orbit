@@ -44,6 +44,7 @@ const MAX_MODELS_PER_PROVIDER = 40
  * the selection comes from props, the session recents are hidden and `filter` can
  * restrict the listed models (e.g. vision only, tool_call only).
  */
+
 export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenChangeProp, hideTrigger, triggerClassName, value, onValueChange, filter, nullLabel, hideRotationOptions, rotationSource }: {
   sessionId?: string
   /** External control of the dialog (used by the quick settings menu) */
@@ -227,17 +228,19 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
           <ModelSelectorList>
             <ModelSelectorEmpty>{t("preferences.noModelsFound")}</ModelSelectorEmpty>
             {nullLabel && (
+              <ModelSelectorGroup>
               <ModelSelectorItem
                 onSelect={() => {
                   onValueChange?.(null)
                   onOpenChange(false)
                 }}
                 value="__none__"
-                className={selected === null ? "bg-primary/10" : undefined}
+                selected={selected === null}
               >
                 <XIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 <ModelSelectorName>{nullLabel}</ModelSelectorName>
               </ModelSelectorItem>
+              </ModelSelectorGroup>
             )}
             {(rotationSource || (!controlled && !remoteEnv)) && !hideRotationOptions && rotations.length > 0 && (
               <ModelSelectorGroup heading={t("modelPicker.rotation")}>
@@ -255,7 +258,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
                         onOpenChange(false)
                       }}
                       value={`${rotation.name} ${t("modelPicker.rotation")}`}
-                      className={isSelectedRotation ? "bg-primary/10" : undefined}
+                      selected={isSelectedRotation}
                     >
                       <ListRestartIcon className="size-3.5 shrink-0 text-muted-foreground" />
                       <span className="flex min-w-0 flex-1 flex-col">
@@ -281,11 +284,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
                     key={`recent-${recent.providerId}/${recent.modelId}`}
                     onSelect={() => pick(recent.providerId, recent.modelId)}
                     value={[provider.name, model.name, model.id, RECENT_MARK].join(SEARCH_SEPARATOR)}
-                    className={
-                      selected?.providerId === recent.providerId && selected.modelId === recent.modelId
-                        ? "bg-primary/10"
-                        : undefined
-                    }
+                    selected={selected?.providerId === recent.providerId && selected.modelId === recent.modelId}
                   >
                     <ModelSelectorLogo provider={recent.providerId} />
                     <span className="flex min-w-0 flex-1 flex-col">
@@ -351,11 +350,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
                     key={`${provider.id}/${model.id}`}
                     onSelect={() => pick(provider.id, model.id)}
                     value={[provider.name, model.name, model.id].join(SEARCH_SEPARATOR)}
-                    className={
-                      selected?.providerId === provider.id && selected.modelId === model.id
-                        ? "bg-primary/10"
-                        : undefined
-                    }
+                    selected={selected?.providerId === provider.id && selected.modelId === model.id}
                   >
                     <ModelSelectorLogo provider={provider.id} />
                     <ModelSelectorName>{model.name}</ModelSelectorName>

@@ -6,6 +6,7 @@ import { getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
 import { hslToRgba } from '~/lib/theme'
 import type { ModelVariant } from '@orbit/shared'
+import { SelectedRing } from '~/components/ui/selected-ring'
 
 interface Props {
   variants: ModelVariant[]
@@ -53,6 +54,7 @@ export function ReasoningPicker({ variants, selected, onSelect }: Props) {
                     <Text style={[s.itemDesc, { color: tokens.mutedForeground }]}>{variant.description}</Text>
                   ) : null}
                 </View>
+                {selectedId && <SelectedRing color={tokens.primary} />}
                 {selectedId && <Check size={15} color={tokens.primary} />}
               </Pressable>
             )

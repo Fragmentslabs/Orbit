@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '~/components/ui/bottom-sheet'
 import { useAgentsStore } from '~/stores/agents-store'
 import { BUILTIN_AGENTS, agentView, userAgentView, type AgentView } from '~/lib/agent-view'
-import { getThemeTokens } from '~/lib/theme-tokens'
+import { withAlpha, getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
 import { tint } from '~/components/list/parts'
+import { SelectedRing } from '~/components/ui/selected-ring'
 
 /** The square that carries an agent's icon, tinted with its color. */
 export function AgentAvatar({ view, size = 36 }: { view: AgentView; size?: number }) {
@@ -57,14 +58,15 @@ export function AgentSheet({ open, onClose }: { open: boolean; onClose: () => vo
         onPress={() => pick(view.id)}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
-        style={[s.row, active && { backgroundColor: tint(tokens.primary, '17') }]}
+        style={[s.row, active && { backgroundColor: withAlpha(tokens.primary, 0.08) }]}
       >
         <AgentAvatar view={view} />
         <View style={s.text}>
           <Text numberOfLines={1} style={[s.name, { color: tokens.foreground }]}>{view.name}</Text>
           <Text numberOfLines={1} style={[s.desc, { color: tokens.mutedForeground }]}>{view.description}</Text>
         </View>
-        {active && <Check size={20} color={tokens.primary} />}
+        {active && <SelectedRing color={tokens.primary} />}
+        {active && <Check size={16} color={tokens.primary} />}
       </Pressable>
     )
   }

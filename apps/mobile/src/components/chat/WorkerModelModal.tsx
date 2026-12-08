@@ -3,11 +3,12 @@ import { Modal, View, Text, TextInput, Pressable, Switch, StyleSheet } from 'rea
 import { X, Search, Check, Sparkles, Brain } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import { useSettingsStore } from '~/stores/settings-store'
-import { getThemeTokens } from '~/lib/theme-tokens'
+import { withAlpha, getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
 import { hslToRgba } from '~/lib/theme'
 import { CatalogModelList } from './CatalogModelList'
 import type { ModelVariant } from '@orbit/shared'
+import { SelectedRing } from '~/components/ui/selected-ring'
 
 interface WorkerModelModalProps {
   visible: boolean
@@ -96,6 +97,7 @@ function WorkerModelSheet({ onClose }: { onClose: () => void }) {
           >
             <Sparkles size={16} color={tokens.primary} />
             <Text style={[s.sameModelText, { color: tokens.foreground }]}>{t('workerModelModal.useSameModel')}</Text>
+            {!workerModel && <SelectedRing color={tokens.primary} />}
             {!workerModel && <Check size={16} color={tokens.primary} />}
           </Pressable>
 
@@ -145,14 +147,14 @@ function WorkerModelSheet({ onClose }: { onClose: () => void }) {
                             style={[
                               s.levelChip,
                               active
-                                ? { backgroundColor: tokens.background, borderColor: tokens.border }
+                                ? { backgroundColor: withAlpha(tokens.primary, 0.08), borderColor: withAlpha(tokens.primary, 0.35) }
                                 : { backgroundColor: tokens.muted, borderColor: tokens.border },
                             ]}
                           >
                             <Text
                               style={[
                                 s.levelChipLabel,
-                                { color: active ? tokens.primary : tokens.mutedForeground },
+                                { color: active ? tokens.foreground : tokens.mutedForeground },
                               ]}
                             >
                               {v.label}

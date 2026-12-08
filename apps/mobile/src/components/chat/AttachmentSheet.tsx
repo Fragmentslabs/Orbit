@@ -43,11 +43,12 @@ import { useConnectionStore } from '~/stores/connection-store'
 import { folderName } from '~/lib/folder-name'
 import { saveRecentFolder } from '~/lib/folder-recents'
 import { useBottomBreathing } from '~/lib/keyboard'
-import { getThemeTokens } from '~/lib/theme-tokens'
+import { withAlpha, getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
 import { DirBrowserBody } from './DirBrowserBody'
 import { WorktreeList } from '~/components/git/WorktreeList'
 import { ModelPickerContent } from './ModelPickerModal'
+import { SelectedRing } from '~/components/ui/selected-ring'
 
 export type PermissionModeValue = 'ask' | 'approve' | 'full'
 
@@ -790,8 +791,9 @@ export function AttachmentSheet({
                               <Pressable
                                 key={branch}
                                 onPress={() => void checkout(branch)}
-                                style={s.wsBranchRow}
+                                style={[s.wsBranchRow, active && { backgroundColor: withAlpha(tokens.primary, 0.08) }]}
                               >
+                                {active && <SelectedRing color={tokens.primary} />}
                                 <GitBranch size={14} color={tokens.mutedForeground} />
                                 <Text
                                   style={[
@@ -1094,8 +1096,8 @@ function OptionRow({
       style={[
         s.row,
         {
-          backgroundColor: tokens.muted,
-          borderColor: selected ? tokens.primary : 'transparent',
+          backgroundColor: selected ? withAlpha(tokens.primary, 0.08) : tokens.muted,
+          borderColor: selected ? withAlpha(tokens.primary, 0.35) : 'transparent',
           borderWidth: 1,
           opacity: disabled ? 0.45 : 1,
         },

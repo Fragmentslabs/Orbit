@@ -16,6 +16,7 @@ import { Spin } from '~/components/ui/spin'
 import { ModalityIcons } from '~/components/ui/modality-icons'
 import { ProviderLogo } from '~/components/ui/provider-logo'
 import { cn } from '~/lib/utils'
+import { SelectedRing } from '~/components/ui/selected-ring'
 
 interface ModelPickerModalProps {
   visible: boolean
@@ -162,6 +163,7 @@ const ModelRow = memo(function ModelRow({
         <Brain size={14} color={tokens.mutedForeground} style={{ marginRight: 4 }} />
       )}
 
+      {isSelected && <SelectedRing color={tokens.primary} />}
       {isSelected && <Check size={16} color={tokens.primary} />}
 
       {onRemove && (
@@ -250,6 +252,7 @@ function RotationRow({
           {t('rotation.slotsLabel', { count: rotation.models.length })}
         </Text>
       </View>
+      {isSelected && <SelectedRing color={tokens.primary} />}
       {isSelected && <Check size={16} color={tokens.primary} />}
     </Pressable>
   )

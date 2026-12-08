@@ -179,13 +179,13 @@ function LocalBranchSelector({ repoPath, onRequestAgentAction, open: openProp, o
               // ellipsis hides precisely the part that distinguishes one from the other.
               className={cn(
                 "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors",
-                active ? "bg-primary/10 text-primary" : "hover:bg-foreground/10",
+                active ? "bg-primary/8 ring-1 ring-inset ring-primary/35" : "hover:bg-foreground/10",
               )}
             >
        
                <GitBranch className="size-3 shrink-0" />
             <span className="flex-1 truncate">{branch}</span>
-            {active && <Check className="size-3 shrink-0" />}
+            {active && <Check className="size-3.5 shrink-0 text-primary" />}
           </button>
           </Hint>
         )

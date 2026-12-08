@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
 import { hslToRgba } from '~/lib/theme'
+import { SelectedRing } from '~/components/ui/selected-ring'
 
 export type PermissionModeValue = 'ask' | 'approve' | 'full'
 
@@ -67,6 +68,7 @@ export function PermissionModePicker({ value, onChange }: Props) {
                   <Text style={[s.itemLabel, { color: tokens.foreground }]}>{mode.label}</Text>
                   <Text style={[s.itemDesc, { color: tokens.mutedForeground }]}>{mode.description}</Text>
                 </View>
+                {selected && <SelectedRing color={tokens.primary} />}
                 {selected && <Check size={15} color={tokens.primary} />}
               </Pressable>
             )

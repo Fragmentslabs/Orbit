@@ -181,6 +181,7 @@ export function OverlayPanel() {
       {/* Only models that can see: choosing a blind one here would be choosing nothing. */}
         <ModelField
           icon={Eye}
+          stacked
           description={t("overlaySettings.vision.modelHint")}
           label={t("overlaySettings.vision.model")}
           value={visionModel}

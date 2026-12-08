@@ -2224,10 +2224,7 @@
         }
       },
       "notePlaceholder": "Ex.: quando for assunto de interface, seja ainda mais curto.",
-      "noteHint": "Uma instrução extra sobre como eu respondo, como tamanho ou tom. Vale mais que o estilo.",
-      "showPrompt": "Ver o texto exato que eu leio",
-      "promptEmpty": "Sem instrução de estilo — o padrão do Orbit.",
-      "promptHint": "Em inglês, porque é literalmente o que entra no meu prompt. Só leitura."
+      "noteHint": "Uma instrução extra sobre como eu respondo, como tamanho ou tom. Vale mais que o estilo."
     },
     "subagentModel": "Modelo dos workers",
     "subagentModelHint": "Executa as tarefas que os subagentes recebem.",
@@ -2443,6 +2440,7 @@
       "title": "Importar dados",
       "description": "Selecione um arquivo ZIP exportado anteriormente para restaurar seus dados. Isso substituirá todos os dados atuais.",
       "button": "Importar",
+      "confirmTitle": "Importar dados?",
       "confirm": "Importar dados substituirá seus dados atuais. Deseja continuar?",
       "success": "Dados importados com sucesso! Recarregando interface…",
       "error": "Erro ao importar: {{message}}"
@@ -4315,10 +4313,10 @@
       "setupModel": "Configure uma voz de leitura em Configurações → Voz.",
       "noChannel": "sem canal de voz"
     },
-      "working": "Preparando / transcrevendo…",
-      "retry": "Tentar de novo",
     "stt": {
       "dictate": "Ditar",
+      "working": "Preparando / transcrevendo…",
+      "retry": "Tentar de novo",
       "listening": "Ouvindo…",
       "listeningTap": "Ouvindo… clique para parar (Esc descarta)",
       "error": "Não foi possível transcrever o áudio.",

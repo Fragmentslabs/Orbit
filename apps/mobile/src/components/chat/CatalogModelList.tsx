@@ -9,6 +9,7 @@ import { useThemeStore } from '~/stores/theme-store'
 import { hslToRgba } from '~/lib/theme'
 import { ModalityIcons } from '~/components/ui/modality-icons'
 import { ProviderLogo } from '~/components/ui/provider-logo'
+import { SelectedRing } from '~/components/ui/selected-ring'
 
 /**
  * Model list of the catalog, per provider — virtualized.
@@ -189,6 +190,7 @@ const ModelRow = memo(
           </Text>
         </View>
         <ModalityIcons modalities={model.modalities?.input} color={tokens.mutedForeground} />
+        {isSelected && <SelectedRing color={tokens.primary} />}
         {isSelected && <Check size={16} color={tokens.primary} />}
       </Pressable>
     )

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Download, KeyRound, Loader2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/ui/alert-dialog"
 import { SettingNotice, SettingRow, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { dataApi } from "@/src/lib/ipc"
 
@@ -25,6 +26,7 @@ export function DataPanel() {
   const [includeAuth, setIncludeAuth] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [confirmingImport, setConfirmingImport] = useState(false)
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
 
   const handleExport = async () => {
@@ -43,7 +45,6 @@ export function DataPanel() {
   }
 
   const handleImport = async () => {
-    if (!window.confirm(t("data.import.confirm"))) return
     setImporting(true)
     setMessage(null)
     try {
@@ -83,13 +84,23 @@ export function DataPanel() {
 
       <SettingsSection title={t("data.import.title")}>
         <SettingRow icon={Upload} title={t("data.import.button")} description={t("data.import.description")}>
-          <Button variant="outline" size="sm" disabled={importing} onClick={() => void handleImport()}>
+          <Button variant="outline" size="sm" disabled={importing} onClick={() => setConfirmingImport(true)}>
             {importing && <Loader2 className="size-3.5 animate-spin" />}
             {t("data.import.button")}
           </Button>
         </SettingRow>
-        <SettingNotice tone="warning">{t("data.import.confirm")}</SettingNotice>
       </SettingsSection>
+
+      <ConfirmDialog
+        open={confirmingImport}
+        onOpenChange={setConfirmingImport}
+        title={t("data.import.confirmTitle")}
+        description={t("data.import.confirm")}
+        confirmLabel={t("data.import.button")}
+        cancelLabel={t("common.cancel")}
+        destructive
+        onConfirm={() => void handleImport()}
+      />
 
       {message && <SettingNotice tone={message.type === "success" ? "success" : "error"}>{message.text}</SettingNotice>}
     </SettingsPage>

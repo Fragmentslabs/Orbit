@@ -208,7 +208,7 @@ export function WorktreeRow({
     <div
       className={cn(
         "group flex items-center gap-1 rounded-md transition-colors",
-        current ? "bg-primary/10 text-primary" : "hover:bg-foreground/10",
+        current ? "bg-primary/8 ring-1 ring-inset ring-primary/35" : "hover:bg-foreground/10",
       )}
     >
       <Hint label={w.path}>
@@ -222,11 +222,11 @@ export function WorktreeRow({
        <FolderGit2 className="size-3 shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs">{w.primary ? t("worktree.main") : w.name}</span>
-          <span className={cn("block truncate text-[10px]", current ? "text-primary/70" : "text-muted-foreground")}>
+          <span className={cn("block truncate text-[10px]", "text-muted-foreground")}>
             {details.join(" · ")}
           </span>
         </span>
-        {current && <Check className="size-3 shrink-0" />}
+        {current && <Check className="size-3.5 shrink-0 text-primary" />}
       </button>
       </Hint>
       {removable && (

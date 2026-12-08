@@ -152,7 +152,8 @@ export function SettingCard({
         </div>
         {trailing && <div className="flex shrink-0 items-center gap-2">{trailing}</div>}
       </div>
-      {children && <div className="mt-2.5">{children}</div>}
+      {/* pl-11 = icon (size-8) + gap-3: the content lines up with the text above, not with the icon. */}
+      {children && <div className="mt-2.5 pl-11">{children}</div>}
     </div>
   )
 }

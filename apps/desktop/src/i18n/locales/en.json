@@ -2198,10 +2198,7 @@
         }
       },
       "notePlaceholder": "E.g.: when it's about UI, be even shorter.",
-      "noteHint": "An extra instruction about how I answer, such as length or tone. It wins over the style.",
-      "showPrompt": "Show the exact text I read",
-      "promptEmpty": "No style instruction — the Orbit default.",
-      "promptHint": "In English, because it is literally what goes into my prompt. Read-only."
+      "noteHint": "An extra instruction about how I answer, such as length or tone. It wins over the style."
     },
     "subagentModel": "Worker model",
     "subagentModelHint": "Runs the tasks the subagents receive.",
@@ -2417,6 +2414,7 @@
       "title": "Import data",
       "description": "Select a previously exported ZIP file to restore your data. This will replace all current data.",
       "button": "Import",
+      "confirmTitle": "Import data?",
       "confirm": "Importing data will replace your current data. Continue?",
       "success": "Data imported successfully! Reloading interface…",
       "error": "Import failed: {{message}}"
@@ -4289,10 +4287,10 @@
       "setupModel": "Set up a reading voice in Settings → Voice.",
       "noChannel": "no voice channel"
     },
-      "working": "Getting ready / transcribing…",
-      "retry": "Try again",
     "stt": {
       "dictate": "Dictate",
+      "working": "Getting ready / transcribing…",
+      "retry": "Try again",
       "listening": "Listening…",
       "listeningTap": "Listening… click to stop (Esc discards)",
       "error": "Could not transcribe the audio.",

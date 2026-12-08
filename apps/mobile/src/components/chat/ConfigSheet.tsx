@@ -5,7 +5,7 @@ import { Shield, ShieldCheck, ShieldOff, Brain, Check, GitBranch } from 'lucide-
 import type { LucideIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import type { ModelVariant } from '@orbit/shared'
-import { getThemeTokens } from '~/lib/theme-tokens'
+import { withAlpha, getThemeTokens } from '~/lib/theme-tokens'
 import { useThemeStore } from '~/stores/theme-store'
 
 type PermissionModeValue = 'ask' | 'approve' | 'full'
@@ -134,12 +134,12 @@ export function ConfigSheet({
                     style={[
                       s.permissionChip,
                       active
-                        ? { backgroundColor: tokens.background, borderColor: tokens.border }
+                        ? { backgroundColor: withAlpha(tokens.primary, 0.08), borderColor: withAlpha(tokens.primary, 0.35) }
                         : { backgroundColor: tokens.muted, borderColor: tokens.border },
                     ]}
                   >
                     <ModeIcon size={16} color={active ? tokens.primary : tokens.mutedForeground} />
-                    <Text style={[s.permissionChipLabel, { color: active ? tokens.primary : tokens.mutedForeground }]}>
+                    <Text style={[s.permissionChipLabel, { color: active ? tokens.foreground : tokens.mutedForeground }]}>
                       {mode.label}
                     </Text>
                   </Pressable>
@@ -174,11 +174,11 @@ export function ConfigSheet({
                       style={[
                         s.levelChip,
                         active
-                          ? { backgroundColor: tokens.background, borderColor: tokens.border }
+                          ? { backgroundColor: withAlpha(tokens.primary, 0.08), borderColor: withAlpha(tokens.primary, 0.35) }
                           : { backgroundColor: tokens.muted, borderColor: tokens.border },
                       ]}
                     >
-                      <Text style={[s.levelChipLabel, { color: active ? tokens.primary : tokens.mutedForeground }]}>
+                      <Text style={[s.levelChipLabel, { color: active ? tokens.foreground : tokens.mutedForeground }]}>
                         {v.label}
                       </Text>
                       {active && <Check size={14} color={tokens.primary} />}
@@ -214,11 +214,11 @@ export function ConfigSheet({
                         style={[
                           s.permissionChip,
                           active
-                            ? { backgroundColor: tokens.background, borderColor: tokens.border }
+                            ? { backgroundColor: withAlpha(tokens.primary, 0.08), borderColor: withAlpha(tokens.primary, 0.35) }
                             : { backgroundColor: tokens.muted, borderColor: tokens.border },
                         ]}
                       >
-                        <Text style={[s.permissionChipLabel, { color: active ? tokens.primary : tokens.mutedForeground }]}>
+                        <Text style={[s.permissionChipLabel, { color: active ? tokens.foreground : tokens.mutedForeground }]}>
                           {branch}
                         </Text>
                         {active && <Check size={14} color={tokens.primary} />}
