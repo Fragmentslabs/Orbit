@@ -2328,6 +2328,15 @@
       }
     }
   },
+  "runtimeConnection": {
+    "title": "Reconnecting to {{name}} failed",
+    "signedOut": "The app tried to reconnect on its own and could not. Sign in again in the provider settings.",
+    "reconnect": "Reconnect",
+    "reconnecting": "Waiting for the sign-in…",
+    "openSettings": "Open settings",
+    "failed": "Could not sign in. Try again.",
+    "unavailable": "The app tried to reconnect on its own and could not. Check that the CLI is installed and up to date."
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",
@@ -4270,6 +4279,7 @@
     }
   },
   "voice": {
+    "quickHint": "Right-click to adjust",
     "tts": {
       "speak": "Read aloud",
       "generating": "Generating audio… click to cancel",
@@ -4288,6 +4298,11 @@
       "setupModel": "Set up dictation in Settings → Voice.",
       "polished": "Text polished",
       "undoPolish": "Undo",
+      "quick": {
+        "title": "Dictation",
+        "polishConfigure": "Choose the refiner model",
+        "polishHint": "A fast model without reasoning refines best."
+      },
       "setup": {
         "title": "Set up voice",
         "subtitle": "Just this once. This also unlocks voice calls.",
@@ -4307,6 +4322,9 @@
       }
     },
     "call": {
+      "quick": {
+        "title": "Call"
+      },
       "start": "Start voice call",
       "setup": "Set up dictation in Settings → Voice to use calls.",
       "listening": "Listening… go ahead",
@@ -4351,6 +4369,20 @@
         "realtimeHint": "Full-duplex call: the agent starts answering sooner and you can talk over it.",
         "bargeInTitle": "Interrupt by talking",
         "bargeInHint": "Speaking while the agent talks cuts it off. Works best with headphones or good echo cancellation.",
+        "noiseTitle": "Noise suppression",
+        "noiseHint": "Cleans the microphone before the call hears it. Runs on this computer; the first start may take a second.",
+        "noise": {
+          "off": "Off (browser only)",
+          "rnnoise": "RNNoise (light)",
+          "gtcrn": "GTCRN (neural, cleaner)"
+        },
+        "sensitivityTitle": "Interruption sensitivity",
+        "sensitivityHint": "How much speech it takes to cut the agent off. Lower it if coughs, a TV or other voices keep interrupting.",
+        "sensitivity": {
+          "high": "High",
+          "normal": "Normal",
+          "low": "Low"
+        },
         "smartTurnTitle": "Smart end-of-turn detection",
         "smartTurnHint": "Uses a small model to tell a pause from the end of your sentence. Downloads an 8 MB model."
       },
@@ -4482,6 +4514,11 @@
     }
   },
   "overlay": {
+    "model": {
+      "title": "Panel model",
+      "none": "Choose a model",
+      "search": "Search model…"
+    },
     "allow": "Allow",
     "permissionFallback": "Orbit wants to act",
     "sessionTitle": "Quick ask",

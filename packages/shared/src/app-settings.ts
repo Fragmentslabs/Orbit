@@ -140,6 +140,8 @@ export interface AppSettings {
    * a fast model without reasoning fits here. null = the model of the chat being dictated to.
    */
   dictationPolishModel: { providerId: string; modelId: string } | null
+  /** Reasoning of the polish model. null = off (the default: thinking only slows the text down). */
+  dictationPolishReasoning: ReasoningConfig | null
   /** Computer control (Preferences → Computer). */
   computer: {
     /** Master switch — without it the tools do not even exist, even with the mode on in the conversation. */
@@ -213,6 +215,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   // Off: the transcript would leave the machine for a provider without the user asking.
   dictationPolish: false,
   dictationPolishModel: null,
+  dictationPolishReasoning: null,
   // Controlling the computer is an explicit opt-in; the real pointer, another opt-in.
   computer: {
     enabled: false,
@@ -276,7 +279,9 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
       engine: oneOfVoiceTtsEngine(tts.engine, d.tts.engine),
     },
     stt: {
-      enabled: typeof stt.enabled === 'boolean' ? stt.enabled : d.stt.enabled,
+      // Same as `tts.enabled`: the dictation button is always there; it leads to the setup until
+      // there is a model.
+      enabled: true,
       engine: oneOfVoiceEngine(stt.engine, d.stt.engine),
       modelId: typeof stt.modelId === 'string' && stt.modelId.trim() ? stt.modelId.trim() : null,
       language: VOICE_LANG.test(language) ? language : d.stt.language,
@@ -295,6 +300,12 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
         : d.call.silenceMs,
       engine: call.engine === 'realtime' || call.engine === 'classic' ? call.engine : d.call.engine,
       bargeIn: typeof call.bargeIn === 'boolean' ? call.bargeIn : d.call.bargeIn,
+      interruptSensitivity: call.interruptSensitivity === 'high' || call.interruptSensitivity === 'low' || call.interruptSensitivity === 'normal' ? call.interruptSensitivity : d.call.interruptSensitivity,
+      // Any short id is kept (the renderer registry decides what it knows; an unknown one runs as off).
+      noiseSuppressor:
+        typeof call.noiseSuppressor === 'string' && /^[a-z0-9-]{1,32}$/.test(call.noiseSuppressor)
+          ? call.noiseSuppressor
+          : d.call.noiseSuppressor,
       smartTurn: typeof call.smartTurn === 'boolean' ? call.smartTurn : d.call.smartTurn,
     },
   }
@@ -389,6 +400,7 @@ export function normalizeAppSettings(raw: unknown): AppSettings {
     voice: voiceSettings(value.voice, d.voice),
     dictationPolish: typeof value.dictationPolish === 'boolean' ? value.dictationPolish : d.dictationPolish,
     dictationPolishModel: model(value.dictationPolishModel),
+    dictationPolishReasoning: reasoning(value.dictationPolishReasoning),
     computer: (() => {
       const c = (value.computer && typeof value.computer === 'object' ? value.computer : {}) as Partial<AppSettings['computer']>
       return {

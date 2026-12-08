@@ -68,6 +68,7 @@
     "@orbit/companion-client": "0.1.4",
     "@orbit/shared": "0.1.4",
     "@rive-app/react-webgl2": "^4.29.4",
+    "@sapphi-red/web-noise-suppressor": "^0.4.2",
     "@streamdown/code": "^1.1.1",
     "@streamdown/mermaid": "^1.0.3",
     "@tailwindcss/vite": "^4.3.2",

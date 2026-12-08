@@ -12,7 +12,7 @@ import { useVoiceActivity } from "@/src/stores/voice-activity"
 import type { CallStartResult } from "@/electron/lib/voice-call/protocol"
 
 /** Same public shape as `useVoiceCall` (the classic call), plus what only the realtime call knows. */
-export function useRealtimeCall({ sessionId }: { sessionId?: string; submit?: (text: string) => boolean }) {
+export function useRealtimeCall({ sessionId, model }: { sessionId?: string; submit?: (text: string) => boolean; model?: { providerId: string; modelId: string } | null }) {
   const settings = useAppSettings((s) => s.settings)
   const micDeviceId = resolveVoiceSttSettings(settings).micDeviceId
   const [active, setActive] = useState(false)
@@ -76,11 +76,12 @@ export function useRealtimeCall({ sessionId }: { sessionId?: string; submit?: (t
     void (async () => {
       try {
         // Opened inside the click: a context created later may start suspended and stay mute.
-        await audio.open(micDeviceId)
+        await audio.open(micDeviceId, settings.voice?.call?.noiseSuppressor ?? null)
         const result: CallStartResult = await voiceCallApi.start({
           sessionId: callSessionId,
           language: undefined,
-          model: sessionModelFor(callSessionId) ?? undefined,
+          // The overlay has its own model; a chat has the one chosen for it.
+          model: model ?? sessionModelFor(callSessionId) ?? undefined,
         })
         if (!result.ok) {
           setError(i18n.t(`voice.call.realtime.${result.code}`, { defaultValue: result.message }))
@@ -92,7 +93,7 @@ export function useRealtimeCall({ sessionId }: { sessionId?: string; submit?: (t
         teardown()
       }
     })()
-  }, [sessionId, micDeviceId, teardown])
+  }, [sessionId, model, micDeviceId, settings.voice?.call?.noiseSuppressor, teardown])
 
   const interrupt = useCallback(() => {
     if (activeRef.current) voiceCallApi.interrupt()

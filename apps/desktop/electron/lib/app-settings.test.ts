@@ -69,27 +69,33 @@ describe('normalizeAppSettings', () => {
   })
 
   it('call mode: fills in what is missing and only accepts the offered pauses', () => {
-    expect(normalizeAppSettings({}).voice.call).toEqual({ enabled: true, silenceMs: 1300, engine: 'classic', bargeIn: true, smartTurn: false })
+    expect(normalizeAppSettings({}).voice.call).toEqual({ enabled: true, silenceMs: 1300, engine: 'realtime', bargeIn: true, interruptSensitivity: 'normal', noiseSuppressor: 'off', smartTurn: false })
     // Settings saved before call mode existed: tts/stt stay, call gets the default.
     const old = normalizeAppSettings({ voice: { tts: { voice: 'M1' }, stt: { engine: 'whisper' } } })
     expect(old.voice.tts.voice).toBe('M1')
-    expect(old.voice.call).toEqual({ enabled: true, silenceMs: 1300, engine: 'classic', bargeIn: true, smartTurn: false })
-    // The call (and the read-aloud button) have no switch: a saved `enabled: false` is ignored.
+    expect(old.voice.call).toEqual({ enabled: true, silenceMs: 1300, engine: 'realtime', bargeIn: true, interruptSensitivity: 'normal', noiseSuppressor: 'off', smartTurn: false })
+    // Dictation, read-aloud and call have no switch: a saved `enabled: false` is ignored.
+    expect(normalizeAppSettings({ voice: { stt: { enabled: false }, tts: { enabled: false } } }).voice).toMatchObject({
+      stt: { enabled: true },
+      tts: { enabled: true },
+    })
     expect(normalizeAppSettings({ voice: { call: { enabled: false, silenceMs: 1800 } } }).voice.call).toEqual({
       enabled: true,
       silenceMs: 1800,
-      engine: 'classic',
+      engine: 'realtime',
       bargeIn: true,
+      interruptSensitivity: 'normal',
+      noiseSuppressor: 'off',
       smartTurn: false,
     })
     expect(normalizeAppSettings({ voice: { call: { silenceMs: 37 } } }).voice.call.silenceMs).toBe(1300)
   })
 
   it('realtime call keys: only valid values are kept', () => {
-    const on = normalizeAppSettings({ voice: { call: { engine: 'realtime', bargeIn: false, smartTurn: true } } }).voice.call
-    expect(on).toMatchObject({ engine: 'realtime', bargeIn: false, smartTurn: true })
+    const on = normalizeAppSettings({ voice: { call: { engine: 'classic', bargeIn: false, smartTurn: true } } }).voice.call
+    expect(on).toMatchObject({ engine: 'classic', bargeIn: false, smartTurn: true })
     const bad = normalizeAppSettings({ voice: { call: { engine: 'turbo', bargeIn: 'yes', smartTurn: 1 } } }).voice.call
-    expect(bad).toMatchObject({ engine: 'classic', bargeIn: true, smartTurn: false })
+    expect(bad).toMatchObject({ engine: 'realtime', bargeIn: true, interruptSensitivity: 'normal', noiseSuppressor: 'off', smartTurn: false })
   })
 })
 

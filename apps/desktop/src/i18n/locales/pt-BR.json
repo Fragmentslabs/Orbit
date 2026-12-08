@@ -2354,6 +2354,15 @@
       }
     }
   },
+  "runtimeConnection": {
+    "title": "Falha ao reconectar com {{name}}",
+    "signedOut": "O app tentou reconectar sozinho e não conseguiu. Entre de novo nas configurações do provedor.",
+    "reconnect": "Reconectar",
+    "reconnecting": "Aguardando o login…",
+    "openSettings": "Abrir configurações",
+    "failed": "Não foi possível entrar. Tente de novo.",
+    "unavailable": "O app tentou reconectar sozinho e não conseguiu. Confira se a CLI está instalada e atualizada."
+  },
   "common": {
     "save": "Salvar",
     "cancel": "Cancelar",
@@ -4296,6 +4305,7 @@
     }
   },
   "voice": {
+    "quickHint": "Clique com o botão direito para ajustar",
     "tts": {
       "speak": "Ler em voz alta",
       "generating": "Gerando o áudio… clique para cancelar",
@@ -4314,6 +4324,11 @@
       "setupModel": "Configure o ditado em Configurações → Voz.",
       "polished": "Texto refinado",
       "undoPolish": "Desfazer",
+      "quick": {
+        "title": "Ditado",
+        "polishConfigure": "Escolher o modelo do refinador",
+        "polishHint": "Um modelo rápido e sem raciocínio refina melhor."
+      },
       "setup": {
         "title": "Configurar voz",
         "subtitle": "Só desta vez. Isso também libera a chamada de voz.",
@@ -4333,6 +4348,9 @@
       }
     },
     "call": {
+      "quick": {
+        "title": "Chamada"
+      },
       "start": "Iniciar chamada de voz",
       "setup": "Configure o ditado em Configurações → Voz para usar a chamada.",
       "listening": "Ouvindo… pode falar",
@@ -4377,6 +4395,20 @@
         "realtimeHint": "Chamada full-duplex: o agente começa a responder mais cedo e você pode falar por cima dele.",
         "bargeInTitle": "Interromper falando",
         "bargeInHint": "Falar enquanto o agente fala corta a resposta. Funciona melhor com fones ou bom cancelamento de eco.",
+        "noiseTitle": "Supressão de ruído",
+        "noiseHint": "Limpa o microfone antes de a chamada ouvir. Roda neste computador; a primeira vez pode levar um segundo.",
+        "noise": {
+          "off": "Desligado (só o navegador)",
+          "rnnoise": "RNNoise (leve)",
+          "gtcrn": "GTCRN (neural, mais limpo)"
+        },
+        "sensitivityTitle": "Sensibilidade a interrupções",
+        "sensitivityHint": "Quanta fala é preciso para cortar o agente. Diminua se tosse, TV ou outras vozes ficam interrompendo.",
+        "sensitivity": {
+          "high": "Alta",
+          "normal": "Normal",
+          "low": "Baixa"
+        },
         "smartTurnTitle": "Detecção inteligente de fim de fala",
         "smartTurnHint": "Usa um modelo pequeno para distinguir uma pausa do fim da frase. Baixa um modelo de 8 MB."
       },
@@ -4508,6 +4540,11 @@
     }
   },
   "overlay": {
+    "model": {
+      "title": "Modelo do painel",
+      "none": "Escolher modelo",
+      "search": "Buscar modelo…"
+    },
     "allow": "Permitir",
     "permissionFallback": "O Orbit quer agir",
     "sessionTitle": "Atalho",

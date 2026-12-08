@@ -1,4 +1,6 @@
 import { captureWorkletUrl, CALL_CAPTURE_PROCESSOR } from "./capture-worklet"
+import { noiseSuppressors } from "./noise/providers"
+import type { NoiseSuppressorInstance } from "./noise/port"
 import { PcmFramer, frameLevel } from "./frames"
 import { PlaybackScheduler } from "./playback-scheduler"
 import type { AudioOutMessage, FlushMessage, PlaybackAck } from "@/electron/lib/voice-call/protocol"
@@ -23,6 +25,7 @@ export class AudioSession {
   private playback: AudioContext | null = null
   private stream: MediaStream | null = null
   private node: AudioWorkletNode | null = null
+  private suppressor: NoiseSuppressorInstance | null = null
   private scheduler: PlaybackScheduler | null = null
   private timer: ReturnType<typeof setInterval> | null = null
   private epoch = 0
@@ -32,9 +35,11 @@ export class AudioSession {
   constructor(private readonly handlers: AudioSessionHandlers) {}
 
   /** Opens the speakers and the microphone. Call it from the user's gesture. */
-  async open(micDeviceId: string | null): Promise<void> {
+  async open(micDeviceId: string | null, suppressorId: string | null = null): Promise<void> {
+    const provider = noiseSuppressors.get(suppressorId)
     this.playback = new AudioContext()
-    this.capture = new AudioContext()
+    // The suppressor's model fixes the capture rate; without one the device's own rate stays.
+    this.capture = new AudioContext(provider ? { sampleRate: provider.sampleRate } : undefined)
     await Promise.all([this.playback.resume(), this.capture.resume()])
     this.scheduler = new PlaybackScheduler(this.playback)
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -59,7 +64,19 @@ export class AudioSession {
     }
     const mute = this.capture.createGain()
     mute.gain.value = 0 // keeps the graph pulled without sending the microphone to the speakers
-    this.capture.createMediaStreamSource(this.stream).connect(node)
+    const source = this.capture.createMediaStreamSource(this.stream)
+    // The suppressor is optional by nature: if its model cannot load, the call goes on without it.
+    try {
+      this.suppressor = (await provider?.create(this.capture)) ?? null
+    } catch (err) {
+      console.warn(`[call] noise suppressor "${provider?.id}" unavailable:`, err)
+    }
+    if (this.suppressor) {
+      source.connect(this.suppressor.node)
+      this.suppressor.node.connect(node)
+    } else {
+      source.connect(node)
+    }
     node.connect(mute)
     mute.connect(this.capture.destination)
     this.node = node
@@ -84,6 +101,8 @@ export class AudioSession {
     this.timer = null
     this.scheduler?.flush()
     if (this.node) this.node.port.onmessage = null
+    this.suppressor?.dispose()
+    this.suppressor = null
     this.stream?.getTracks().forEach((track) => track.stop())
     void this.capture?.close().catch(() => {})
     void this.playback?.close().catch(() => {})

@@ -271,11 +271,19 @@ export interface VoiceCallSettings {
   engine: VoiceCallEngine
   /** Realtime engine: the person may cut the agent off by talking over it. */
   bargeIn: boolean
+  /** Realtime engine: how hard it is to cut the agent off — a low value ignores coughs and background voices. */
+  interruptSensitivity: VoiceInterruptSensitivity
   /** Realtime engine: decide the end of the turn with the Smart Turn model (8 MB, downloaded on demand). */
   smartTurn: boolean
+  /** Realtime engine: extra noise suppression on the microphone. An id the app registers, or `off`. */
+  noiseSuppressor: string
 }
 
 export type VoiceCallEngine = 'classic' | 'realtime'
+
+/** `high` cuts the agent on a word; `low` needs a longer, clearer sentence. */
+export type VoiceInterruptSensitivity = 'high' | 'normal' | 'low'
+export const VOICE_INTERRUPT_SENSITIVITIES: readonly VoiceInterruptSensitivity[] = ['high', 'normal', 'low']
 
 export interface VoiceSettings {
   tts: VoiceTtsSettings
@@ -290,5 +298,5 @@ export interface VoiceSettings {
 export const VOICE_DEFAULTS: VoiceSettings = {
   tts: { enabled: true, voice: "F2", lang: "auto", speed: 1, engine: "model" },
   stt: { enabled: true, engine: "parakeet", modelId: null, language: "auto", live: true, threads: 4, preload: true, memory: "auto", micDeviceId: null },
-  call: { enabled: true, silenceMs: 1300, engine: "classic", bargeIn: true, smartTurn: false },
+  call: { enabled: true, silenceMs: 1300, engine: "realtime", bargeIn: true, interruptSensitivity: "normal", smartTurn: false, noiseSuppressor: "off" },
 }

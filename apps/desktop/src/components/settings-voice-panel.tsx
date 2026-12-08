@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import {
   VOICE_CALL_SILENCE_OPTIONS,
+  VOICE_INTERRUPT_SENSITIVITIES,
   VOICE_DEFAULTS,
   type VoiceEngineId,
   type VoiceHardwareInfo,
@@ -28,6 +29,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
 import { ModelField } from "@/src/components/model-field"
+import { noiseSuppressors } from "@/src/lib/realtime-call/noise/providers"
+import { NOISE_SUPPRESSOR_OFF } from "@/src/lib/realtime-call/noise/registry"
+import { PolishThinkingMenu } from "@/src/components/polish-thinking-menu"
 import { SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { VoicePreviewButton } from "@/src/components/voice-preview-button"
 import { VoiceModelPicker, useVoiceModelActions } from "@/src/components/voice-model-picker"
@@ -290,20 +294,20 @@ export function VoicePanel() {
   const ttsPhaseNow: EnginePhase = ttsUsable ? "ready" : ttsPhase
 
   // Speech model list: the configured provider (nothing to download) and the local model.
-  const ttsRows: VoiceModelRow[] = [
-    {
-      id: PROVIDER_ROW_ID,
-      label: t("voice.settings.tts.providerOption"),
-      engine: "model",
-      kind: "tts",
-      sizeMb: null,
-      langs: [],
-      builtIn: true,
-      note: t("voice.settings.tts.providerNote"),
-    },
-    ...(ttsModel ? [ttsModel] : []),
-  ]
-  const ttsValue = tts.engine === "local" && ttsModel ? ttsModel.id : PROVIDER_ROW_ID
+  const providerRow: VoiceModelRow = {
+    id: PROVIDER_ROW_ID,
+    label: t("voice.settings.tts.providerOption"),
+    engine: "model",
+    kind: "tts",
+    sizeMb: null,
+    langs: [],
+    builtIn: true,
+    note: t("voice.settings.tts.providerNote"),
+  }
+  const ttsRows: VoiceModelRow[] = [...(modelRouteReady ? [providerRow] : []), ...(ttsModel ? [ttsModel] : [])]
+  // Few providers can speak: the provider row only shows up when one really can (otherwise the
+  // local model is the only choice and what speaks).
+  const ttsValue = modelRouteReady && (tts.engine === "model" || !ttsModel) ? PROVIDER_ROW_ID : (ttsModel?.id ?? PROVIDER_ROW_ID)
 
   // One instance for the dropdowns: they hear the same events.
   const modelActions = useVoiceModelActions({
@@ -362,18 +366,6 @@ export function VoicePanel() {
 
       {/* ── Transcription: your voice into text ───────────────────────────── */}
       <SettingsSection title={t("voice.settings.sections.stt")} description={t("voice.settings.sections.sttHint")}>
-        <SettingRow
-          icon={Mic}
-          title={t("voice.settings.stt.enableTitle")}
-          description={t("voice.settings.stt.enableHint")}
-        >
-          <SettingSwitch
-            checked={stt.enabled}
-            onChange={(enabled) => updateVoice({ tts, stt: { ...stt, enabled } })}
-            label={t("voice.settings.stt.enableTitle")}
-          />
-        </SettingRow>
-
         <SettingRow
           icon={Download}
           title={t("voice.settings.stt.modelTitle")}
@@ -495,7 +487,8 @@ export function VoicePanel() {
               label={t("voice.settings.stt.polishModel")}
               value={dictationPolishModel}
               nullLabel={t("voice.settings.stt.polishModelNone")}
-              onChange={(next) => update({ dictationPolishModel: next })}
+              onChange={(next) => update({ dictationPolishModel: next, dictationPolishReasoning: null })}
+              action={<PolishThinkingMenu />}
             />
             <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("voice.settings.stt.polishModelHint")}</p>
           </div>
@@ -647,6 +640,33 @@ export function VoicePanel() {
                 checked={call.bargeIn}
                 onChange={(bargeIn) => updateVoice({ call: { ...call, bargeIn } })}
                 label={t("voice.settings.call.bargeInTitle")}
+              />
+            </SettingRow>
+            {call.bargeIn && (
+              <SettingRow
+                icon={Hand}
+                title={t("voice.settings.call.sensitivityTitle")}
+                description={t("voice.settings.call.sensitivityHint")}
+              >
+                <SettingSelect
+                  value={call.interruptSensitivity ?? "normal"}
+                  options={VOICE_INTERRUPT_SENSITIVITIES.map((value) => ({
+                    value,
+                    label: t(`voice.settings.call.sensitivity.${value}`),
+                  }))}
+                  onChange={(interruptSensitivity) => updateVoice({ call: { ...call, interruptSensitivity } })}
+                />
+              </SettingRow>
+            )}
+            <SettingRow
+              icon={AudioLines}
+              title={t("voice.settings.call.noiseTitle")}
+              description={t("voice.settings.call.noiseHint")}
+            >
+              <SettingSelect
+                value={call.noiseSuppressor ?? NOISE_SUPPRESSOR_OFF}
+                options={noiseSuppressors.options().map(({ id }) => ({ value: id, label: t(`voice.settings.call.noise.${id}`) }))}
+                onChange={(noiseSuppressor) => updateVoice({ call: { ...call, noiseSuppressor } })}
               />
             </SettingRow>
             <SettingRow

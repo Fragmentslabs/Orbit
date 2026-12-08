@@ -4,6 +4,8 @@ import { getAppSettings } from '../app-settings'
 import { listCredentialProviders } from '../auth'
 import { getMergedCatalog } from '../catalog'
 import { resolveModel } from '../providers'
+import { buildProviderOptions } from '../reasoning'
+import type { SendMessageInput } from '@shared/chat'
 import type { PolishModelCaller } from './polish'
 
 /**
@@ -84,9 +86,24 @@ export const callPolishModel = (chatModel?: ModelChoice): PolishModelCaller => a
     if (!choice) return null
     model = await resolveModel(choice.providerId, choice.modelId, { sessionId: 'voice-polish' })
   }
+  // Reasoning is off unless the user turned it on for the chosen polish model in Preferences.
+  const { dictationPolishReasoning: reasoning, dictationPolishModel: chosen } = getAppSettings()
+  const reasoningOn =
+    reasoning?.enabled && chosen && chosen.providerId === choice.providerId && chosen.modelId === choice.modelId
+  const providerOptions = reasoningOn
+    ? await buildProviderOptions({
+        sessionId: 'voice-polish',
+        text: '',
+        providerId: choice.providerId,
+        modelId: choice.modelId,
+        mode: 'chat',
+        options: { reasoning },
+      } satisfies SendMessageInput)
+    : undefined
   const startedAt = Date.now()
   const { text, finishReason } = await generateText({
     model,
+    providerOptions,
     system,
     prompt,
     temperature: 0,
