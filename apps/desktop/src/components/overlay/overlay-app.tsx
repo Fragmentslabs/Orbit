@@ -9,6 +9,7 @@ import { AskCard } from "@/src/components/ask-card"
 import { CompactInput } from "@/src/components/compact-input"
 import { AskCardBatch } from "@/src/components/ask-card-batch"
 import { DictationWave } from "@/src/components/dictation-wave"
+import { OverlayModelChip, OverlayModelList } from "@/src/components/overlay/overlay-model-picker"
 import { useVoiceCallControl } from "@/src/components/voice-call"
 import { assistantView } from "@/src/lib/overlay-answer"
 import { chatApi, overlayApi } from "@/src/lib/ipc"
@@ -16,7 +17,6 @@ import { sessionReasoningFor } from "@/src/stores/session-reasoning"
 import { readVisionModel, useProviderStore } from "@/src/stores/provider-store"
 import { useSessionStore, type PendingAskUI } from "@/src/stores/session-store"
 import { cn } from "@/lib/utils"
-import { Hint } from "@/components/ui/hint"
 import { Truncate } from "@/components/ui/truncated-text"
 
 /**
@@ -50,6 +50,7 @@ export function OverlayApp() {
   const [text, setText] = useState("")
   const [notice, setNotice] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [pickingModel, setPickingModel] = useState(false)
   /** Instant of the question: the previous answer leaves the screen as soon as one asks. */
   const [askedAt, setAskedAt] = useState(0)
 
@@ -181,6 +182,7 @@ export function OverlayApp() {
   const control = useVoiceCallControl({
     sessionId: sessionId ?? undefined,
     submit: (said) => submitRef.current(said, true),
+    model,
   })
   const controlRef = useRef(control)
   controlRef.current = control
@@ -382,11 +384,11 @@ export function OverlayApp() {
             )}
           </div>
 
+          <OverlayModelChip open={pickingModel} onToggle={() => setPickingModel((open) => !open)} />
           {call.active ? (
             // Going back to typing without closing the panel: it turns off the listening and gives the
             // focus to the field. Without this, whoever opens it speaking would stay stuck in call
             // mode until closing and reopening (and the shortcut reopens speaking).
-            <Hint label={t("overlay.type")}>
               <button
                 type="button"
                 onClick={() => {
@@ -399,9 +401,7 @@ export function OverlayApp() {
               >
                 <Keyboard className="size-4" />
               </button>
-            </Hint>
           ) : (
-            <Hint label={t("overlay.speak")}>
               <button
                 type="button"
                 onClick={startCall}
@@ -411,9 +411,7 @@ export function OverlayApp() {
               >
                 <AudioLines className="size-4" />
               </button>
-            </Hint>
           )}
-          <Hint label={t("overlay.close")}>
             <button
               type="button"
               onClick={() => void overlayApi.close()}
@@ -423,8 +421,9 @@ export function OverlayApp() {
             >
               <X className="size-4" />
             </button>
-          </Hint>
         </div>
+
+        {pickingModel && <OverlayModelList onDone={() => setPickingModel(false)} />}
 
         {otherAsks.length > 0 && sessionId && (
           <div className="flex flex-col gap-2 border-t border-border/70 px-3 py-2.5">
@@ -551,7 +550,6 @@ function OverlayPermission({ ask }: { ask: PendingAskUI }) {
           {ask.claim?.title ?? t("overlay.permissionFallback")}
         </span>
       </Truncate>
-      <Hint label={t("permissions.deny")}>
         <button
           type="button"
           disabled={sent}
@@ -562,7 +560,6 @@ function OverlayPermission({ ask }: { ask: PendingAskUI }) {
         >
           <X className="size-3.5" />
         </button>
-      </Hint>
       <button
         type="button"
         disabled={sent}

@@ -132,7 +132,13 @@ export class CallService {
       const cause = event.error.cause
       this.deps.log(`[voice-call] ${event.error.code}: ${event.error.message}${cause === undefined ? '' : ` (${cause instanceof Error ? cause.stack ?? cause.message : String(cause)})`}`)
     }
-    call.host.send(CALL_CHANNELS.event, message)
+    // "The agent failed" alone says nothing: the reason (no key, model refused, …) goes along.
+    const cause = event.type === 'error' ? event.error.cause : undefined
+    const detail = cause instanceof Error ? cause.message : undefined
+    call.host.send(
+      CALL_CHANNELS.event,
+      message.type === 'error' && detail ? { ...message, message: `${message.message}: ${detail}` } : message,
+    )
     if (message.type === 'phase' && message.phase === 'ended' && this.active === call) {
       this.active = null
       void this.dispose(call)

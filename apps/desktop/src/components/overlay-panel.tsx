@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { BrainCircuit, Contrast, Command, Eye, Globe, Monitor, Sparkles, Volume2 } from "lucide-react"
+import { BrainCircuit, Contrast, Command, Eye, Globe, Monitor, Volume2 } from "lucide-react"
 import { modelSupportsVision } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
 import { ModelField } from "@/src/components/model-field"
 import { SettingNotice, SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
-import { ModelThinkingMenu } from "@/src/components/thinking-menu"
 import { overlayApi } from "@/src/lib/ipc"
 import { useAppSettings } from "@/src/stores/app-settings"
 import { useProviderStore } from "@/src/stores/provider-store"
@@ -137,30 +136,6 @@ export function OverlayPanel() {
           ]}
         />
       </SettingRow>
-      </SettingsSection>
-
-      <SettingsSection title={t("settings.sections.models")}>
-      {/* Panel model: the selector and, next to it, the thinking level of THIS
-          model — the same per-model map the chat input reads. */}
-      <ModelField
-        icon={Sparkles}
-        description={t("overlaySettings.model.description")}
-        label={t("overlaySettings.model.title")}
-        value={overlay.model}
-        onChange={(next) => set({ model: next })}
-        nullLabel={t("overlaySettings.model.none")}
-        action={<ModelThinkingMenu model={model} />}
-        note={
-          !model ? (
-            <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("overlaySettings.model.noModel")}</p>
-          ) : !canSee ? (
-            <p className={cn("mt-1 text-[11px] leading-tight", visionReady ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")}>
-              {visionReady ? t("overlaySettings.vision.viaVision") : t("overlaySettings.vision.textOnly")}
-            </p>
-          ) : undefined
-        }
-      />
-
       </SettingsSection>
 
       <SettingsSection title={t("overlaySettings.modes.title")} description={t("overlaySettings.modes.description")}>
