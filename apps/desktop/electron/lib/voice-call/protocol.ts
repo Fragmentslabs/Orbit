@@ -71,6 +71,7 @@ export type CallEventMessage =
   | { readonly type: 'turn'; readonly text: string }
   | { readonly type: 'agent-text'; readonly text: string }
   | { readonly type: 'agent-sentence'; readonly displayText: string; readonly spokenText: string }
+  | { readonly type: 'agent-sentence-audio'; readonly displayText: string; readonly durationMs: number }
   | { readonly type: 'agent-finished'; readonly text: string }
   | { readonly type: 'speaking'; readonly speaking: boolean }
   | { readonly type: 'interrupted'; readonly spokenText: string }

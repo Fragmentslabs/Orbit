@@ -9,6 +9,8 @@ export interface AudioSessionHandlers {
   onFrame(frame: Int16Array): void
   onLevel(level: number): void
   sendAck(ack: PlaybackAck): void
+  /** Playback position (ms of agent audio that already sounded) on every ack. */
+  onProgress?(playedMs: number): void
 }
 
 /** Frames merged into one meter value (3 x 20 ms is close to the classic 64 ms bar). */
@@ -31,6 +33,7 @@ export class AudioSession {
   private epoch = 0
   private levelPeak = 0
   private levelCount = 0
+  private muted = false
 
   constructor(private readonly handlers: AudioSessionHandlers) {}
 
@@ -51,6 +54,7 @@ export class AudioSession {
         ...(micDeviceId ? { deviceId: { ideal: micDeviceId } } : {}),
       },
     })
+    this.setMuted(this.muted)
     const url = captureWorkletUrl()
     try {
       await this.capture.audioWorklet.addModule(url)
@@ -83,6 +87,17 @@ export class AudioSession {
     this.timer = setInterval(() => this.tick(), TICK_MS)
   }
 
+  /**
+   * Mutes the microphone: the track keeps running but delivers silence, so the connection and the
+   * turn detection stay alive and nothing the person says reaches the agent.
+   */
+  setMuted(muted: boolean): void {
+    this.muted = muted
+    this.stream?.getAudioTracks().forEach((track) => {
+      track.enabled = !muted
+    })
+  }
+
   /** Agent audio from main. Chunks of an older epoch (a cut answer) are dropped. */
   enqueue(message: AudioOutMessage): void {
     if (message.epoch < this.epoch || !this.scheduler) return
@@ -94,6 +109,7 @@ export class AudioSession {
   flush(message: FlushMessage): void {
     this.epoch = message.epoch
     this.scheduler?.flush()
+    this.handlers.onProgress?.(0)
   }
 
   close(): void {
@@ -121,6 +137,9 @@ export class AudioSession {
 
   private tick(): void {
     const ack = this.scheduler?.tick()
-    if (ack) this.handlers.sendAck({ epoch: this.epoch, ...ack })
+    if (ack) {
+      this.handlers.sendAck({ epoch: this.epoch, ...ack })
+      this.handlers.onProgress?.(ack.playedMs)
+    }
   }
 }

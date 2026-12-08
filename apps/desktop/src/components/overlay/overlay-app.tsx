@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AudioLines, Check, Copy, Keyboard, ShieldAlert, X } from "lucide-react"
+import { AudioLines, Check, Copy, HeadphoneOff, Headphones, Keyboard, ShieldAlert, X } from "lucide-react"
 import { OVERLAY_DEFAULTS, type OverlayContext, type OverlaySettings } from "@shared/overlay"
 import { MessageResponse } from "@/src/components/ai/message"
 import { OrbitUiHostContext } from "@/src/components/ai/generative-ui"
@@ -10,7 +10,7 @@ import { CompactInput } from "@/src/components/compact-input"
 import { AskCardBatch } from "@/src/components/ask-card-batch"
 import { DictationWave } from "@/src/components/dictation-wave"
 import { OverlayModelChip, OverlayModelList } from "@/src/components/overlay/overlay-model-picker"
-import { useVoiceCallControl } from "@/src/components/voice-call"
+import { CallCaption, useVoiceCallControl } from "@/src/components/voice-call"
 import { assistantView } from "@/src/lib/overlay-answer"
 import { chatApi, overlayApi } from "@/src/lib/ipc"
 import { sessionReasoningFor } from "@/src/stores/session-reasoning"
@@ -348,7 +348,7 @@ export function OverlayApp() {
                     call.phase === "speaking" && !call.waiting ? "text-primary" : "text-muted-foreground",
                   )}
                 >
-                  {live ? (
+                  {live && !call.muted ? (
                     <DictationWave levels={call.levels} className="w-14 bg-transparent px-0" />
                   ) : (
                     <span aria-hidden className="voice-gen-bars">
@@ -358,20 +358,31 @@ export function OverlayApp() {
                     </span>
                   )}
                 </span>
-                <Truncate text={live
-                    ? call.partial || t("overlay.listening")
-                    : heard || t(call.phase === "thinking" ? "overlay.thinking" : "overlay.speaking")}>
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate text-[13px]",
-                      live && call.partial ? "text-foreground" : "text-muted-foreground",
-                    )}
-                  >
-                    {live
-                      ? call.partial || t("overlay.listening")
-                      : heard || t(call.phase === "thinking" ? "overlay.thinking" : "overlay.speaking")}
-                  </span>
-                </Truncate>
+                {/* Same as the call in the composer: the text grows anchored at the BOTTOM, so what is
+                    being said stays in view and the older lines roll up and fade out at the top. */}
+                {/* While the agent speaks the caption goes the other way round: it starts on the first
+                    sentence and the lines go up as the voice advances (same as the composer's call). */}
+                {call.phase === "speaking" && call.caption ? (
+                  <CallCaption lines={call.caption.lines} current={call.caption.current} progress={call.caption.progress} className="text-[13px]" />
+                ) : (() => {
+                  const shown = live
+                    ? call.muted
+                      ? t("overlay.muted")
+                      : call.partial || t("overlay.listening")
+                    : heard || t(call.phase === "thinking" ? "overlay.thinking" : "overlay.speaking")
+                  const body = live ? call.partial : heard
+                  return (
+                    <div
+                      title={shown}
+                      className={cn(
+                        "flex max-h-[2.75em] min-w-0 flex-1 flex-col justify-end overflow-hidden text-[13px] leading-snug",
+                        body.length > 60 && "[mask-image:linear-gradient(to_bottom,transparent,black_45%)]",
+                      )}
+                    >
+                      <span className={live && call.partial ? "text-foreground" : "text-muted-foreground"}>{shown}</span>
+                    </div>
+                  )
+                })()}
               </div>
             ) : (
               <CompactInput
@@ -389,6 +400,22 @@ export function OverlayApp() {
             // Going back to typing without closing the panel: it turns off the listening and gives the
             // focus to the field. Without this, whoever opens it speaking would stay stuck in call
             // mode until closing and reopening (and the shortcut reopens speaking).
+              <>
+              <button
+                type="button"
+                onClick={() => call.setMuted(!call.muted)}
+                aria-label={call.muted ? t("overlay.unmute") : t("overlay.mute")}
+                aria-pressed={call.muted}
+                title={call.muted ? t("overlay.unmute") : t("overlay.mute")}
+                className={cn(
+                  "flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
+                  call.muted
+                    ? "bg-destructive/15 text-destructive hover:bg-destructive/25"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {call.muted ? <HeadphoneOff className="size-4" /> : <Headphones className="size-4" />}
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -401,6 +428,7 @@ export function OverlayApp() {
               >
                 <Keyboard className="size-4" />
               </button>
+              </>
           ) : (
               <button
                 type="button"

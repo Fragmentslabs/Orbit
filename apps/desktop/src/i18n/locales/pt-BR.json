@@ -4558,6 +4558,9 @@
     "speaking": "Falando…",
     "close": "Fechar",
     "speak": "Falar",
+    "mute": "Silenciar microfone",
+    "unmute": "Ligar microfone",
+    "muted": "Microfone silenciado",
     "type": "Digitar",
     "copy": "Copiar",
     "copied": "Copiado",
@@ -4688,9 +4691,6 @@
       "title": "Modelo do agente de computador",
       "none": "O auxiliar, ou o da conversa",
       "hint": "Tarefas de várias ações em outros apps vão para um agente dedicado, com contexto curto. Sem modelo aqui, ele usa o modelo auxiliar (se chamar ferramentas) ou o da conversa — e só sobe para o da conversa quando trava. Ele lê a tela como texto, então visão não é obrigatória."
-    }
-  },
-  "computer": {
     },
     "setup": {
       "title": "Configurar o modo Computador",
@@ -4699,6 +4699,9 @@
       "screenWhy": "Tira as capturas de tela para o agente saber onde clicar.",
       "enable": "Ligar o modo Computador",
       "moreSettings": "Mais configurações"
+    }
+  },
+  "computer": {
     "chip": {
       "controlling": "Controlando {{app}}",
       "stop": "Parar",

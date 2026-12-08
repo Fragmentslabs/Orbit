@@ -73,6 +73,8 @@ export function useVoiceCall({
   const [partial, setPartial] = useState("")
   const [heard, setHeard] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [muted, setMutedState] = useState(false)
+  const mutedRef = useRef(false)
 
   const activeRef = useRef(false)
   const phaseRef = useRef<CallPhase>("listening")
@@ -173,9 +175,26 @@ export function useVoiceCall({
     levelsRef.current = { values: [], at: performance.now() }
     setPartial("")
     setPhase("listening")
-    void dictationRef.current.start()
+    // Muted: the turn stays open but the capture is not started, so nothing is heard.
+    if (!mutedRef.current) void dictationRef.current.start()
   }, [setPhase])
   listenRef.current = listen
+
+  /** Mutes the microphone: drops the capture; turning it back on resumes listening if it is the person's turn. */
+  const setMuted = useCallback(
+    (next: boolean) => {
+      mutedRef.current = next
+      setMutedState(next)
+      if (!activeRef.current) return
+      if (next) {
+        dictationRef.current.cancel()
+        setPartial("")
+      } else if (phaseRef.current === "listening") {
+        listenRef.current()
+      }
+    },
+    [],
+  )
 
   /** The whole answer has already been said (or there was nothing to say): the turn goes back to the person. */
   const backToListening = useCallback(() => {
@@ -266,6 +285,8 @@ export function useVoiceCall({
   const start = useCallback(() => {
     if (activeRef.current) return
     activeRef.current = true
+    mutedRef.current = false
+    setMutedState(false)
     cuePlayedRef.current = false
     setActive(true)
     setError(null)
@@ -292,6 +313,8 @@ export function useVoiceCall({
   const hangUp = useCallback(() => {
     if (!activeRef.current) return
     activeRef.current = false
+    mutedRef.current = false
+    setMutedState(false)
     setActive(false)
     playStoppedCue()
     replyRef.current = idleReply()
@@ -337,9 +360,14 @@ export function useVoiceCall({
     if (segment === null) return null
     const lines = captionLines(speechScript())
     if (lines.length === 0) return null
+    const position = normalizeSpeech(saying).length
+    const current = captionIndexAt(lines, position)
+    const line = lines[current]
     return {
-      lines: lines.map((line) => line.text),
-      current: captionIndexAt(lines, normalizeSpeech(saying).length),
+      lines: lines.map((entry) => entry.text),
+      current,
+      // How far into the current line the voice is, so a line that wraps keeps moving.
+      progress: Math.min(1, Math.max(0, (position - line.start) / Math.max(1, line.end - line.start))),
     }
   })()
 
@@ -359,6 +387,8 @@ export function useVoiceCall({
     error,
     levels: levelsRef,
     listening: dictation.listening || dictation.starting,
+    muted,
+    setMuted,
     start,
     interrupt,
     hangUp,

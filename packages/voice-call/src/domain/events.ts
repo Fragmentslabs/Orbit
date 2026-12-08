@@ -15,6 +15,8 @@ export type CallEvent =
   | { readonly type: 'agent-text'; readonly text: string }
   /** One sentence was sent to the voice. `spokenText` is what will actually be read aloud. */
   | { readonly type: 'agent-sentence'; readonly displayText: string; readonly spokenText: string }
+  /** The audio of a sentence is complete: its exact length, so a caption can follow the voice. */
+  | { readonly type: 'agent-sentence-audio'; readonly displayText: string; readonly durationMs: number }
   | { readonly type: 'agent-finished'; readonly text: string }
   | { readonly type: 'speaking-started'; readonly atMs: number }
   | { readonly type: 'speaking-ended'; readonly atMs: number; readonly reason: 'finished' | 'interrupted' | 'hung-up' }

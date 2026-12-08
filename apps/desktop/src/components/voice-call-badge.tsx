@@ -150,7 +150,7 @@ export function VoiceCallBadge({ activeSessionId }: { activeSessionId?: string }
           {errorText && !text ? (
             <p className="line-clamp-2 text-xs leading-snug text-destructive">{errorText}</p>
           ) : caption ? (
-            <CallCaption lines={caption.lines} current={caption.current} />
+            <CallCaption lines={caption.lines} current={caption.current} progress={caption.progress} />
           ) : (
             // Same height as the caption so the card does not jump when the speech starts.
             <div title={text || placeholder} className="flex h-[2.75em] min-w-0 items-end overflow-hidden text-xs leading-snug">

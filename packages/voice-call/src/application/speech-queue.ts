@@ -126,9 +126,11 @@ export class SpeechQueue {
         this.pump()
       }
       item.state = item.chunks.length > 0 ? 'done' : 'failed'
+      this.ctx.emit({ type: 'agent-sentence-audio', displayText: item.displayText, durationMs: item.durationMs })
     } catch (cause) {
       if (this.cancelled) return
       item.state = item.chunks.length > 0 ? 'done' : 'failed'
+      this.ctx.emit({ type: 'agent-sentence-audio', displayText: item.displayText, durationMs: item.durationMs })
       this.ctx.fail({ code: 'tts-unavailable', message: 'The voice failed on one sentence; it was skipped', fatal: false, cause })
     }
     this.pump()

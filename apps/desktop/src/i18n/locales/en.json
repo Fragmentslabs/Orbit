@@ -4532,6 +4532,9 @@
     "speaking": "Speaking…",
     "close": "Close",
     "speak": "Speak",
+    "mute": "Mute microphone",
+    "unmute": "Turn microphone on",
+    "muted": "Microphone muted",
     "type": "Type",
     "copy": "Copy",
     "copied": "Copied",
@@ -4662,9 +4665,6 @@
       "title": "Computer agent model",
       "none": "Auxiliary model, or the conversation's",
       "hint": "Multi-step tasks in other apps go to a dedicated agent with a short context. Without a model here it uses the auxiliary model (when it supports tools), otherwise the conversation's — and moves up to the conversation's model only when it gets stuck. It reads screens as text, so vision is not required."
-    }
-  },
-  "computer": {
     },
     "setup": {
       "title": "Set up Computer mode",
@@ -4673,6 +4673,9 @@
       "screenWhy": "Takes the screenshots so the agent knows where to click.",
       "enable": "Turn on Computer mode",
       "moreSettings": "More settings"
+    }
+  },
+  "computer": {
     "chip": {
       "controlling": "Controlling {{app}}",
       "stop": "Stop",

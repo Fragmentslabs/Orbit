@@ -10,6 +10,8 @@ export interface RealtimeView {
   heard: string
   /** Sentences of the current answer exactly as written (digits and symbols intact). */
   sentences: string[]
+  /** Exact audio length of each sentence (same index), once its voice is ready. */
+  durations: (number | undefined)[]
   /** Last fatal or reported error, already readable. */
   error: { code: string; message: string; fatal: boolean } | null
   latencyLine: string | null
@@ -21,6 +23,7 @@ export const initialView = (): RealtimeView => ({
   partial: "",
   heard: "",
   sentences: [],
+  durations: [],
   error: null,
   latencyLine: null,
   attention: null,
@@ -36,9 +39,17 @@ export function reduceEvent(view: RealtimeView, event: CallEventMessage): Realti
     case "partial":
       return { ...view, partial: event.text }
     case "turn":
-      return { ...view, heard: event.text, partial: "", sentences: [] }
+      return { ...view, heard: event.text, partial: "", sentences: [], durations: [] }
     case "agent-sentence":
       return { ...view, sentences: [...view.sentences, captionText(event.displayText)] }
+    case "agent-sentence-audio": {
+      const text = captionText(event.displayText)
+      const at = view.sentences.findIndex((sentence, index) => sentence === text && view.durations[index] === undefined)
+      if (at < 0) return view
+      const durations = [...view.durations]
+      durations[at] = event.durationMs
+      return { ...view, durations }
+    }
     case "interrupted":
       return { ...view, partial: "" }
     case "error":
@@ -85,4 +96,40 @@ export function captionText(text: string): string {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/\s{2,}/g, " ")
     .trim()
+}
+
+/** Speaking rate used for a sentence whose voice is not ready yet (~15 characters per second). */
+const FALLBACK_MS_PER_CHAR = 65
+
+/**
+ * Which sentence is being SPOKEN and how far into it the voice is (0..1), from the playback clock. The audio
+ * is queued in sentence order, so a sentence's start is the sum of the lengths before it. A length is exact
+ * once its voice is ready; before that it is estimated from the characters, at the rate measured on the
+ * sentences that already are.
+ */
+export function sentenceIndexAt(
+  sentences: string[],
+  durations: (number | undefined)[],
+  playedMs: number,
+): { index: number; progress: number } {
+  if (sentences.length === 0) return { index: 0, progress: 0 }
+  let knownMs = 0
+  let knownChars = 0
+  sentences.forEach((sentence, index) => {
+    const ms = durations[index]
+    if (ms !== undefined) {
+      knownMs += ms
+      knownChars += sentence.length
+    }
+  })
+  const msPerChar = knownChars > 0 ? knownMs / knownChars : FALLBACK_MS_PER_CHAR
+  let start = 0
+  for (let index = 0; index < sentences.length; index++) {
+    const length = durations[index] ?? sentences[index].length * msPerChar
+    if (playedMs < start + length) {
+      return { index, progress: length > 0 ? Math.min(1, Math.max(0, (playedMs - start) / length)) : 0 }
+    }
+    start += length
+  }
+  return { index: sentences.length - 1, progress: 1 }
 }

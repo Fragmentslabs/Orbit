@@ -36,7 +36,7 @@ import { ChatInputDraft } from "@/src/components/chat-input-draft"
 import { ReplyBar } from "@/src/components/reply-bar"
 import { withReplyPrefix } from "@/src/stores/message-reply"
 import { DictationButton } from "@/src/components/dictation-button"
-import { VoiceCallButton, VoiceCallPanel, useHostedVoiceCallControl } from "@/src/components/voice-call"
+import { CallMuteButton, VoiceCallButton, VoiceCallPanel, useHostedVoiceCallControl } from "@/src/components/voice-call"
 import { PendingAttachmentSync } from "@/src/components/pending-attachment-sync"
 import { clearInputDraft } from "@/src/stores/chat-draft"
 import { QueueIndicator } from "@/src/components/queue-indicator"
@@ -553,7 +553,8 @@ export function CodeInput({ onSubmit, status, onStop, hasMessages, sessionId, on
                   (pr-10). */}
               <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5">
                 <VoiceCallPanel control={voiceCall} />
-                <DictationButton sessionId={sessionId} />
+                <CallMuteButton control={voiceCall} />
+              <DictationButton sessionId={sessionId} />
               </div>
               <PromptInputTextarea
                 placeholder={folders.length === 0 ? t("codeInput.placeholderNoFolder") : t("codeInput.placeholder")}

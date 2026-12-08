@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AudioLines, Hand, Phone, PhoneOff } from "lucide-react"
+import { AudioLines, Hand, HeadphoneOff, Headphones, Phone, PhoneOff } from "lucide-react"
 import type { WorkspaceMode } from "@/lib/workspace-context"
 import { DictationWave } from "@/src/components/dictation-wave"
 import { useVoiceCallHost } from "@/src/components/voice-call-host"
@@ -238,6 +238,35 @@ export function useHostedVoiceCallControl({
 export type HostedVoiceCallControlState = ReturnType<typeof useHostedVoiceCallControl>
 
 /**
+ * Mute for the call of this conversation: it takes the slot of the dictation button (top right of
+ * the field, which hides itself during a call). Same icon as the overlay's.
+ */
+export function CallMuteButton({ control }: { control: HostedVoiceCallControlState }) {
+  const { t } = useTranslation()
+  const { call } = control
+  if (!control.isCallSession || !call.active) return null
+  const label = call.muted ? t("overlay.unmute") : t("overlay.mute")
+  return (
+    <Hint label={label} delay={300}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={call.muted}
+        onClick={() => call.setMuted(!call.muted)}
+        className={cn(
+          "flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
+          call.muted
+            ? "bg-destructive/15 text-destructive hover:bg-destructive/25"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )}
+      >
+        {call.muted ? <HeadphoneOff className="size-4" /> : <Headphones className="size-4" />}
+      </button>
+    </Hint>
+  )
+}
+
+/**
  * The call button in place of "Send" (empty field): outside the call it
  * starts it; during it, it becomes the "hang up". Without the dictation engine ready it leads to
  * Preferences on the voice tab.
@@ -361,33 +390,101 @@ function CallStartButton({
   )
 }
 
+/** Splits a sentence into rows that fit `width`, always at a word boundary (a single huge word keeps its row). */
+function wrapToWidth(text: string, width: number, measure: (value: string) => number): string[] {
+  if (width <= 0) return [text]
+  const rows: string[] = []
+  let row = ""
+  for (const word of text.split(" ")) {
+    const next = row ? `${row} ${word}` : word
+    if (row && measure(next) > width) {
+      rows.push(row)
+      row = word
+    } else {
+      row = next
+    }
+  }
+  if (row) rows.push(row)
+  return rows
+}
+
 /**
  * The two caption lines of the call: the top one is what is being said
  * (white) and the bottom one is the next (gray). When the speech advances, the track
  * goes up one line — the next one takes the place of the current and a new one enters below.
+ *
+ * A sentence longer than the width is wrapped into rows (measured, so it adapts to the panel) instead of
+ * cut with an ellipsis; `progress` (0..1, how far into the current line the voice is) moves the caption
+ * through those rows as the sentence is spoken.
  */
-export function CallCaption({ lines, current }: { lines: string[]; current: number }) {
+export function CallCaption({
+  lines,
+  current,
+  progress = 0,
+  className,
+}: {
+  lines: string[]
+  current: number
+  progress?: number
+  className?: string
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  const [fontKey, setFontKey] = useState("")
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element) return
+    const read = () => {
+      setWidth(element.clientWidth)
+      const style = getComputedStyle(element)
+      setFontKey(`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`)
+    }
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const rows = useMemo(() => {
+    const context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d")
+    if (context && fontKey) context.font = fontKey
+    const measure = (value: string) => (context && fontKey ? context.measureText(value).width : value.length * 7)
+    // Small safety margin: the measured width and the laid-out one can differ by a pixel or two.
+    return lines.map((line) => wrapToWidth(line, width - 2, measure))
+  }, [lines, width, fontKey])
+
   const at = Math.max(0, Math.min(current, lines.length - 1))
+  const before = rows.slice(0, at).reduce((sum, list) => sum + list.length, 0)
+  const sentence = lines[at] ?? ""
+  // Which row of the current sentence holds the character the voice is on.
+  const offset = Math.min(sentence.length - 1, Math.floor(progress * sentence.length))
+  let seen = 0
+  let rowInSentence = 0
+  ;(rows[at] ?? []).forEach((row, index) => {
+    if (offset >= seen) rowInSentence = index
+    seen += row.length + 1
+  })
+  const currentRow = before + rowInSentence
+
+  const flat = rows.flat()
   return (
-    <div className="h-[2.75em] min-w-0 flex-1 overflow-hidden text-xs leading-snug">
+    <div ref={box} className={cn("h-[2.75em] min-w-0 flex-1 overflow-hidden text-xs leading-snug", className)}>
       <div
         className="transition-transform duration-200 ease-out"
-        // 1.375em = leading-snug: the track goes up exactly one line at a time.
-        style={{ transform: `translateY(-${(at * 1.375).toFixed(3)}em)` }}
+        // 1.375em = leading-snug: the track goes up exactly one row at a time.
+        style={{ transform: `translateY(-${(currentRow * 1.375).toFixed(3)}em)` }}
       >
-        {lines.map((line, index) => (
-          <Truncate text={line}>
-            <div
-              key={index}
-              aria-hidden={index === at ? undefined : true}
-              className={cn(
-                "h-[1.375em] truncate transition-colors duration-200",
-                index === at ? "text-foreground" : "text-muted-foreground/40",
-              )}
-            >
-              {line}
-            </div>
-          </Truncate>
+        {flat.map((row, index) => (
+          <div
+            key={index}
+            aria-hidden={index === currentRow ? undefined : true}
+            className={cn(
+              "h-[1.375em] overflow-hidden whitespace-nowrap transition-colors duration-200",
+              index === currentRow ? "text-foreground" : "text-muted-foreground/40",
+            )}
+          >
+            {row}
+          </div>
         ))}
       </div>
     </div>
@@ -425,9 +522,11 @@ export function VoiceCallPanel({ control }: { control: HostedVoiceCallControlSta
   const text = phase === "listening" ? call.partial : phase === "thinking" ? call.heard : call.saying
   const placeholder =
     phase === "listening"
-      ? call.hearing
-        ? t("voice.call.hearing")
-        : t("voice.call.listening")
+      ? call.muted
+        ? t("overlay.muted")
+        : call.hearing
+          ? t("voice.call.hearing")
+          : t("voice.call.listening")
       : phase === "thinking"
         ? t("voice.call.thinking")
         : t("voice.call.speaking")
@@ -435,16 +534,16 @@ export function VoiceCallPanel({ control }: { control: HostedVoiceCallControlSta
   const attention = call.attention ? t("voice.call.needsAttention") : null
 
   return (
-    // Opaque background: it covers the field text while the call is open. Without the
-    // microphone (out of the scene in the call), it takes the whole row.
-    <div aria-live="polite" className="flex min-h-7 w-[calc(100cqw-1.25rem)] items-center gap-2 rounded-md bg-background px-1.5">
+    // Opaque background: it covers the field text while the call is open. It takes the whole row
+    // minus the mute button (size-7 + the 2px gap) that sits at its right, so it stays inside the field.
+    <div aria-live="polite" className="flex min-h-7 w-[calc(100cqw-1.25rem-1.875rem)] items-center gap-2 rounded-md bg-background px-1.5">
       <span
         className={cn(
           "flex shrink-0 items-center",
           phase === "speaking" && !call.waiting ? "text-primary" : "text-muted-foreground",
         )}
       >
-        {phase === "listening" ? (
+        {phase === "listening" && !call.muted ? (
           <DictationWave levels={call.levels} className="w-20 bg-transparent px-0" />
         ) : (
           <span aria-hidden className="voice-gen-bars">
@@ -465,7 +564,7 @@ export function VoiceCallPanel({ control }: { control: HostedVoiceCallControlSta
           {errorText}
         </span>
       ) : caption ? (
-        <CallCaption lines={caption.lines} current={caption.current} />
+        <CallCaption lines={caption.lines} current={caption.current} progress={caption.progress} />
       ) : (
         // Outside the speech (listening/thinking) the preview grows anchored at the BOTTOM: the
         // new text stays in view and the old one goes up and disappears at the top.

@@ -5,7 +5,7 @@ import type { WaveLevels } from "@/src/components/dictation-wave"
 import { resolveVoiceSttSettings } from "@/src/lib/dictation"
 import { playListeningCue, playStoppedCue } from "@/src/lib/capture-cue"
 import { AudioSession } from "@/src/lib/realtime-call/audio-session"
-import { callDebugEnabled, classicPhase, initialView, reduceEvent, withAttention, type RealtimeView } from "@/src/lib/realtime-call/view-state"
+import { callDebugEnabled, classicPhase, initialView, reduceEvent, sentenceIndexAt, withAttention, type RealtimeView } from "@/src/lib/realtime-call/view-state"
 import { voiceCallApi } from "@/src/lib/voice-call-ipc"
 import { sessionModelFor } from "@/src/stores/session-model-prefs"
 import { useAppSettings } from "@/src/stores/app-settings"
@@ -18,7 +18,12 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
   const micDeviceId = resolveVoiceSttSettings(settings).micDeviceId
   const [active, setActive] = useState(false)
   const [view, setView] = useState<RealtimeView>(initialView)
+  const [playback, setPlayback] = useState(0)
+  const playbackRef = useRef(0)
+  // The audio clock keeps counting across answers; each answer's caption measures from where it began.
+  const baselineRef = useRef(0)
   const [error, setError] = useState<string | null>(null)
+  const [muted, setMutedState] = useState(false)
   const activeRef = useRef(false)
   const audioRef = useRef<AudioSession | null>(null)
   const offRef = useRef<Array<() => void>>([])
@@ -30,8 +35,15 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
     audioRef.current = null
     activeRef.current = false
     setActive(false)
+    setMutedState(false)
     setView(initialView())
     useVoiceActivity.getState().setInCall(false)
+  }, [])
+
+  /** Mutes the microphone for the rest of the call (or until it is turned back on). */
+  const setMuted = useCallback((next: boolean) => {
+    audioRef.current?.setMuted(next)
+    setMutedState(next)
   }, [])
 
   const hangUp = useCallback(() => {
@@ -63,6 +75,10 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
         levelsRef.current.at = performance.now()
       },
       sendAck: voiceCallApi.sendPlayback,
+      onProgress: (playedMs) => {
+        playbackRef.current = playedMs
+        setPlayback(playedMs)
+      },
     })
     audioRef.current = audio
     offRef.current.push(
@@ -70,6 +86,7 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
       voiceCallApi.onFlush((m) => audio.flush(m)),
       voiceCallApi.onNeedsAttention((m) => setView((v) => withAttention(v, m.kind))),
       voiceCallApi.onEvent((event) => {
+        if (event.type === "turn") baselineRef.current = playbackRef.current
         setView((v) => reduceEvent(v, event))
         if (event.type === "error") setError(event.message)
         if (event.type === "phase" && event.phase === "ended") teardown()
@@ -118,9 +135,14 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
   const speaking = view.phase === "speaking"
   const saying = view.sentences.join(" ")
   const caption = useMemo(
-    // The sentences are queued slightly ahead of the audio: the last one is the best guess for "now".
-    () => (speaking && view.sentences.length > 0 ? { lines: view.sentences, current: view.sentences.length - 1 } : null),
-    [speaking, view.sentences],
+    // The sentences are queued ahead of the audio, so "now" comes from the playback clock: the caption
+    // starts on the first sentence and goes up as the voice advances, instead of jumping to the last.
+    () => {
+      if (!speaking || view.sentences.length === 0) return null
+      const { index, progress } = sentenceIndexAt(view.sentences, view.durations, Math.max(0, playback - baselineRef.current))
+      return { lines: view.sentences, current: index, progress }
+    },
+    [speaking, view.sentences, view.durations, playback],
   )
 
   return {
@@ -141,6 +163,8 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
     attention: view.attention,
     /** Last latency, only when the developer flag `localStorage['orbit.voice.debug']` is '1'. */
     debugLine: callDebugEnabled() ? view.latencyLine : null,
+    muted,
+    setMuted,
     start,
     interrupt,
     hangUp,
