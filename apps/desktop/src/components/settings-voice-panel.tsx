@@ -32,7 +32,7 @@ import { ModelField } from "@/src/components/model-field"
 import { noiseSuppressors } from "@/src/lib/realtime-call/noise/providers"
 import { NOISE_SUPPRESSOR_OFF } from "@/src/lib/realtime-call/noise/registry"
 import { PolishThinkingMenu } from "@/src/components/polish-thinking-menu"
-import { SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
+import { SettingCard, SettingRow, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { VoicePreviewButton } from "@/src/components/voice-preview-button"
 import { VoiceModelPicker, useVoiceModelActions } from "@/src/components/voice-model-picker"
 import {
@@ -469,30 +469,31 @@ export function VoicePanel() {
           />
         </SettingRow>
 
-        <SettingRow
+        <SettingCard
           icon={Sparkles}
           title={t("voice.settings.stt.polishTitle")}
           description={t("voice.settings.stt.polishHint")}
-        >
-          <SettingSwitch
-            checked={dictationPolish}
-            onChange={(next) => update({ dictationPolish: next })}
-            label={t("voice.settings.stt.polishTitle")}
-          />
-        </SettingRow>
-
-        {dictationPolish && (
-          <div className="px-1 pb-2">
-            <ModelField
-              label={t("voice.settings.stt.polishModel")}
-              value={dictationPolishModel}
-              nullLabel={t("voice.settings.stt.polishModelNone")}
-              onChange={(next) => update({ dictationPolishModel: next, dictationPolishReasoning: null })}
-              action={<PolishThinkingMenu />}
+          trailing={
+            <SettingSwitch
+              checked={dictationPolish}
+              onChange={(next) => update({ dictationPolish: next })}
+              label={t("voice.settings.stt.polishTitle")}
             />
-            <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("voice.settings.stt.polishModelHint")}</p>
-          </div>
-        )}
+          }
+        >
+          {dictationPolish && (
+            <>
+              <ModelField
+                label={t("voice.settings.stt.polishModel")}
+                value={dictationPolishModel}
+                nullLabel={t("voice.settings.stt.polishModelNone")}
+                onChange={(next) => update({ dictationPolishModel: next, dictationPolishReasoning: null })}
+                action={<PolishThinkingMenu />}
+              />
+              <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{t("voice.settings.stt.polishModelHint")}</p>
+            </>
+          )}
+        </SettingCard>
 
         <SettingRow
           icon={Cpu}

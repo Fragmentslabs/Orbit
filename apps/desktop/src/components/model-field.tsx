@@ -16,6 +16,7 @@ import {
   ModelSelectorTrigger,
 } from "@/src/components/ai/model-selector"
 import { ModalityIcons } from "@/src/components/ai/modality-icons"
+import { SettingCard } from "@/src/components/settings-row"
 import { useProviderStore } from "@/src/stores/provider-store"
 import { useSettingsUi } from "@/src/stores/settings-ui"
 import type { DefaultModel } from "@/src/stores/model-mode-prefs"
@@ -33,6 +34,7 @@ export function ModelField({
   icon: Icon,
   description,
   note,
+  stacked,
   onOpenChange,
 }: {
   label: string
@@ -41,6 +43,8 @@ export function ModelField({
   description?: ReactNode
   /** Extra line under the description (a warning about the chosen model, for example). */
   note?: ReactNode
+  /** With an icon: the text on top and the selector below it, inside the card (the settings card layout). */
+  stacked?: boolean
   value: DefaultModel | null
   onChange: (v: DefaultModel | null) => void
   nullLabel?: string
@@ -170,6 +174,15 @@ export function ModelField({
       </ModelSelector>
       {action}
       </div>
+  if (Icon && stacked) {
+    return (
+      <SettingCard icon={Icon} title={label} description={description}>
+        {note}
+        {control}
+      </SettingCard>
+    )
+  }
+
   )
 
   if (Icon) {

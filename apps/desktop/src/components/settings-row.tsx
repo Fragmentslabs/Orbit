@@ -122,6 +122,41 @@ export function SettingRow({
   )
 }
 
+/**
+ * Settings card for a control that needs room: icon, title and description on top, the control
+ * below it, all inside one card. `trailing` is a small control on the title's right (a switch).
+ * Without `children` it is a title row with only the trailing control.
+ */
+export function SettingCard({
+  icon: Icon,
+  title,
+  description,
+  trailing,
+  children,
+}: {
+  icon: LucideIcon
+  title: string
+  description?: ReactNode
+  trailing?: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <div className="rounded-lg border border-border p-3">
+      <div className="flex items-start gap-3">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+          <Icon className="size-4 text-muted-foreground" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium">{title}</p>
+          {description && <p className="text-[11px] leading-tight text-muted-foreground">{description}</p>}
+        </div>
+        {trailing && <div className="flex shrink-0 items-center gap-2">{trailing}</div>}
+      </div>
+      {children && <div className="mt-2.5">{children}</div>}
+    </div>
+  )
+}
+
 export function SettingSwitch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button

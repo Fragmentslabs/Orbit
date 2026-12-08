@@ -89,6 +89,7 @@ export function ComputerPanel() {
 
           <ModelField
             icon={Bot}
+            stacked
             description={t("computerSettings.model.hint")}
             label={t("computerSettings.model.title")}
             value={computer.model}
