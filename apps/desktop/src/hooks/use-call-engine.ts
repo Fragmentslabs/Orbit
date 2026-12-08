@@ -18,7 +18,12 @@ export type CallView = Omit<ClassicCall, "start"> & {
  * `voice.call.engine` setting picks which one the UI talks to. Switching mid-call takes effect
  * at the next call because the idle engine of the other kind is never started.
  */
-export function useCallEngine(props: { sessionId?: string; submit: (text: string) => boolean }): CallView {
+export function useCallEngine(props: {
+  sessionId?: string
+  submit: (text: string) => boolean
+  /** The model the call answers with, when it is not the chat's own (the overlay's). */
+  model?: { providerId: string; modelId: string } | null
+}): CallView {
   const classic = useVoiceCall(props)
   const realtime = useRealtimeCall(props)
   const selected = useRealtimeEngineSelected()

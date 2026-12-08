@@ -23,6 +23,8 @@ import { useVoiceActivity } from "@/src/stores/voice-activity"
 import { cn } from "@/lib/utils"
 import { Hint } from "@/components/ui/hint"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { DictationQuickSettings } from "@/src/components/dictation-quick-settings"
+import { popoverHeld } from "@/src/lib/popover-lock"
 import { DictationSetup } from "@/src/components/dictation-setup"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -220,15 +222,21 @@ export function DictationButton({ className, sessionId }: { className?: string; 
   // First-use setup: a popover anchored on the button (see `DictationSetup`). It opens on the
   // CLICK (the trigger's own toggle), never on `pointerdown`: opening under a pressed pointer
   // let the release's `click` dismiss it in the same gesture.
-  const [setupOpen, setSetupOpen] = useState(false)
-  const closeSetup = useCallback(() => setSetupOpen(false), [])
+  // The same popover also carries the quick settings (model and microphone), opened with a
+  // right click: `setup` while there is no model, `quick` otherwise.
+  const [panel, setPanel] = useState<"setup" | "quick" | null>(null)
+  // What the popover SHOWS while it fades out: closing sets `panel` to null, and rendering the
+  // other panel in that moment flashed the setup for a few milliseconds.
+  const lastPanel = useRef<"setup" | "quick">("setup")
+  if (panel) lastPanel.current = panel
+  const closePanel = useCallback(() => setPanel(null), [])
   const moreOptions = useCallback(() => {
-    setSetupOpen(false)
+    setPanel(null)
     openVoiceSettings()
   }, [openVoiceSettings])
   // The setup finished (or the model became usable another way): nothing left to show.
   useEffect(() => {
-    if (!needsModel) setSetupOpen(false)
+    if (!needsModel) setPanel((current) => (current === "setup" ? null : current))
   }, [needsModel])
   // Downloads and extraction end in main: re-read the target state when it says so.
   useEffect(() => {
@@ -358,6 +366,9 @@ export function DictationButton({ className, sessionId }: { className?: string; 
           : t("voice.stt.listening")
         : t("voice.stt.dictate")
 
+  // The right click is hidden, so the tooltip says it — only when there is nothing more urgent to say.
+  const hinted = !error && !active && !needsModel
+
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       {showWave && <DictationWave levels={levelsRef} className="w-[calc(100cqw-3.25rem)]" />}
@@ -387,8 +398,14 @@ export function DictationButton({ className, sessionId }: { className?: string; 
             </span>
           </Truncate>
       )}
-      <Popover open={setupOpen && needsModel} onOpenChange={(next) => setSetupOpen(next && needsModel)}>
-        <Hint label={title} disabled={setupOpen}>
+      <Popover
+        open={panel === "quick" || (panel === "setup" && needsModel)}
+        onOpenChange={(next) => {
+          if (!next && popoverHeld()) return
+          setPanel(next && needsModel ? "setup" : null)
+        }}
+      >
+        <Hint label={hinted ? `${title} · ${t("voice.quickHint")}` : title} disabled={panel !== null}>
           <PopoverTrigger
             render={
               <button
@@ -404,7 +421,12 @@ export function DictationButton({ className, sessionId }: { className?: string; 
                 onKeyUp={(event) => {
                   if (event.key === " " || event.key === "Enter") endPress()
                 }}
-                onContextMenu={(event) => event.preventDefault()}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  // Right click: model and microphone (or the setup, while there is no model).
+                  // Not while recording: the click there belongs to the dictation.
+                  if (!active) setPanel(needsModel ? "setup" : "quick")
+                }}
                 className={cn(
                   "flex size-7 shrink-0 touch-none items-center justify-center rounded-md text-muted-foreground transition-colors select-none",
                   "hover:bg-muted hover:text-foreground",
@@ -420,7 +442,11 @@ export function DictationButton({ className, sessionId }: { className?: string; 
           />
         </Hint>
         <PopoverContent side="top" align="end" sideOffset={8} className="w-80">
-          <DictationSetup onDone={closeSetup} onMoreOptions={moreOptions} />
+          {(panel ?? lastPanel.current) === "quick" ? (
+            <DictationQuickSettings onMoreOptions={moreOptions} />
+          ) : (
+            <DictationSetup onDone={closePanel} onMoreOptions={moreOptions} />
+          )}
         </PopoverContent>
       </Popover>
     </div>

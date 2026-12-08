@@ -33,6 +33,7 @@ export function ModelField({
   icon: Icon,
   description,
   note,
+  onOpenChange,
 }: {
   label: string
   /** With an icon the field becomes a settings row: icon, title and text on the left, the selector on the right. */
@@ -43,6 +44,8 @@ export function ModelField({
   value: DefaultModel | null
   onChange: (v: DefaultModel | null) => void
   nullLabel?: string
+  /** Told when the selector dialog opens or closes (a popover that owns it must not close meanwhile). */
+  onOpenChange?: (open: boolean) => void
   /** Extra control next to the selector (e.g. reasoning level) */
   action?: ReactNode
   /** Restricts the list (e.g. only vision models for the vision model) */
@@ -79,7 +82,10 @@ export function ModelField({
       <div className="flex items-center gap-1">
       <ModelSelector
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next)
+          onOpenChange?.(next)
+        }}
         onOpenChangeComplete={(isOpen) => {
           if (isOpen) return
           setSkipFinalFocus(false)

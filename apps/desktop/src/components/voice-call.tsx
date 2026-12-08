@@ -14,6 +14,8 @@ import { useVoiceActivity } from "@/src/stores/voice-activity"
 import { cn } from "@/lib/utils"
 import { Hint } from "@/components/ui/hint"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { DictationQuickSettings } from "@/src/components/dictation-quick-settings"
+import { popoverHeld } from "@/src/lib/popover-lock"
 import { DictationSetup } from "@/src/components/dictation-setup"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -96,10 +98,18 @@ function useVoiceCallSetup() {
  * Local control, used by the overlay: it has its own session and its own
  * window, outside the main window host.
  */
-export function useVoiceCallControl({ sessionId, submit }: { sessionId?: string; submit: (text: string) => boolean }) {
+export function useVoiceCallControl({
+  sessionId,
+  submit,
+  model,
+}: {
+  sessionId?: string
+  submit: (text: string) => boolean
+  model?: { providerId: string; modelId: string } | null
+}) {
   const setup = useVoiceCallSetup()
   const { ready, openSettings, available, dictating, callEnabled, sttEnabled, justUnlocked } = setup
-  const call = useCallEngine({ sessionId, submit })
+  const call = useCallEngine({ sessionId, submit, model })
   const { error, dismissError, active, hangUp, start: startCall } = call
 
   useEffect(() => {
@@ -277,39 +287,75 @@ export function VoiceCallButton({ control }: { control: HostedVoiceCallControlSt
     // Just unlocked by the setup: a few seconds of pulse so the new button is noticed.
     control.justUnlocked && "animate-pulse ring-2 ring-primary/40 ring-offset-2 ring-offset-background",
   )
-  // Something is missing (a model was removed, or only the reading voice is left): the
-  // click reopens the setup right here instead of sending the person to Preferences.
-  if (!ready) return <CallSetupButton label={label} className={className} />
-  return (
-    <Hint label={label}>
-      <button type="button" aria-label={label} onClick={start} className={className}>
-        <AudioLines className="size-4" />
-      </button>
-    </Hint>
-  )
+  return <CallStartButton ready={ready} start={start} label={label} className={className} />
 }
 
-function CallSetupButton({ label, className }: { label: string; className: string }) {
-  const [open, setOpen] = useState(false)
+/**
+ * The call button outside a call. Left click starts it — or, with something missing (a model
+ * was removed, or only the voice is left), opens the setup right here instead of sending the
+ * person to Preferences. Right click opens the quick settings (microphone, language and the
+ * pause before the agent answers); with something missing it opens the setup too.
+ */
+function CallStartButton({
+  ready,
+  start,
+  label,
+  className,
+}: {
+  ready: boolean
+  start: () => void
+  label: string
+  className: string
+}) {
+  const { t } = useTranslation()
+  const [panel, setPanel] = useState<"setup" | "quick" | null>(null)
+  // What the popover shows while it fades out (closing sets `panel` to null, and rendering the
+  // other panel in that moment flashes it).
+  const lastPanel = useRef<"setup" | "quick">("setup")
+  if (panel) lastPanel.current = panel
   const openSettings = useSettingsUi((s) => s.openSettings)
-  const close = useCallback(() => setOpen(false), [])
+  const close = useCallback(() => setPanel(null), [])
   const more = useCallback(() => {
-    setOpen(false)
+    setPanel(null)
     openSettings("voice")
   }, [openSettings])
+  // The setup finished: nothing left to show.
+  useEffect(() => {
+    if (ready) setPanel((current) => (current === "setup" ? null : current))
+  }, [ready])
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Hint label={label} disabled={open}>
+    <Popover
+      open={panel === "quick" || (panel === "setup" && !ready)}
+      onOpenChange={(next) => {
+        if (!next && popoverHeld()) return
+        setPanel(next && !ready ? "setup" : null)
+      }}
+    >
+      <Hint label={ready ? `${label} · ${t("voice.quickHint")}` : label} disabled={panel !== null}>
         <PopoverTrigger
           render={
-            <button type="button" aria-label={label} className={className}>
+            <button
+              type="button"
+              aria-label={label}
+              onClick={ready ? start : undefined}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                setPanel(ready ? "quick" : "setup")
+              }}
+              className={className}
+            >
               <AudioLines className="size-4" />
             </button>
           }
         />
       </Hint>
       <PopoverContent side="top" align="end" sideOffset={8} className="w-80">
-        <DictationSetup onDone={close} onMoreOptions={more} />
+        {(panel ?? lastPanel.current) === "quick" ? (
+          <DictationQuickSettings variant="call" onMoreOptions={more} />
+        ) : (
+          <DictationSetup onDone={close} onMoreOptions={more} />
+        )}
       </PopoverContent>
     </Popover>
   )
