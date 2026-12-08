@@ -266,7 +266,9 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
     : d.stt.threads
   return {
     tts: {
-      enabled: typeof tts.enabled === 'boolean' ? tts.enabled : d.tts.enabled,
+      // No switch anymore: the read-aloud button shows up by itself once there is a voice (a
+      // saved `false` from an older version no longer sticks).
+      enabled: true,
       voice: VOICE_ID.test(voiceId) ? voiceId : d.tts.voice,
       lang: VOICE_LANG.test(lang) ? lang : d.tts.lang,
       speed,
@@ -280,12 +282,13 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
       language: VOICE_LANG.test(language) ? language : d.stt.language,
       live: typeof stt.live === 'boolean' ? stt.live : d.stt.live,
       preload: typeof stt.preload === 'boolean' ? stt.preload : d.stt.preload,
+      memory: stt.memory === 'keep' || stt.memory === 'ondemand' || stt.memory === 'auto' ? stt.memory : d.stt.memory,
       threads,
       micDeviceId: typeof stt.micDeviceId === 'string' && stt.micDeviceId ? stt.micDeviceId : null,
-      memory: stt.memory === 'keep' || stt.memory === 'ondemand' || stt.memory === 'auto' ? stt.memory : d.stt.memory,
     },
     call: {
-      enabled: typeof call.enabled === 'boolean' ? call.enabled : d.call.enabled,
+      // Same as `tts.enabled`: the call button is offered once the voice setup is done.
+      enabled: true,
       // Only the values the screen offers: any saved number goes back to the default.
       silenceMs: (VOICE_CALL_SILENCE_OPTIONS as readonly number[]).includes(call.silenceMs as number)
         ? (call.silenceMs as number)

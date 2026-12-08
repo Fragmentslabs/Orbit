@@ -74,8 +74,9 @@ describe('normalizeAppSettings', () => {
     const old = normalizeAppSettings({ voice: { tts: { voice: 'M1' }, stt: { engine: 'whisper' } } })
     expect(old.voice.tts.voice).toBe('M1')
     expect(old.voice.call).toEqual({ enabled: true, silenceMs: 1300, engine: 'classic', bargeIn: true, smartTurn: false })
+    // The call (and the read-aloud button) have no switch: a saved `enabled: false` is ignored.
     expect(normalizeAppSettings({ voice: { call: { enabled: false, silenceMs: 1800 } } }).voice.call).toEqual({
-      enabled: false,
+      enabled: true,
       silenceMs: 1800,
       engine: 'classic',
       bargeIn: true,
