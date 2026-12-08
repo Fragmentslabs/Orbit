@@ -29,7 +29,7 @@ export function EnvironmentSelector() {
         aria-label={t("peers.env.label")}
         className={cn(
           "flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition-colors hover:bg-sidebar-accent",
-          current ? "border-primary/40 bg-transparent" : "bg-background/40",
+          current ? "border-primary/40" : "border-border",
         )}
       >
         {current ? <Network className="size-3.5 shrink-0 text-primary" /> : <Laptop className="size-3.5 shrink-0 text-muted-foreground" />}
