@@ -32,18 +32,12 @@ describe('detectHardware', () => {
     expect(info.recommendedModel).toBe('parakeet-tdt-0.6b-v3')
   })
 
-  it('with little RAM it recommends whisper WITH a whisper model — never the Parakeet', () => {
+  it('with little RAM it still recommends the Parakeet, but warns about the memory', () => {
     maquina.memGb = 7.8
     const info = detectHardware()
-    expect(info.recommendedEngine).toBe('whisper')
-    expect(info.recommendedModel).toBe('whisper-small')
-    expect(engineOf(info.recommendedModel)).toBe('whisper')
-  })
-
-  it('below 7 GB the recommended whisper is base', () => {
-    maquina.memGb = 3.8
-    const info = detectHardware()
-    expect(info.recommendedModel).toBe('whisper-base')
+    expect(info.recommendedEngine).toBe('parakeet')
+    expect(info.recommendedModel).toBe('parakeet-tdt-0.6b-v3')
+    expect(info.warnings.length).toBeGreaterThan(0)
   })
 
   it('the recommended model always belongs to the recommended engine', () => {

@@ -810,11 +810,6 @@ export const MESSAGES = {
       'Sem binário do sherpa-onnx para {{platform}}/{{arch}}: o Parakeet não roda aqui, então a recomendação é o whisper ({{arch}} fora de x64/arm64 ou sistema não coberto).',
     en: 'No sherpa-onnx binary for {{platform}}/{{arch}}: Parakeet does not run here, so the recommendation is whisper ({{arch}} outside x64/arm64 or an uncovered system).',
   },
-  'voice.hardware.lowRam': {
-    'pt-BR':
-      'A máquina tem {{gb}} GB de RAM: o Parakeet carrega ~{{need}} GB em memória, então vale um modelo de whisper menor para não pesar.',
-    en: 'This machine has {{gb}} GB of RAM: Parakeet loads ~{{need}} GB into memory, so a smaller whisper model is worth it to keep things light.',
-  },
   'voice.hardware.parakeetReady': {
     'pt-BR':
       'Parakeet TDT 0.6B v3 em CPU pelo sherpa-onnx: binário pronto para {{platform}}/{{arch}}, sem compilar nada, e a máquina tem {{gb}} GB de RAM para os ~{{need}} GB que ele carrega.',

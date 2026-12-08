@@ -12,8 +12,9 @@ import { tNow } from '../i18n'
  *  - Parakeet TDT 0.6B v3 through `sherpa-onnx` is the preferred one (binaries ready
  *    for darwin/win/linux x64 and arm64, N-API, CPU only). In exchange, the process
  *    grows ~1.3 GB with the model loaded;
- *  - so it demands real memory: on an 8 GB machine the RAM cost
- *    blows up and a smaller whisper is worth it (the small one, or base below 8 GB);
+ *  - in the tests it was also the best one for dictation and for the realtime call, so it is
+ *    the default wherever it runs, even on little RAM (the cost is only warned about, see
+ *    `lowMemoryWarning`) — whisper stays one click away in Preferences;
  *  - an arch outside x64/arm64 (or a system with no sherpa-onnx binary) does not run
  *    Parakeet at all — there the recommendation is whisper.
  *
@@ -25,10 +26,9 @@ import { tNow } from '../i18n'
 export const PARAKEET_MODEL_ID = "parakeet-tdt-0.6b-v3"
 
 /**
- * Below this, Parakeet (1.3 GB of RSS) weighs too much on the machine. It is not 16:
- * `os.totalmem()` discounts what the firmware and the integrated GPU reserve, and a
- * 16 GB machine shows up with 15.3 GB — precisely those with plenty of
- * room were left out. 12 separates the 16 GB ones from the 8 GB ones with margin.
+ * Below this, Parakeet (1.3 GB of RSS) weighs on the machine: it is still recommended, but
+ * with a warning. It is not 16: `os.totalmem()` discounts what the firmware and the integrated
+ * GPU reserve, and a 16 GB machine shows up with 15.3 GB. 12 separates 16 GB from 8 GB.
  */
 const MIN_MEMORY_GB = 12
 
@@ -73,7 +73,7 @@ export function detectHardware(options: HardwareOptions = {}): VoiceHardwareInfo
 
   const runsParakeet = sherpaSupported(platform, arch)
   const enoughMemory = totalMemGb >= MIN_MEMORY_GB
-  const recommendedEngine: VoiceEngineId = runsParakeet && enoughMemory ? "parakeet" : "whisper"
+  const recommendedEngine: VoiceEngineId = runsParakeet ? "parakeet" : "whisper"
   // The model ALWAYS belongs to the recommended engine: asking for the Parakeet id for
   // whisper returned Parakeet itself (it exists in the catalog), and the screen said
   // "whisper.cpp with Parakeet".
@@ -83,8 +83,6 @@ export function detectHardware(options: HardwareOptions = {}): VoiceHardwareInfo
   let reason: string
   if (!runsParakeet) {
     reason = tNow('voice.hardware.sherpaMissing', { platform, arch })
-  } else if (!enoughMemory) {
-    reason = tNow('voice.hardware.lowRam', { gb: totalMemGb, need: PARAKEET_RAM_GB })
   } else {
     reason = tNow('voice.hardware.parakeetReady', { platform, arch, gb: totalMemGb, need: PARAKEET_RAM_GB })
   }
