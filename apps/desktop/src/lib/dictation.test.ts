@@ -26,6 +26,7 @@ describe("resolveVoiceSttSettings", () => {
       live: true,
       threads: 4,
       preload: true,
+      memory: "auto",
       micDeviceId: null,
     })
   })
@@ -40,6 +41,7 @@ describe("resolveVoiceSttSettings", () => {
         live: false,
         threads: 8,
         preload: false,
+        memory: "keep",
         micDeviceId: "usb-mic",
       }),
     )
@@ -51,13 +53,14 @@ describe("resolveVoiceSttSettings", () => {
       live: false,
       threads: 8,
       preload: false,
+      memory: "keep",
       micDeviceId: "usb-mic",
     })
   })
 
   it("values of the wrong type do not leak into the engine", () => {
     const voice = resolveVoiceSttSettings(
-      withVoice({ enabled: "sim", engine: 42, modelId: "", language: null, live: "on", threads: NaN, preload: "sim", micDeviceId: 7 }),
+      withVoice({ enabled: "sim", engine: 42, modelId: "", language: null, live: "on", threads: NaN, preload: "sim", memory: "forever", micDeviceId: 7 }),
     )
     expect(voice).toEqual({
       enabled: true,
@@ -67,6 +70,7 @@ describe("resolveVoiceSttSettings", () => {
       live: true,
       threads: 4,
       preload: true,
+      memory: "auto",
       micDeviceId: null,
     })
   })

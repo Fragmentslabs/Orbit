@@ -282,6 +282,7 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
       preload: typeof stt.preload === 'boolean' ? stt.preload : d.stt.preload,
       threads,
       micDeviceId: typeof stt.micDeviceId === 'string' && stt.micDeviceId ? stt.micDeviceId : null,
+      memory: stt.memory === 'keep' || stt.memory === 'ondemand' || stt.memory === 'auto' ? stt.memory : d.stt.memory,
     },
     call: {
       enabled: typeof call.enabled === 'boolean' ? call.enabled : d.call.enabled,

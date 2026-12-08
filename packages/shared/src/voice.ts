@@ -221,6 +221,9 @@ export interface VoiceTtsSettings {
 }
 
 /** STT preferences (speech→text). */
+/** How the dictation model's RAM is handled (see `VoiceSttSettings.memory`). */
+export type VoiceSttMemory = "auto" | "keep" | "ondemand"
+
 export interface VoiceSttSettings {
   enabled: boolean
   engine: VoiceEngineId
@@ -233,13 +236,17 @@ export interface VoiceSttSettings {
   /** Inference threads (3–4 is the measured sweet spot; see vozlab §18). */
   threads: number
   /**
-   * Preloads the dictation model: RAM in exchange for instant dictation.
-   *
-   * On (default), the engine warms up as soon as the download finishes and when the
-   * microphone shows up, and releases the model after an idle time. Off,
-   * only the first dictation pays for the load — and it sits waiting.
+   * @deprecated No longer read: the machine decides (see `memory`). Kept so settings saved by
+   * older versions still load.
    */
   preload: boolean
+  /**
+   * What to do with the dictation model's RAM. `auto` (default) lets the machine decide from
+   * its total memory and what is free at the moment (`memory-policy.ts`); `keep` always loads it
+   * ahead of time and never releases it; `ondemand` only loads it when dictating and gives the
+   * memory back soon after.
+   */
+  memory: VoiceSttMemory
   /**
    * Microphone of the capture (`deviceId` of `enumerateDevices`); null = the system
    * default. It applies to dictation and to call mode (both open the
@@ -282,6 +289,6 @@ export interface VoiceSettings {
  */
 export const VOICE_DEFAULTS: VoiceSettings = {
   tts: { enabled: true, voice: "F2", lang: "auto", speed: 1, engine: "model" },
-  stt: { enabled: true, engine: "parakeet", modelId: null, language: "auto", live: true, threads: 4, preload: true, micDeviceId: null },
+  stt: { enabled: true, engine: "parakeet", modelId: null, language: "auto", live: true, threads: 4, preload: true, memory: "auto", micDeviceId: null },
   call: { enabled: true, silenceMs: 1300, engine: "classic", bargeIn: true, smartTurn: false },
 }

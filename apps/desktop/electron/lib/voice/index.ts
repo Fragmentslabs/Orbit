@@ -298,13 +298,13 @@ async function synthesize(
  * take seconds). Switching to another engine takes the server down at once.
  *
  * Called at boot (with what is on disk) and on every settings change.
- * It respects preloading: when off, the server comes up on the first dictation.
+ * It respects the memory policy: on a machine without room the server comes up on the first dictation.
  * The server itself shuts down when idle (see whisper.ts).
  */
 export function syncWhisperServer(next: AppSettings, prev?: AppSettings): void {
   const stt = next.voice.stt
   const before = prev?.voice.stt
-  const wanted = stt.enabled && stt.preload && stt.engine === "whisper"
+  const wanted = stt.enabled && stt.engine === "whisper"
   if (before?.engine === "whisper" && stt.engine !== "whisper") shutdownWhisperServers()
   if (!wanted) return
   const changed =
@@ -312,14 +312,13 @@ export function syncWhisperServer(next: AppSettings, prev?: AppSettings): void {
     before.engine !== stt.engine ||
     before.modelId !== stt.modelId ||
     before.threads !== stt.threads ||
-    !before.enabled ||
-    !before.preload
+    !before.enabled
   if (changed) void warmSttModel(stt.modelId, "whisper", stt.threads)
 }
 
 /**
  * Turning voice off gives the memory back RIGHT AWAY, instead of waiting for the five-minute
- * idle cycle: dictation turned off (or switched to another engine, or without preload) releases
+ * idle cycle: dictation turned off (or switched to another engine) releases
  * the loaded model; reading turned off shuts the speech engine process down.
  * It runs before `syncWhisperServer`, which may bring up the new engine's server.
  */
@@ -329,13 +328,22 @@ export function releaseDisabledVoice(next: AppSettings, prev?: AppSettings): voi
   const before = prev.voice.stt
   const sttOff = before.enabled && !stt.enabled
   const engineChanged = before.engine !== stt.engine
-  const preloadOff = before.preload && !stt.preload
-  if (sttOff || engineChanged || preloadOff) releaseSttModels()
+  // Switching to "only when used" gives the RAM back right away instead of on the idle cycle.
+  const nowOnDemand = before.memory !== 'ondemand' && stt.memory === 'ondemand'
+  if (sttOff || engineChanged || nowOnDemand) releaseSttModels()
   if (prev.voice.tts.enabled && !next.voice.tts.enabled) shutdownTts()
+}
+
+/** Switching to "keep in memory" loads the model now instead of at the next dictation. */
+function warmOnMemoryChange(next: AppSettings, prev?: AppSettings): void {
+  const stt = next.voice.stt
+  if (!prev || !stt.enabled || stt.memory !== 'keep' || prev.voice.stt.memory === 'keep') return
+  void warmSttModel(stt.modelId, stt.engine, stt.threads)
 }
 
 export function registerVoiceIpc(): void {
   onAppSettingsChange((next, prev) => {
+    warmOnMemoryChange(next, prev)
     releaseDisabledVoice(next, prev)
     syncWhisperServer(next, prev)
   })
@@ -362,9 +370,9 @@ export function registerVoiceIpc(): void {
     "voice:stt:warm",
     (_event, payload: { modelId?: string; engine?: string; threads?: number } = {}) => {
       const modelId = String(payload?.modelId ?? "")
-      // Preloading is a preference: when off, the request warms up
-      // nothing and the answer says so, instead of promising work that did not happen.
-      const warming = sttPreloadEnabled()
+      // The machine decides (see `currentSttMemoryPolicy`): when it has no room the request
+      // warms up nothing and the answer says so, instead of promising work that did not happen.
+      const warming = sttPreloadEnabled(payload?.engine)
       if (warming) void warmSttModel(modelId || undefined, payload?.engine, payload?.threads)
       return { warming }
     },

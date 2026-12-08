@@ -149,7 +149,7 @@ export function DictationButton({ className, sessionId }: { className?: string; 
   }, [])
 
   const dictation = useDictation({ onPartial: handlePartial, onFinal: handleFinal, onLevel: handleLevel })
-  const { enabled, engine, modelId, threads, preload } = dictation.settings
+  const { enabled, engine, modelId, threads } = dictation.settings
   const { listening, starting, error, start, stop, cancel, dismissError } = dictation
 
   // The reason for the error appears next to the button and goes away by itself — before it stayed only
@@ -189,19 +189,21 @@ export function DictationButton({ className, sessionId }: { className?: string; 
 
   const localReady = voiceTargetReady(status, engine, modelId)
 
-  // With the microphone in view there is already a usable target: it warms the engine NOW,
-  // in the background, so the first dictation does not wait for the loading of the
-  // model (in Parakeet that is hundreds of MB in the ONNX Runtime, and that was what
-  // left the red button stuck when holding for the first time). Idempotent —
-  // calling it again does not redo the load.
-  useEffect(() => {
-    // Turned off, the user chose to pay the load on the first dictation — it does not
-    // warm up in advance (the main process checks the same preference again).
-    // Dictation turned off warms nothing: the button does not even appear, and loading the
-    // model here held hundreds of MB for whoever turned off precisely the voice.
-    if (!enabled || !localReady || !preload) return
+  // With the microphone in view there is already a usable target: it asks main to warm the
+  // engine NOW, in the background, so the dictation does not wait for the model load (in Parakeet
+  // that is hundreds of MB in the ONNX Runtime). Whether it really loads is main's call: it looks
+  // at the machine (total RAM and what is free at this moment) — see `memory-policy.ts`.
+  // Idempotent, so it is also asked again when the window gets focus or the pointer reaches
+  // the button: that is what brings the model back after the idle release.
+  const warm = useCallback(() => {
+    if (!enabled || !localReady) return
     void voiceApi.sttWarm({ engine, modelId: modelId ?? undefined, threads })
-  }, [enabled, localReady, preload, engine, modelId, threads])
+  }, [enabled, localReady, engine, modelId, threads])
+  useEffect(() => {
+    warm()
+    window.addEventListener("focus", warm)
+    return () => window.removeEventListener("focus", warm)
+  }, [warm])
   // Dictation target: the engine ready on disk (`localReady`), OR the chat AI model
   // accepting audio with the audio priority pointing at it. Without
   // either of the two the button does NOT disappear: it starts leading to the download
@@ -393,6 +395,7 @@ export function DictationButton({ className, sessionId }: { className?: string; 
                 type="button"
                 aria-label={needsModel ? t("voice.stt.setupModel") : t("voice.stt.dictate")}
                 aria-pressed={active}
+                onPointerEnter={warm}
                 onPointerDown={press}
                 onPointerUp={endPress}
                 onPointerCancel={endPress}

@@ -19,7 +19,10 @@
 
 import { randomUUID } from 'node:crypto'
 import type { VoiceEngineId, VoiceEngineStatus, VoiceModelInfo } from '@shared/voice'
+import os from 'node:os'
 import { getAppSettings } from '../app-settings'
+import { detectMachine } from '../machine'
+import { sttMemoryPolicy, type SttMemoryPolicy } from './memory-policy'
 import { getSttModel, STT_MODEL_DEFS, sttFilesOf } from './catalog'
 import { ensureParakeetPrepared, fileComplete, isParakeetReady } from './models-store'
 import { parakeetEngine } from './parakeet'
@@ -83,30 +86,74 @@ export async function prepareSttModel(modelId: string): Promise<void> {
  * shows up and the end of a download calls it on its own.
  */
 export async function warmSttModel(modelId?: string | null, engine?: string, threads?: number): Promise<void> {
-  if (!sttPreloadEnabled()) return
   const def = modelId ? getSttModel(modelId) : null
   // An id that is not a dictation one (a speech model, for instance) warms nothing up.
   if (modelId && !def) return
   const engineId = (def?.engine ?? engine) as VoiceEngineId | undefined
+  if (!sttPreloadEnabled(engineId)) return
   const impl = engineId ? ENGINES[engineId] : undefined
   await impl?.warm?.(modelId ?? null, threads)
   scheduleRelease()
 }
 
-/**
- * Is preloading on? Without it nobody warms up ahead of time: the
- * first dictation is what pays for the loading (the trade is RAM for waiting, and the
- * user decides). It comes from the main's settings, not from the payload.
- */
-export function sttPreloadEnabled(): boolean {
-  const settings = getAppSettings() as { voice?: { stt?: { preload?: unknown; enabled?: unknown } } } | null
-  // Dictation turned off also does not preload: no caller (the button, the end
-  // of a download) should pin the model in the memory of whoever turned voice off.
-  return settings?.voice?.stt?.preload !== false && settings?.voice?.stt?.enabled !== false
+/** RAM available right now, in GB (`null` when the system cannot say). */
+function freeMemoryGb(): number | null {
+  // Electron's own number counts what the system can hand out (free + reclaimable), which is
+  // what matters; `os.freemem()` on macOS only counts never-used pages and always looks tiny.
+  const info = (process as { getSystemMemoryInfo?: () => { free?: number } }).getSystemMemoryInfo?.()
+  const kb = info?.free
+  if (typeof kb === 'number' && kb > 0) return kb / 1024 ** 2
+  const bytes = os.freemem()
+  return bytes > 0 ? bytes / 1024 ** 3 : null
 }
 
-/** How long without dictation before releasing the model `warm` loaded. */
-const IDLE_RELEASE_MS = 5 * 60_000
+/**
+ * What to do with the model's memory, from THIS machine and THIS moment (see
+ * `memory-policy.ts`): there is no preference to flip — the person only wants dictation to be
+ * fast without the app hogging RAM, and the system can tell which trade is affordable.
+ */
+export function currentSttMemoryPolicy(engine?: string): SttMemoryPolicy {
+  const settings = getAppSettings() as { voice?: { stt?: { memory?: unknown } } } | null
+  const memory = settings?.voice?.stt?.memory
+  const mode = memory === 'keep' || memory === 'ondemand' ? memory : 'auto'
+  const totalMemGb = detectMachine().totalMemGb
+  const freeMemGb = freeMemoryGb()
+  const policy = sttMemoryPolicy({ totalMemGb, freeMemGb, engine, mode })
+  logPolicyDecision(policy, { totalMemGb, freeMemGb, engine, mode })
+  return policy
+}
+
+let lastLoggedDecision = ''
+
+/**
+ * Logs what the policy decided, but only when it changes — it runs on every warm request, and a
+ * line per hover would drown the log. This is what lets the thresholds be tuned from real use.
+ */
+function logPolicyDecision(
+  policy: SttMemoryPolicy,
+  input: { totalMemGb: number; freeMemGb: number | null; engine?: string; mode: string },
+): void {
+  const key = `${policy.tier}:${policy.preload}:${input.engine ?? ''}`
+  if (key === lastLoggedDecision) return
+  lastLoggedDecision = key
+  const free = input.freeMemGb === null ? 'unknown' : `${input.freeMemGb.toFixed(1)} GB`
+  const idle = Number.isFinite(policy.idleReleaseMs) ? `${Math.round(policy.idleReleaseMs / 1000)} s` : 'never'
+  console.info(
+    `[voice:stt] memory policy: ${policy.tier} (mode ${input.mode}, ${input.engine ?? 'engine ?'}) — ` +
+      `total ${input.totalMemGb} GB, free ${free} → preload ${policy.preload}, release after ${idle}`,
+  )
+}
+
+/**
+ * May the model be loaded ahead of the first dictation? Dictation turned off never
+ * preloads: no caller (the button, the end of a download) should pin the model in the memory of
+ * whoever turned voice off. Otherwise the machine decides.
+ */
+export function sttPreloadEnabled(engine?: string): boolean {
+  const settings = getAppSettings() as { voice?: { stt?: { enabled?: unknown } } } | null
+  if (settings?.voice?.stt?.enabled === false) return false
+  return currentSttMemoryPolicy(engine).preload
+}
 
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -142,10 +189,14 @@ export function releaseSttModels(): void {
  */
 function scheduleRelease(): void {
   if (idleTimer) clearTimeout(idleTimer)
+  idleTimer = null
+  const { idleReleaseMs } = currentSttMemoryPolicy()
+  // "Keep in memory": nothing to schedule — the model stays until the app or the engine changes.
+  if (!Number.isFinite(idleReleaseMs)) return
   idleTimer = setTimeout(() => {
     idleTimer = null
     releaseSttModels()
-  }, IDLE_RELEASE_MS)
+  }, idleReleaseMs)
   idleTimer.unref?.()
 }
 
