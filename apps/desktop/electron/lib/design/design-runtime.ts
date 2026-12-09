@@ -178,18 +178,49 @@ export const DESIGN_RUNTIME = `(() => {
   /** The path of any target: element or text node. */
   const pathOfNode = (node) => (node && node.nodeType === 3 ? pathOfText(node) : pathOf(node))
 
+  /**
+   * Measures with the slides of the drag (the FLIP and the landing, which only move things on
+   * SCREEN) already at their end. The selection box is asked for right after a reorder or a drop,
+   * while the item still sits where the slide started — measured then, the box stayed behind, at
+   * the old place or under the ghost, and nothing asked for it again once the slide finished.
+   * Only the bridge's own animations are settled: the artboard's CSS animations are the artboard's.
+   */
+  const settled = (el, measure) => {
+    const own = []
+    try {
+      for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+        if (!node.getAnimations) continue
+        for (const a of node.getAnimations()) {
+          const end = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming().endTime : Infinity
+          if (a.animationName === undefined && a.transitionProperty === undefined && Number.isFinite(end)) own.push({ a, end, was: a.currentTime })
+        }
+      }
+    } catch (_) {}
+    if (own.length === 0) return measure()
+    try { for (const item of own) item.a.currentTime = item.end } catch (_) {}
+    try {
+      return measure()
+    } finally {
+      try { for (const item of own) item.a.currentTime = item.was } catch (_) {}
+    }
+  }
+
   const rectOf = (el) => {
     if (!el) return null
     if (el.nodeType === 3) {
   // Loose text: the rectangle is the one of the RUN (the Range of the content).
-      const range = document.createRange()
-      range.selectNodeContents(el)
-      const r = range.getBoundingClientRect()
-      if (!r || (!r.width && !r.height)) return null
-      return { x: r.left, y: r.top, w: r.width, h: r.height }
+      return settled(el.parentElement, () => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const r = range.getBoundingClientRect()
+        if (!r || (!r.width && !r.height)) return null
+        return { x: r.left, y: r.top, w: r.width, h: r.height }
+      })
     }
-    const r = el.getBoundingClientRect()
-    return { x: r.left, y: r.top, w: r.width, h: r.height }
+    return settled(el, () => {
+      const r = el.getBoundingClientRect()
+      return { x: r.left, y: r.top, w: r.width, h: r.height }
+    })
   }
 
   // The "dots" of the multiple selection (like in Figma): ONE CIRCLE per
