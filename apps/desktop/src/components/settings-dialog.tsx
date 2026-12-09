@@ -46,7 +46,7 @@ function useTabs(): TabDef[] {
     { id: "voice", label: t(SETTINGS_TAB_LABEL_KEY.voice), icon: Volume2, description: t("settings.tabs.voice.description"), beta: true },
     // Overlay: the global shortcut panel (⇧⌘space). It sits next to voice because
     // "open in call mode" depends on it.
-    { id: "overlay", label: t(SETTINGS_TAB_LABEL_KEY.overlay), icon: AppWindow, description: t("overlaySettings.description"), beta: true },
+    { id: "overlay", label: t(SETTINGS_TAB_LABEL_KEY.overlay), icon: AppWindow, description: t("overlaySettings.description") },
     { id: "data", label: t(SETTINGS_TAB_LABEL_KEY.data), icon: Database, description: t("settings.tabs.data.description") },
     // System only has the Explorer's "Open with Orbit", which is exclusive to
     // Windows: on macOS/Linux the tab does not even appear (see the filter below).
