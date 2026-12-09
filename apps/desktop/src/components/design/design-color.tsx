@@ -18,6 +18,22 @@ import { hexToRgb, hsvToHex, rgbToHsv, toHex, type Hsv } from "./design-protocol
  * would be a write to the file (and an undo step) per pixel.
  */
 
+/**
+ * Chromium's EyeDropper: the color (hex) of any pixel on the screen, or null when the browser has
+ * none or the user cancels. Shared by the picker button and by the canvas shortcut.
+ */
+export async function pickScreenColor(): Promise<string | null> {
+  const eye = (window as unknown as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper
+  if (!eye) return null
+  try {
+    const result = await new eye().open()
+    return result?.sRGBHex || null
+  } catch {
+    // The user cancelled the selection.
+    return null
+  }
+}
+
 /** The cursor of the saturation/value area: a ring in the chosen color. */
 function Cursor({ left, top }: { left: number; top: number }) {
   return (
@@ -99,19 +115,12 @@ export function ColorPicker({
 
   /** Chromium's eyedropper: the color of any pixel on the screen. */
   const pickWithEye = async () => {
-    const eye = (window as unknown as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper
-    if (!eye) return
-    try {
-      const result = await new eye().open()
-      const rgb = result?.sRGBHex ? hexToRgb(result.sRGBHex) : null
-      if (!rgb) return
-      const next = rgbToHsv(rgb)
-      setHsv(next)
-      setHexDraft(result.sRGBHex)
-      onCommit(result.sRGBHex)
-    } catch {
-      // The user cancelled the selection.
-    }
+    const picked = await pickScreenColor()
+    const rgb = picked ? hexToRgb(picked) : null
+    if (!picked || !rgb) return
+    setHsv(rgbToHsv(rgb))
+    setHexDraft(picked)
+    onCommit(picked)
   }
 
   /** The typed hex: it only enters when it is a real hex. */

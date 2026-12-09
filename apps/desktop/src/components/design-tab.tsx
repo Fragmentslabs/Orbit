@@ -56,6 +56,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { IconAction } from "@/src/components/ai/artifact-part"
 import { DesignCode } from "@/src/components/design/design-code"
+import { pickScreenColor } from "@/src/components/design/design-color"
 import { DesignContextMenu, type DesignMenuItem } from "@/src/components/design/design-context-menu"
 import { DesignLayers } from "@/src/components/design/design-layers"
 import { DesignPresenter } from "@/src/components/design/design-presenter"
@@ -1396,6 +1397,19 @@ function DesignEditor({
   )
 
   /** Duplicates the selection (or the whole group): each clone enters right after its original. */
+  /**
+   * The eyedropper for the fill of the selected element(s): the color of any pixel on the screen
+   * becomes their background-color, written like any other edit of the properties panel (so it is
+   * one undo step). Does nothing without a selected element.
+   */
+  const pickFill = useCallback(async () => {
+    const sel = selectionRef.current
+    if (!sel?.path || sel.path.length === 0) return
+    const color = await pickScreenColor()
+    if (!color) return
+    for (const path of styleTargets()) applyStyles(sel.file, path, { "background-color": color }, true)
+  }, [applyStyles, styleTargets])
+
   const duplicateSelected = useCallback(() => {
     const sel = selectionRef.current
     if (sel && sel.path === null) {
@@ -2098,6 +2112,10 @@ function DesignEditor({
         fit()
         return true
       }
+      if (lower === "i" && !key.shift && !key.alt && selectionRef.current?.path && selectionRef.current.path.length > 0) {
+        void pickFill()
+        return true
+      }
       if (lower === "v") {
         setTool("select")
         setPlaying(null)
@@ -2123,7 +2141,7 @@ function DesignEditor({
       }
       return false
     },
-    [copySelected, cutSelected, deleteSelected, duplicateSelected, fit, paste, redo, select, stepSelected, toggleGridLines, toggleHiddenSelected, undo, wrapSelected, zoomCenter],
+    [copySelected, cutSelected, deleteSelected, duplicateSelected, fit, paste, pickFill, redo, select, stepSelected, toggleGridLines, toggleHiddenSelected, undo, wrapSelected, zoomCenter],
   )
 
   useEffect(() => {
