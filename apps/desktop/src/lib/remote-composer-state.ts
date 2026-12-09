@@ -53,6 +53,22 @@ export function remoteModeActive(sync: RemoteSync, kind: ComposerKind, mode: Cha
   return defaults ? Boolean(defaults[mode as keyof typeof defaults]) : false
 }
 
+/**
+ * What a mode toggle shows: on the new-chat screen the choice made in the draft wins, in an open
+ * chat the machine's own value does. (A `draft && value ?? fallback` shortcut reads `false` in an
+ * open chat and never falls through — every mode looked off and could not be toggled.)
+ */
+export function composerModeActive(
+  sync: RemoteSync,
+  kind: ComposerKind,
+  mode: ChatModeKey,
+  sessionId: string | undefined,
+  draft: Partial<Record<ChatModeKey, boolean>>,
+): boolean {
+  const chosen = sessionId ? undefined : draft[mode]
+  return chosen ?? remoteModeActive(sync, kind, mode, sessionId)
+}
+
 /** The servers this chat is narrowed to; null = every server on in the app (the default). */
 export function remoteTools(sync: RemoteSync, sessionId: string | undefined): string[] | null {
   return (sessionId && sync.tools[sessionId]) || null

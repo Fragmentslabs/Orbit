@@ -5,6 +5,7 @@ import {
   attachmentsFit,
   buildRemoteOptions,
   buildRemoteSend,
+  composerModeActive,
   remoteModeActive,
   recentRemoteModel,
   remoteModel,
@@ -123,5 +124,22 @@ describe("model of a new remote chat", () => {
   it("skips chats without a model and falls back to the machine default", () => {
     expect(recentRemoteModel(sync({ models: { old: models.old } }), sessions, "code", model)).toEqual(models.old)
     expect(recentRemoteModel(sync(), sessions, "code", model)).toEqual(model)
+  })
+})
+
+describe("mode toggles of the remote composer", () => {
+  it("an open chat shows the machine's own value, on or off", () => {
+    const s = sync({ modes: { search: { s1: true }, plan: { s1: false } } })
+    expect(composerModeActive(s, "code", "search", "s1", {})).toBe(true)
+    expect(composerModeActive(s, "code", "plan", "s1", {})).toBe(false)
+    // A leftover draft never overrides an open chat.
+    expect(composerModeActive(s, "code", "search", "s1", { search: false })).toBe(true)
+  })
+
+  it("the new-chat screen shows the draft first, then the machine's default", () => {
+    const s = sync({ appPrefs: { codeModes: { ...defaults, plan: true } } as RemoteSync["appPrefs"] })
+    expect(composerModeActive(s, "code", "search", undefined, { search: true })).toBe(true)
+    expect(composerModeActive(s, "code", "plan", undefined, {})).toBe(true)
+    expect(composerModeActive(s, "code", "plan", undefined, { plan: false })).toBe(false)
   })
 })

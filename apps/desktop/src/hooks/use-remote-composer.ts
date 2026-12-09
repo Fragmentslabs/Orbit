@@ -9,7 +9,7 @@ import {
   recentRemoteModel,
   remoteModel,
   remoteModelInfo,
-  remoteModeActive,
+  composerModeActive,
   remotePermission,
   remoteTools,
   remoteThinking,
@@ -70,9 +70,9 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   const info = remoteModelInfo(catalog, model)
   const modes = useMemo(() => {
     const out: Record<string, boolean> = {}
-    for (const key of REMOTE_MODES[kind]) out[key] = (draftMode && draft.modes[key]) ?? remoteModeActive(sync, kind, key, sessionId)
+    for (const key of REMOTE_MODES[kind]) out[key] = composerModeActive(sync, kind, key, sessionId, draft.modes)
     return out
-  }, [sync, kind, sessionId, draftMode, draft.modes])
+  }, [sync, kind, sessionId, draft.modes])
   const permission = (draftMode && draft.permission) || remotePermission(sync, sessionId)
   const baseThinking = remoteThinking(sync, sessionId, model, info, kind)
   const draftThinking = draftMode ? draft.thinking : undefined
