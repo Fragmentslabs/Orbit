@@ -69,3 +69,16 @@ describe('SentenceSplitter', () => {
     expect(split('a\n\n\nb')).toEqual(['a', 'b'])
   })
 })
+
+describe('numbered lists', () => {
+  it('does not end a sentence at the number of a list item', () => {
+    const splitter = new SentenceSplitter(220)
+    const sentences = [...splitter.push('Veja os passos:\n1. Como tudo começou.\n2. A fama veio.\n10. Último.\n'), ...splitter.flush()]
+    expect(sentences).toEqual(['Veja os passos:', '1. Como tudo começou.', '2. A fama veio.', '10. Último.'])
+  })
+
+  it('still ends a sentence at a number that closes a real sentence', () => {
+    const splitter = new SentenceSplitter(220)
+    expect([...splitter.push('O total foi 42. Depois veio 7. Fim.'), ...splitter.flush()]).toEqual(['O total foi 42.', 'Depois veio 7.', 'Fim.'])
+  })
+})

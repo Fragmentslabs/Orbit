@@ -10,6 +10,9 @@ const ABBREVIATIONS = new Set([
   'dr', 'dra', 'sr', 'sra', 'srta', 'prof', 'profa', 'eng', 'mr', 'mrs', 'ms', 'st', 'jr', 'vs', 'ex', 'obs', 'fig', 'av',
 ])
 
+/** A line that so far holds only a list number: "1", "  12". */
+const LIST_ORDINAL = /(?:^|\n)[ \t]*\d{1,3}$/
+
 function isSpace(char: string | undefined): boolean {
   return char !== undefined && /\s/.test(char)
 }
@@ -34,6 +37,11 @@ export function findBoundary(text: string, final: boolean): number {
     const next = text[end]
     if (next === undefined) return final ? end : -1
     if (!isSpace(next)) {
+      i = end - 1
+      continue
+    }
+    // The "1." of a numbered list is formatting, not the end of a sentence of its own.
+    if (char === '.' && end === i + 1 && LIST_ORDINAL.test(text.slice(0, i))) {
       i = end - 1
       continue
     }

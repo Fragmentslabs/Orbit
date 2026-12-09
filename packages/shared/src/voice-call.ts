@@ -75,6 +75,24 @@ function stripVisualBlocks(text: string): string {
   return text.replace(/```[\s\S]*?(```|$)/g, "").replace(/^[ \t]*\|.*$\n?/gm, "")
 }
 
+/**
+ * A line cut into sentences that, glued back, give exactly the line. A sentence ends at a terminator
+ * followed by whitespace or the end, so a dot inside a word ("biography.com", "3.5") does not end
+ * one. It is built by slicing at the boundaries: a global `match` would silently drop whatever
+ * does not match.
+ */
+function sentencesOf(line: string): string[] {
+  const sentences: string[] = []
+  let from = 0
+  for (const boundary of line.matchAll(/[.!?…;:]+(?:\s+|$)/g)) {
+    const end = (boundary.index ?? 0) + boundary[0].length
+    sentences.push(line.slice(from, end))
+    from = end
+  }
+  if (from < line.length) sentences.push(line.slice(from))
+  return sentences
+}
+
 /** Words one line may speak (its first sentence is always spoken) and the whole answer may speak. */
 const DIGEST_LINE_WORDS = 45
 const DIGEST_TOTAL_WORDS = 120
@@ -93,7 +111,7 @@ export function spokenDigest(text: string): string {
     .split("\n")
     .map((line) => {
       let lineWords = 0
-      const sentences = line.match(/[^.!?…;:]+(?:[.!?…;:]+(?=\s|$)|$)\s*|[.!?…;:]+\s*/g) ?? []
+      const sentences = sentencesOf(line)
       return sentences
         .filter((sentence) => {
           const words = sentence.split(/\s+/).filter(Boolean).length
@@ -159,7 +177,11 @@ export function takeSpeakable(text: string, from: number, final: boolean): { chu
   // End of sentence: punctuation followed by a space/newline, or a line break.
   const boundary = /[.!?…;:](?=\s)|\n/g
   let end = -1
-  for (let match = boundary.exec(rest); match; match = boundary.exec(rest)) end = match.index + match[0].length
+  for (let match = boundary.exec(rest); match; match = boundary.exec(rest)) {
+    // The "1." of a numbered list is formatting, not the end of a sentence of its own.
+    if (match[0] === "." && /(?:^|\n)[ \t]*\d{1,3}$/.test(rest.slice(0, match.index))) continue
+    end = match.index + match[0].length
+  }
   if (end <= 0) return { chunk: "", next: from }
   return { chunk: rest.slice(0, end).trim(), next: from + end }
 }
@@ -274,7 +296,7 @@ export function speechText(markdown: string): string {
       .replace(/\[\^?\d+(?:\s*[,–-]\s*\d+)*\](\([^)]*\))?/g, "")
       // [text](url) → text; a loose URL disappears.
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/https?:\/\/\S+/g, "")
+      .replace(/(?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?'")\]]/gi, "")
       // Heading, quote, list and table markers.
       .replace(/^\s{0,3}(#{1,6}|>)\s*/gm, "")
       .replace(/^\s*([-*+]|\d+[.)])\s+/gm, "")

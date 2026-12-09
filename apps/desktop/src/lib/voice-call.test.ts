@@ -215,3 +215,28 @@ describe("spokenDigest", () => {
     }
   })
 })
+
+describe("spokenDigest never loses text", () => {
+  it("keeps a line whole when it has dots inside words, decimals and versions", () => {
+    const line = "Veja em www.exemplo.com.br/a.b que a versão 3.5 saiu em v2.3.1, com 3.5 milhões de cópias."
+    expect(spokenDigest(line)).toBe(line)
+  })
+
+  it("a dot inside a word is not the end of a sentence", () => {
+    const text = `Fonte biography.com/musicians/michael-jackson é boa. ${Array.from({ length: 60 }, () => "x").join(" ")}.`
+    expect(spokenDigest(text)).toBe("Fonte biography.com/musicians/michael-jackson é boa. ")
+  })
+})
+
+describe("speechText drops addresses and references", () => {
+  it("removes a bare www address as it does an http one", () => {
+    expect(speechText("Veja www.exemplo.com.br/a.b agora")).toBe("Veja agora")
+    expect(speechText("Veja https://exemplo.com/a agora")).toBe("Veja agora")
+  })
+
+  it("removes numbered references but keeps a link's own text", () => {
+    expect(speechText("Nasceu em 1958 [1](https://x.com/a) e [2, 3] morreu em 2009.")).toBe("Nasceu em 1958 e morreu em 2009.")
+    expect(speechText("Veja [a biografia](https://x.com/bio) dele")).toBe("Veja a biografia dele")
+  })
+})
+
