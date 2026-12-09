@@ -42,8 +42,8 @@ export function wakeInput(opener: SendMessageInput, text: string): SendMessageIn
 
 export async function wakeAfterTask(task: BackgroundTask, opener: SendMessageInput): Promise<void> {
   // Loaded here, not at the top: the pure parts of this module are tested without Electron.
-  const [{ BrowserWindow }, { getRunningSessionIds }, { endActivity }] = await Promise.all([
-    import('electron'),
+  const [{ getMainWindow }, { getRunningSessionIds }, { endActivity }] = await Promise.all([
+    import('../main-window'),
     import('../chat-engine'),
     import('./session'),
   ])
@@ -56,7 +56,7 @@ export async function wakeAfterTask(task: BackgroundTask, opener: SendMessageInp
     if (!session || session.archived) return
     // The person may have started another turn while we waited: theirs wins, the report stays in the log.
     if (getRunningSessionIds().includes(task.sessionId)) return
-    const win = BrowserWindow.getAllWindows()[0]
+    const win = getMainWindow()
     if (!win) return
     const text = taskWakeText(task)
     // A realtime call speaks it through its own agent turn, once the line is quiet.

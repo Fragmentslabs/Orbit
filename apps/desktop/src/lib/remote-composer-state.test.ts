@@ -6,6 +6,7 @@ import {
   buildRemoteOptions,
   buildRemoteSend,
   remoteModeActive,
+  recentRemoteModel,
   remoteModel,
   remotePermission,
   remoteThinking,
@@ -103,5 +104,24 @@ describe("remote tools scope", () => {
     expect(buildRemoteOptions({ ...base, tools: [] })).toMatchObject({ toolsServers: [] })
     expect(buildRemoteOptions({ ...base, tools: null })).not.toHaveProperty("toolsServers")
     expect(buildRemoteOptions(base)).not.toHaveProperty("toolsServers")
+  })
+})
+
+describe("model of a new remote chat", () => {
+  const sessions = [
+    { id: "peer:p:old", mode: "code", updatedAt: 1 },
+    { id: "peer:p:new", mode: "code", updatedAt: 9 },
+    { id: "peer:p:chat", mode: "chat", updatedAt: 20 },
+  ]
+  const models = { old: { providerId: "a", modelId: "1" }, new: { providerId: "b", modelId: "2" }, chat: { providerId: "c", modelId: "3" } }
+
+  it("follows the most recent chat of the same kind", () => {
+    expect(recentRemoteModel(sync({ models }), sessions, "code", model)).toEqual({ providerId: "b", modelId: "2" })
+    expect(recentRemoteModel(sync({ models }), sessions, "chat", model)).toEqual({ providerId: "c", modelId: "3" })
+  })
+
+  it("skips chats without a model and falls back to the machine default", () => {
+    expect(recentRemoteModel(sync({ models: { old: models.old } }), sessions, "code", model)).toEqual(models.old)
+    expect(recentRemoteModel(sync(), sessions, "code", model)).toEqual(model)
   })
 })

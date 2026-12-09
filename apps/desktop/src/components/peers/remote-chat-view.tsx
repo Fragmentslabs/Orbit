@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Folder, FolderOpen, Lock, WifiOff } from "lucide-react"
+import { FolderOpen, Lock, WifiOff } from "lucide-react"
 import type { SessionInfo } from "@shared/chat"
 import { showsPersonaOnWelcome } from "@shared/appearance"
-import { remoteSessionId } from "@shared/peers"
+import { parseRemoteSessionId, remoteSessionId } from "@shared/peers"
 import { pickWelcomeTitle } from "@shared/welcome-title"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -12,12 +12,14 @@ import { Persona } from "@/src/components/ai/persona"
 import { AskCard } from "@/src/components/ask-card"
 import { AskCardBatch } from "@/src/components/ask-card-batch"
 import { peersApi } from "@/src/lib/ipc"
+import { EnvPeerProvider } from "@/src/hooks/use-env-providers"
 import { useAppearanceStore } from "@/src/stores/appearance-store"
 import { useAppSettings } from "@/src/stores/app-settings"
 import { isRemoteRunning, useActiveRemoteSession, usePeersStore } from "@/src/stores/peers-store"
 import { RevertBar } from "@/src/components/revert-bar"
 import { RemoteFiles } from "./remote-files"
-import { RemoteFolderPicker } from "./remote-folder-picker"
+import { FolderSelector } from "@/src/components/folder-selector"
+import { rememberRemoteFolder } from "@/src/lib/remote-recent-folders"
 import { RemoteComposer, type RemoteSubmit } from "./remote-composer"
 import { RemoteMessageList } from "./remote-message-list"
 
@@ -42,12 +44,20 @@ export function RemoteChatView({ sessionId: pinned, startScreen }: {
   /** What an empty chat shows instead of the generic greeting (a routine's own screen). */
   startScreen?: ReactNode
 } = {}) {
+  const storeEnv = usePeersStore((s) => s.env)
+  // A pinned chat names its own machine: the screen may be showing it from THIS computer (a running
+  // chat opened from the sidebar), so what it reads and asks must follow the chat, not the selector.
+  const env = (pinned && parseRemoteSessionId(pinned)?.peerId) || storeEnv
+  const view = <RemoteChatBody env={env} sessionId={pinned} startScreen={startScreen} />
+  return pinned && env !== "local" ? <EnvPeerProvider value={env}>{view}</EnvPeerProvider> : view
+}
+
+function RemoteChatBody({ env, sessionId: pinned, startScreen }: { env: string; sessionId?: string; startScreen?: ReactNode }) {
   const { t } = useTranslation()
-  const env = usePeersStore((s) => s.env)
-  const peer = usePeersStore((s) => s.snapshot?.peers.find((p) => p.peerId === s.env))
+  const peer = usePeersStore((s) => s.snapshot?.peers.find((p) => p.peerId === env))
   const active = useActiveRemoteSession()
   const sessionId = pinned ?? active?.sessionId ?? null
-  const session = usePeersStore((s) => (sessionId && s.env !== "local" ? s.sessionsByPeer[s.env]?.find((x) => x.id === sessionId) : undefined))
+  const session = usePeersStore((s) => (sessionId && env !== "local" ? s.sessionsByPeer[env]?.find((x) => x.id === sessionId) : undefined))
   const messages = usePeersStore((s) => (sessionId ? s.messages[sessionId] : undefined))
   const error = usePeersStore((s) => (sessionId ? s.errors[sessionId] : undefined))
   const status = usePeersStore((s) => (sessionId ? s.statuses[sessionId] : undefined))
@@ -181,7 +191,6 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
   const send = usePeersStore((s) => s.send)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
-  const [pickingFolder, setPickingFolder] = useState(false)
   // Code chats work in a folder of THAT machine: the "+" of a project folder carries its own,
   // otherwise the newest code chat's folder is the starting point (as at home).
   const suggested = usePeersStore((s) => {
@@ -214,6 +223,7 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
       openSession(id)
       // The choices made on this screen (model, modes, permission) become the new chat's own.
       await commitDraft(created.id)
+      if (mode === "code" && directory) rememberRemoteFolder(peerId, directory)
       await send(id, text, { ...extras, ...(mode === "code" && directory ? { directory } : {}) })
     } catch (err) {
       setError((err as Error).message)
@@ -246,19 +256,9 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
           </div>
         ) : null}
         {canSend && mode === "code" && control ? (
-          <div className="mb-1.5 flex items-center">
-            <Button variant="ghost" size="sm" className="h-7 max-w-full gap-1.5 text-xs text-muted-foreground" onClick={() => setPickingFolder(true)}>
-              <Folder className="size-3.5 shrink-0" />
-              <span className="truncate">{directory ?? t("peers.remote.noFolder")}</span>
-            </Button>
-            <RemoteFolderPicker
-              peerId={peerId}
-              peerName={name}
-              initial={directory}
-              open={pickingFolder}
-              onOpenChange={setPickingFolder}
-              onPick={setChosenFolder}
-            />
+          // The same trigger as the new code chat at home; its click opens the picker over THAT machine's folders.
+          <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center gap-2 px-3 py-1.5">
+            <FolderSelector folders={directory ? [directory] : []} onFoldersChange={(next) => setChosenFolder(next[0])} single pulse={!directory} />
           </div>
         ) : null}
         {canSend ? (

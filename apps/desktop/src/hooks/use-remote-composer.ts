@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import type { ModelRotation, PermissionMode, QueuedMessage, SendMessageOptions } from "@shared/chat"
+import type { ModelRotation, PermissionMode, QueuedMessage, SendMessageOptions, SessionInfo } from "@shared/chat"
 import type { ChatModeKey, SyncSnapshotResponse } from "@shared/companion"
 import { peersApi } from "@/src/lib/ipc"
 import { useEnvProviders } from "@/src/hooks/use-env-providers"
 import {
   REMOTE_MODES,
   buildRemoteOptions,
+  recentRemoteModel,
   remoteModel,
   remoteModelInfo,
   remoteModeActive,
@@ -17,6 +18,7 @@ import {
 } from "@/src/lib/remote-composer-state"
 import { EMPTY_SYNC, queueOf } from "@/src/lib/remote-sync"
 import { useRemoteSyncStore } from "@/src/stores/remote-sync-store"
+import { EMPTY_LIST, usePeersStore } from "@/src/stores/peers-store"
 import type { SelectedModel } from "@/src/stores/provider-store"
 
 /**
@@ -50,6 +52,7 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   const apply = useRemoteSyncStore((s) => s.apply)
   const { catalog, defaultModel } = useEnvProviders()
   const [draft, setDraft] = useState<Draft>(NO_DRAFT)
+  const sessions = usePeersStore((s) => s.sessionsByPeer[peerId] ?? EMPTY_LIST) as SessionInfo[]
 
   useEffect(() => {
     if (canControl) void load(peerId)
@@ -60,7 +63,9 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   const sync = stored ?? EMPTY_SYNC
   const draftMode = !sessionId
 
-  const model = (draftMode && draft.model) || remoteModel(sync, sessionId, defaultModel)
+  // A new chat starts on the model of that machine's most recent chat, not on "no model".
+  const startModel = useMemo(() => (draftMode ? recentRemoteModel(sync, sessions, kind, defaultModel) : defaultModel), [draftMode, sync, sessions, kind, defaultModel])
+  const model = (draftMode && draft.model) || remoteModel(sync, sessionId, startModel)
   const rotationId = draftMode ? draft.rotation ?? null : sync.rotation?.sessionOverrides[sessionId] ?? null
   const info = remoteModelInfo(catalog, model)
   const modes = useMemo(() => {

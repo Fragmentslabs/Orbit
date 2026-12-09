@@ -63,6 +63,14 @@ interface PeersState {
   setConnectOpen: (open: boolean) => void
   setEnv: (env: EnvId) => void
   openSession: (sessionId: string) => void
+  /**
+   * A chat of ANOTHER desktop looked at from this computer (a running chat in the "chats" list of
+   * the sidebar): the namespaced id. The environment stays this computer — only the conversation
+   * is on screen, and it is cleared as soon as anything local is opened.
+   */
+  peek: string | null
+  peekSession: (sessionId: string) => void
+  clearPeek: () => void
   /** Folder (of the active desktop) where the next new chat is born — the "+" of a folder row. */
   homeFolderId: string | null
   /** The "new routine" form of the desktop on screen (opened from the Routines page). */
@@ -107,6 +115,13 @@ export const usePeersStore = create<PeersState>((set, get) => ({
   errors: {},
   sending: {},
   homeFolderId: null,
+  peek: null,
+  peekSession: (sessionId) => {
+    if (!parseRemoteSessionId(sessionId)) return
+    set({ peek: sessionId })
+    void get().loadMessages(sessionId)
+  },
+  clearPeek: () => set((s) => (s.peek ? { peek: null } : {})),
   routineDialogOpen: false,
   setRoutineDialogOpen: (open) => set({ routineDialogOpen: open }),
   connectOpen: false,
@@ -115,7 +130,7 @@ export const usePeersStore = create<PeersState>((set, get) => ({
   setConnectOpen: (open) => set({ connectOpen: open }),
 
   setEnv: (env) => {
-    set({ env })
+    set({ env, peek: null })
     try {
       localStorage.setItem(ENV_KEY, env)
     } catch {
@@ -129,6 +144,7 @@ export const usePeersStore = create<PeersState>((set, get) => ({
     if (!parsed) return
     set((s) => ({
       env: parsed.peerId,
+      peek: null,
       homeFolderId: null,
       activeByPeer: { ...s.activeByPeer, [parsed.peerId]: sessionId },
     }))
@@ -136,7 +152,7 @@ export const usePeersStore = create<PeersState>((set, get) => ({
   },
 
   goHome: (peerId, folderId = null) =>
-    set((s) => ({ env: peerId, homeFolderId: folderId, activeByPeer: { ...s.activeByPeer, [peerId]: null } })),
+    set((s) => ({ env: peerId, peek: null, homeFolderId: folderId, activeByPeer: { ...s.activeByPeer, [peerId]: null } })),
 
   loadMessages: async (sessionId, force = false) => {
     if (!force && (get().messages[sessionId] || get().loading[sessionId])) return

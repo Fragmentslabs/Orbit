@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { getMainWindow } from '../../main-window'
 import { type StatusUpdate, SESSION_BUSY_ERROR } from '@shared/companion'
 import { type SessionInfo, type SendMessageInput, type PlanReview, StorageKeys } from '@shared/chat'
 import { readJson, writeJson, removeJson, listKeys } from '../../storage'
@@ -27,7 +27,7 @@ function countPendingAsks(): number {
 export const handleChatRunDomain: DomainHandler = async ({ ws, requestId, req, deps }) => {
   switch (req.type) {
     case 'messages:send': {
-      const win = BrowserWindow.getAllWindows()[0]
+      const win = getMainWindow()
       if (!win) {
         sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
         return true
@@ -108,7 +108,7 @@ export const handleChatRunDomain: DomainHandler = async ({ ws, requestId, req, d
     case 'ask:reply': {
       // Same path as the desktop: a live request resolves right away, a card from an
       // execution already finished goes back to the conversation as a message.
-      const ok = await replyOrResume(BrowserWindow.getAllWindows()[0] ?? null, req.requestId, req.value)
+      const ok = await replyOrResume(getMainWindow() ?? null, req.requestId, req.value)
       sendResponse(ws, requestId, ok)
       break
     }
@@ -125,7 +125,7 @@ export const handleChatRunDomain: DomainHandler = async ({ ws, requestId, req, d
     }
 
     case 'plan:review-accept': {
-      const win = BrowserWindow.getAllWindows()[0]
+      const win = getMainWindow()
       if (!win) {
         sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
         break
@@ -188,7 +188,7 @@ export const handleChatRunDomain: DomainHandler = async ({ ws, requestId, req, d
     }
 
     case 'plan:review-revise': {
-      const win = BrowserWindow.getAllWindows()[0]
+      const win = getMainWindow()
       if (!win) {
         sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
         break
@@ -224,7 +224,7 @@ export const handleChatRunDomain: DomainHandler = async ({ ws, requestId, req, d
     }
 
     case 'orchestration:approve': {
-      const win = BrowserWindow.getAllWindows()[0]
+      const win = getMainWindow()
       if (!win) {
         sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
         break
@@ -235,7 +235,7 @@ export const handleChatRunDomain: DomainHandler = async ({ ws, requestId, req, d
     }
 
     case 'orchestration:reject': {
-      const win = BrowserWindow.getAllWindows()[0]
+      const win = getMainWindow()
       if (!win) {
         sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
         break
@@ -246,7 +246,7 @@ export const handleChatRunDomain: DomainHandler = async ({ ws, requestId, req, d
     }
 
     case 'orchestration:resume': {
-      const win = BrowserWindow.getAllWindows()[0]
+      const win = getMainWindow()
       if (!win) {
         sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
         break

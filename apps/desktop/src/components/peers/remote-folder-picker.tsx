@@ -118,17 +118,17 @@ export function RemoteFolderPicker({ peerId, peerName, initial, open, onOpenChan
 
         <div className="flex h-72 gap-2">
           <div className="flex w-40 shrink-0 flex-col gap-0.5 overflow-y-auto border-r pr-2">
-            {home ? place("home", <Home className="size-3.5 shrink-0 text-muted-foreground" />, t("peers.remote.folderHome"), home) : null}
+            {recent.length ? (
+              <>
+                <p className="px-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t("peers.remote.folderRecent")}</p>
+                {recent.map((p) => place(`recent:${p}`, <Clock className="size-3.5 shrink-0 text-muted-foreground" />, baseName(p), p))}
+              </>
+            ) : null}
+            {home ? <div className={recent.length ? "mt-2" : undefined}>{place("home", <Home className="size-3.5 shrink-0 text-muted-foreground" />, t("peers.remote.folderHome"), home)}</div> : null}
             {roots.length ? (
               <>
                 <p className="mt-2 px-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t("peers.remote.folderPlaces")}</p>
                 {roots.map((r) => place(`root:${r.path}`, <HardDrive className="size-3.5 shrink-0 text-muted-foreground" />, r.name, r.path))}
-              </>
-            ) : null}
-            {recent.length ? (
-              <>
-                <p className="mt-2 px-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t("peers.remote.folderRecent")}</p>
-                {recent.map((p) => place(`recent:${p}`, <Clock className="size-3.5 shrink-0 text-muted-foreground" />, baseName(p), p))}
               </>
             ) : null}
           </div>

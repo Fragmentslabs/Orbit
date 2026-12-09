@@ -15,6 +15,7 @@ import { usePanelStore, type PanelEvent } from "@/src/stores/panel-store"
 import { usePipelineStore } from "@/src/stores/pipeline-store"
 import { useActiveSession, useSessionStore } from "@/src/stores/session-store"
 import type { SessionMode } from "@shared/chat"
+import { parseRemoteSessionId } from "@shared/peers"
 import { ChatHeader } from "@/src/components/chat-header"
 import { ChatView } from "@/src/components/chat-view"
 import { RemoteChatView } from "@/src/components/peers/remote-chat-view"
@@ -137,6 +138,14 @@ function Layout() {
   // namespaced id), so its motion/design/slides tabs live apart from the local ones.
   const { env: peersEnv, remote: remoteEnv, session: chatSession, key: activeKey } = useActiveChat()
   const remotePeer = usePeersStore((s) => s.snapshot?.peers.find((p) => p.peerId === s.env))
+  // A running chat of another desktop opened from this computer: it is on screen, the environment is not.
+  const peekId = usePeersStore((s) => (s.env === "local" ? s.peek : null))
+  const peekPeerId = peekId ? parseRemoteSessionId(peekId)?.peerId : undefined
+  const peekedSession = usePeersStore((s) => (peekId && peekPeerId ? s.sessionsByPeer[peekPeerId]?.find((x) => x.id === peekId) : undefined))
+  const peekedPeerName = usePeersStore((s) => s.snapshot?.peers.find((p) => p.peerId === peekPeerId)?.name ?? "")
+  const peekedRunTitle = usePeersStore((s) => s.snapshot?.running.find((r) => r.sessionId === peekId)?.title)
+  const peeking = !!peekId && view === "chat"
+  const localActiveIds = useSessionStore((s) => s.activeIds)
   const rightPanelOpen = usePanelStore((s) => s.openBySession[activeKey] ?? false)
   const setRightPanelOpen = usePanelStore((s) => s.setRightPanelOpen)
   // A fragment on screen takes the whole area (no padding) and puts back/icon/name in the header.
@@ -156,6 +165,11 @@ function Layout() {
   useEffect(() => {
     modeRef.current = workspaceMode
   }, [workspaceMode])
+
+  // Anything local opened (a chat, a new chat, the other mode) ends the look at a remote chat.
+  useEffect(() => {
+    usePeersStore.getState().clearPeek()
+  }, [localActiveIds, workspaceMode])
 
   // Main events (panel_* tools): the agent asked for the browser — records it in the
   // store and ensures the webview in the HIDDEN HOST, without opening the panel (the UI only
@@ -386,12 +400,14 @@ function Layout() {
           <SidebarResizeHandle active={open && mode === "pinned"} />
         </div>
         <PanelGroup direction="horizontal" className="min-w-0 flex-1">
-          <Panel className="min-w-0" defaultSize={rightPanelOpen ? 65 : 100} id="main" minSize={30} order={1}>
+          <Panel className="min-w-0" defaultSize={rightPanelOpen && !peeking ? 65 : 100} id="main" minSize={30} order={1}>
               <main className="relative flex h-full min-w-0 flex-col">
                 <RemoteEnvBanner />
                 <ChatHeader
                   titleSlot={
-                    fragmentFullscreen && openFragmentId ? (
+                    peeking ? (
+                      <PeekedChatTitle title={peekedSession?.title ?? peekedRunTitle} peerName={peekedPeerName} />
+                    ) : fragmentFullscreen && openFragmentId ? (
                       <FragmentHeaderTitle fragmentId={openFragmentId} />
                     ) : routineScreen && openRoutine ? (
                       <RoutineHeaderTitle routine={openRoutine} onBack={() => closeRoutine(null)} />
@@ -422,17 +438,17 @@ function Layout() {
                   // The menu works in both modes: pin, rename, archive,
                   // delete and search belong to the SESSION, and the sidebar already offers them
                   // for a code conversation through the row menu.
-                  hasMenu={!remoteEnv && view === "chat" && !!activeSession}
-                  showAgent={!remoteEnv && view === "chat"}
-                  session={!remoteEnv && view === "chat" ? activeSession : undefined}
+                  hasMenu={!remoteEnv && !peeking && view === "chat" && !!activeSession}
+                  showAgent={!remoteEnv && !peeking && view === "chat"}
+                  session={!remoteEnv && !peeking && view === "chat" ? activeSession : undefined}
                   // Agent browser indicator: works in both modes of the
                   // conversation (chat and code), since the browser tools are
                   // keyed by the session id, not by the mode.
-                  sessionId={!remoteEnv && view === "chat" ? activeSession?.id : undefined}
-                  rightPanelOpen={rightPanelOpen}
+                  sessionId={!remoteEnv && !peeking && view === "chat" ? activeSession?.id : undefined}
+                  rightPanelOpen={rightPanelOpen && !peeking}
                   onToggleSidebar={handleToggleSidebar}
-                  onToggleRightPanel={workspaceMode === "code" || workspaceMode === "chat" ? () => setRightPanelOpen(!rightPanelOpen) : undefined}
-                  repoPath={remoteEnv ? undefined : view === "pipeline" || view === "routines" || view === "memories" || view === "analytics" || view === "fragments" ? undefined : folders[0]}
+                  onToggleRightPanel={!peeking && (workspaceMode === "code" || workspaceMode === "chat") ? () => setRightPanelOpen(!rightPanelOpen) : undefined}
+                  repoPath={remoteEnv || peeking ? undefined : view === "pipeline" || view === "routines" || view === "memories" || view === "analytics" || view === "fragments" ? undefined : folders[0]}
                   workspaceMode={workspaceMode}
                   onRequestAgentAction={onRequestAgentAction}
                   // On the Pipeline page the header follows the OPEN pipeline,
@@ -442,7 +458,7 @@ function Layout() {
                   // INSIDE the creation dialog (one per routine) — the header has
                   // no "screen" folder to show.
                   folders={
-                    remoteEnv
+                    remoteEnv || peeking
                       ? undefined
                       : view === "pipeline"
                       ? pipelineFolders.length
@@ -471,6 +487,8 @@ function Layout() {
                       <PipelineHeaderActions pipeline={openPipeline} />
                     ) : remoteEnv && view === "chat" && chatSession ? (
                       <RemoteChatHeaderExtras peerId={peersEnv} session={chatSession} />
+                    ) : peeking && peekedSession && peekPeerId ? (
+                      <RemoteChatHeaderExtras peerId={peekPeerId} session={peekedSession} />
                     ) : undefined
                   }
                   // The screen's own settings, right before the panel button: the routine's
@@ -485,7 +503,7 @@ function Layout() {
                     ) : undefined
                   }
                   onFoldersChange={
-                    remoteEnv || view === "pipeline" || view === "routines" || view === "memories" || view === "analytics" || view === "fragments"
+                    remoteEnv || peeking || view === "pipeline" || view === "routines" || view === "memories" || view === "analytics" || view === "fragments"
                       ? undefined
                       : workspaceMode === "code"
                         ? setFolders
@@ -493,7 +511,7 @@ function Layout() {
                   }
                 />
                 <div className={`flex min-w-0 flex-1 flex-col overflow-hidden ${fragmentFullscreen || routineScreen || view === "routines" ? "" : "p-4"}`} style={{ '--panel-bg': 'var(--background)' } as React.CSSProperties}>
-                  {remoteEnv ? null : <MissingFoldersBanner />}
+                  {remoteEnv || peeking ? null : <MissingFoldersBanner />}
                   {remoteEnv && remotePeer && !remotePeer.online && view !== "chat" ? (
                     <RemoteOffline name={remotePeer.name} error={remotePeer.error} />
                   ) : remoteEnv && view === "routines" ? (
@@ -506,6 +524,8 @@ function Layout() {
                     <UsageView />
                   ) : remoteEnv ? (
                     <RemoteChatView />
+                  ) : peeking ? (
+                    <RemoteChatView sessionId={peekId!} />
                   ) : view === "memories" ? (
                     <MemoriesView />
                   ) : view === "pipeline" ? (
@@ -524,10 +544,10 @@ function Layout() {
                 </div>
                 {/* The widget board lives on the right edge of a conversation — and only
                     while the side panel is closed, which is the strip it would share. */}
-                {!remoteEnv && view === "chat" && !rightPanelOpen && <WidgetPanel />}
+                {!remoteEnv && !peeking && view === "chat" && !rightPanelOpen && <WidgetPanel />}
               </main>
           </Panel>
-          {rightPanelOpen && (
+          {rightPanelOpen && !peeking && (
             <>
               <PanelResizeHandle className="group relative flex items-center justify-center w-2">
                 <div className="h-8 w-0.5 rounded-full bg-transparent group-hover:bg-border group-data-[resize-handle-active]:bg-border transition-colors" />
@@ -540,7 +560,7 @@ function Layout() {
             </>
           )}
         </PanelGroup>
-        {!rightPanelOpen && <RightPanelDropZone />}
+        {(!rightPanelOpen || peeking) && <RightPanelDropZone />}
       </div>
       <PairRequestCards />
       {remoteEnv && <RemoteRoutineDialogHost />}
@@ -601,3 +621,16 @@ function App() {
 }
 
 export default App
+
+/** Title of a chat of another desktop shown from this computer: a yellow bullet says it is not a local chat. */
+function PeekedChatTitle({ title, peerName }: { title?: string; peerName: string }) {
+  const { t } = useTranslation()
+  const text = title || t("header.newChat")
+  return (
+    <span className="flex min-w-0 items-center gap-2" title={t("peers.remote.peekHint", { name: peerName })}>
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-amber-400" />
+      <span className="sr-only">{t("peers.remote.peekHint", { name: peerName })}</span>
+      <span className="truncate text-sm font-medium text-foreground">{text}</span>
+    </span>
+  )
+}

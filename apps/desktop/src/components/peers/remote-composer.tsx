@@ -83,10 +83,13 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
   const modeLabelStyle = useAppearanceStore((s) => s.modeLabelStyle)
   const actionCommands = useSlashActionCommands(kind)
   const mcpServers = useSkillsStore((s) => s.mcpServers)
+  // The chat is looked at from this computer (the environment is not that machine): the skills store
+  // holds THIS machine's servers, which mean nothing in that chat — the control stays off.
+  const peeking = usePeersStore((s) => s.env !== peerId)
   // The servers of the machine on screen (the store follows the environment selector).
   useEffect(() => {
-    if (canControl) void useSkillsStore.getState().refreshServers().catch(() => {})
-  }, [canControl, peerId])
+    if (canControl && !peeking) void useSkillsStore.getState().refreshServers().catch(() => {})
+  }, [canControl, peerId, peeking])
   const [error, setError] = useState<string | null>(null)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const composerRef = useRef<HTMLDivElement>(null)
@@ -224,7 +227,7 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                   ))}
               </div>
               <div className="ml-auto mt-2 flex items-center gap-0.5">
-                <ToolsPopoverView servers={mcpServers} selection={state.tools ?? null} onChange={remote.setTools} iconOnly={modeLabelStyle === "icon"} />
+                {peeking ? null : <ToolsPopoverView servers={mcpServers} selection={state.tools ?? null} onChange={remote.setTools} iconOnly={modeLabelStyle === "icon"} />}
                 <ContextMeterView messages={messages ?? NO_MESSAGES} live={live} limit={info?.limit?.context} turnRunning={busy} />
               </div>
             </PromptInputTools>

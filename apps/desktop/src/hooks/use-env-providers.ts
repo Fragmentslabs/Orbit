@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { createContext, useContext, useEffect } from "react"
 import { create } from "zustand"
 import type { Catalog } from "@shared/chat"
 import type { ProvidersSnapshotResponse } from "@shared/companion"
@@ -41,6 +41,13 @@ export function refreshRemoteProviders(peerId: string): Promise<void> {
   return useRemoteProviders.getState().load(peerId, true)
 }
 
+/**
+ * Pins the machine whose models a subtree shows, whatever the environment selector says: a
+ * chat of another desktop looked at from this computer (`peek`) still picks THAT machine's models.
+ */
+const PeerOverride = createContext<string | null>(null)
+export const EnvPeerProvider = PeerOverride.Provider
+
 const NO_PROVIDERS: string[] = []
 const NO_CATALOG: Catalog = {}
 
@@ -50,11 +57,14 @@ export interface EnvProviders {
   /** The default model of that machine (another desktop only; this one uses its own store). */
   defaultModel: SelectedModel | null
   remote: boolean
+  /** The machine these models belong to: "local" or a paired desktop. */
+  peerId: string
   loading: boolean
 }
 
 export function useEnvProviders(): EnvProviders {
-  const env = usePeersStore((s) => s.env)
+  const storeEnv = usePeersStore((s) => s.env)
+  const env = useContext(PeerOverride) ?? storeEnv
   const catalog = useProviderStore((s) => s.catalog)
   const connectedProviders = useProviderStore((s) => s.connectedProviders)
   const selectedModel = useProviderStore((s) => s.selectedModel)
@@ -68,12 +78,13 @@ export function useEnvProviders(): EnvProviders {
     if (remote) void load(env)
   }, [remote, env, load])
 
-  if (!remote) return { catalog, connectedProviders, defaultModel: selectedModel, remote: false, loading: loadingLocal }
+  if (!remote) return { catalog, connectedProviders, defaultModel: selectedModel, remote: false, peerId: "local", loading: loadingLocal }
   return {
     catalog: (snapshot?.catalog as Catalog | undefined) ?? NO_CATALOG,
     connectedProviders: snapshot?.connectedProviders ?? NO_PROVIDERS,
     defaultModel: snapshot?.selectedModel ?? null,
     remote: true,
+    peerId: env,
     loading: loadingRemote && !snapshot,
   }
 }

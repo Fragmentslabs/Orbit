@@ -24,6 +24,24 @@ export function remoteModel(sync: RemoteSync, sessionId: string | undefined, fal
   return (sessionId && sync.models[sessionId]) || fallback
 }
 
+/**
+ * The model a new chat starts with: the one of the most recent chat of that kind on that machine
+ * (the way a new chat at home follows the last one), else the machine's default. Session ids
+ * may be namespaced (`peer:<id>:<id>`); `sync.models` is keyed by the machine's own ids.
+ */
+export function recentRemoteModel(
+  sync: RemoteSync,
+  sessions: readonly { id: string; mode: string; updatedAt: number; parentId?: string }[],
+  kind: ComposerKind,
+  fallback: SelectedModel | null,
+): SelectedModel | null {
+  const newest = [...sessions]
+    .filter((s) => s.mode === kind && !s.parentId)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .find((s) => sync.models[s.id.split(":").pop() ?? s.id])
+  return (newest && sync.models[newest.id.split(":").pop() ?? newest.id]) || fallback
+}
+
 export function remoteModelInfo(catalog: Catalog, model: SelectedModel | null): CatalogModel | undefined {
   return model ? catalog[model.providerId]?.models[model.modelId] : undefined
 }

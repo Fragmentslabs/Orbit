@@ -15,8 +15,8 @@ export function createDesktopChatGateway(): ChatGateway {
       return subscribeChatEvents(listener)
     },
     async send(input) {
-      const [{ BrowserWindow }, { dispatchSend }] = await Promise.all([import('electron'), import('../../../send-dispatch')])
-      const win = BrowserWindow.getAllWindows()[0]
+      const [{ getMainWindow }, { dispatchSend }] = await Promise.all([import('../../../main-window'), import('../../../send-dispatch')])
+      const win = getMainWindow()
       if (!win) throw new Error('there is no main window to run the chat turn in')
       await dispatchSend(win, input)
     },

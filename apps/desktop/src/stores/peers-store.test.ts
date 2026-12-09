@@ -75,3 +75,33 @@ describe("peers-store remote chat state", () => {
     expect(usePeersStore.getState().fallback[SID]).toBeUndefined()
   })
 })
+
+const PEEK = "peer:p_0123456789abcdef:s1"
+
+describe("looking at a chat of another desktop", () => {
+  beforeEach(() => {
+    usePeersStore.setState({ env: "local", peek: null, messages: {}, loading: {} })
+    api.state.pages = []
+  })
+
+  it("keeps this computer as the environment and loads the history", async () => {
+    usePeersStore.getState().peekSession(PEEK)
+    expect(usePeersStore.getState().peek).toBe(PEEK)
+    expect(usePeersStore.getState().env).toBe("local")
+    await vi.waitFor(() => expect(usePeersStore.getState().messages[PEEK]).toBeDefined())
+  })
+
+  it("ends when an environment is picked or the chat is cleared", () => {
+    usePeersStore.getState().peekSession(PEEK)
+    usePeersStore.getState().clearPeek()
+    expect(usePeersStore.getState().peek).toBeNull()
+    usePeersStore.getState().peekSession(PEEK)
+    usePeersStore.getState().goHome("p_0123456789abcdef")
+    expect(usePeersStore.getState().peek).toBeNull()
+  })
+
+  it("ignores an id that is not a remote chat", () => {
+    usePeersStore.getState().peekSession("local-id")
+    expect(usePeersStore.getState().peek).toBeNull()
+  })
+})

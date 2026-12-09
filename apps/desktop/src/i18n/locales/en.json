@@ -4953,6 +4953,10 @@
       "folderNoMatch": "No folder matches.",
       "noFolder": "Choose a project folder",
       "attachmentsTooBig": "Attachments are too large to send to another computer (about 1.3 MB in total).",
+      "providersTitle": "Providers on {{name}}",
+      "providersHint": "What is connected on that computer and can be used in its chats. To connect or remove one, open providers there.",
+      "providersEmpty": "No provider connected on {{name}}.",
+      "peekHint": "A chat of {{name}}: it runs there, you are only looking at it from here",
       "newRoutine": "New routine on {{name}}"
     },
     "files": {

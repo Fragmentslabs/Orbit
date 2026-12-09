@@ -25,9 +25,9 @@ export function loadRecentFolders(): string[] {
   return []
 }
 
-export async function pickFolder(): Promise<string | null> {
+export async function pickFolder(initial?: string): Promise<string | null> {
   // Another desktop on screen: the folder is one of its own.
-  if (getActivePeer()) return requestRemoteFolder()
+  if (getActivePeer()) return requestRemoteFolder(initial)
   try {
     const result = await window.ipcRenderer.invoke("select-folder")
     return result as string | null
@@ -65,9 +65,11 @@ interface FolderSelectorProps {
   /** Folder not chosen yet (sending blocked in code mode): the line
    *  that opens around the trigger draws the eye to what solves it. */
   pulse?: boolean
+  /** One folder only: the extra-folders row and the "+" are not offered (another desktop's chat has a single `directory`). */
+  single?: boolean
 }
 
-export function FolderSelector({ folders, onFoldersChange, compact, open: openProp, onOpenChange, hideTrigger, pulse }: FolderSelectorProps) {
+export function FolderSelector({ folders, onFoldersChange, compact, open: openProp, onOpenChange, hideTrigger, pulse, single }: FolderSelectorProps) {
   const { t } = useTranslation()
   const mainName = useMainFolderName(folders[0])
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
@@ -95,7 +97,7 @@ export function FolderSelector({ folders, onFoldersChange, compact, open: openPr
   }, [hideTrigger, recentOpen, setRecentOpen])
 
   const setPrimaryFolder = useCallback(async (path?: string) => {
-    const folderPath = path ?? (await pickFolder())
+    const folderPath = path ?? (await pickFolder(folders[0]))
     if (!folderPath) return
     setRecentOpen(false)
     if (folders[0] === folderPath) return
@@ -227,7 +229,7 @@ export function FolderSelector({ folders, onFoldersChange, compact, open: openPr
           header itself — there it is replaced by CompactWorkspaceSelector,
           which brings all of that inside the dropdown. Only hideTrigger (the dropdown
           itself) never shows the row. */}
-      {!hideTrigger && (
+      {!hideTrigger && !single && (
         <div className={compact ? "flex min-w-0 items-center gap-1.5" : "hidden min-w-0 items-center gap-1.5 sm:flex"}>
           {folders.slice(1).map((folder) => (
             <div

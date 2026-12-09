@@ -240,6 +240,7 @@ import {
 import { viewExport, viewHtml, viewPrint, viewRender, viewText } from './lib/document-view'
 import { documentForSource, isDocumentSource, useDocumentAsSource } from './lib/document-source'
 import { renderDiagrams } from './lib/mermaid-render'
+import { registerMainWindow } from './lib/main-window'
 import { loadMainLocale, setMainLocale, t as tMain } from './lib/i18n'
 import { loginShellArgs, userShellEnv } from './lib/shell-env'
 import { searchSessions } from './lib/search-sessions'
@@ -369,6 +370,7 @@ function windowIconPath(): string {
 registerSchemePrivileges()
 
 let win: BrowserWindow | null
+registerMainWindow(() => win)
 let entranceWindowCreated = false
 // The window is ready but invisible when the SYSTEM opened the app: the routines
 // fire in the background and whoever brings the window back is the Dock/menu, like

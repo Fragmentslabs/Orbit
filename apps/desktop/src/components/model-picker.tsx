@@ -21,6 +21,7 @@ import type { ProviderKind } from "@/src/components/providers/connected"
 import { providerPaymentKind } from "@/src/lib/provider-endpoint"
 import { useProviderStore, useNoProviderConnected, type SelectedModel } from "@/src/stores/provider-store"
 import { useEnvProviders } from "@/src/hooks/use-env-providers"
+import { RemoteProvidersDialog } from "@/src/components/peers/remote-providers-dialog"
 import { useSettingsUi } from "@/src/stores/settings-ui"
 import { useSessionModel, useSessionModelPrefs } from "@/src/stores/session-model-prefs"
 import { useModelRotationStore, ROTATION_DRAFT_KEY } from "@/src/stores/model-rotation-store"
@@ -76,6 +77,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
   const [internalOpen, setInternalOpen] = useState(false)
   const [skipFinalFocus, setSkipFinalFocus] = useState(false)
   const pendingSettings = useRef(false)
+  const [remoteProvidersOpen, setRemoteProvidersOpen] = useState(false)
   // Handoff of the rotation item/footer: it marks the intention and opens the modal in
   // onOpenChangeComplete (same pattern as the providers button, :247-255).
   const pendingRotation = useRef<{ id: string | null } | null>(null)
@@ -179,7 +181,9 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
           }
           if (!pendingSettings.current) return
           pendingSettings.current = false
-          openSettings("providers")
+          // Another desktop on screen: the providers to see are THAT machine's, not this one's settings.
+          if (remoteEnv) setRemoteProvidersOpen(true)
+          else openSettings("providers")
         }}
       >
         {!hideTrigger && (
@@ -399,6 +403,7 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
           </div>
         </ModelSelectorContent>
       </ModelSelector>
+      {remoteEnv ? <RemoteProvidersDialog open={remoteProvidersOpen} onOpenChange={setRemoteProvidersOpen} /> : null}
     </>
   )
 }
