@@ -533,6 +533,96 @@ export const DESIGN_RUNTIME = `(() => {
     return el
   }
 
+  // ---------------------------------------------------- selection by LEVEL (like Figma)
+  // A click does not reach the deepest element: it takes the one at the level of the selection's
+  // context — the parent of what is selected (siblings are one click away) or, with nothing
+  // selected, the top level. Getting deeper is a decision: double click (one level toward the
+  // pointer), Enter, or Ctrl/⌘+click for the deepest at once. The parent is reachable too: click
+  // on its own padding or gap, or Shift+Enter.
+
+  /**
+   * The container whose children are the "top level" of the artboard. Wrappers that hold a single
+   * element (the usual <main> around the whole page) are walked through: as a top level they
+   * would turn the first click into "the entire page" every time.
+   */
+  const rootScope = () => {
+    let node = document.body
+    for (let guard = 0; guard < 32; guard += 1) {
+      const kids = Array.prototype.filter.call(node.children, (child) => !isInjected(child) && !SKIP.has(child.tagName))
+      const loose = Array.prototype.some.call(node.childNodes, (n) => n.nodeType === 3 && (n.data || '').trim().length > 0)
+      if (kids.length !== 1 || loose || kindOf(kids[0]) !== 'box') return node
+      node = kids[0]
+    }
+    return node
+  }
+
+  /** The child of container that holds el (el is inside it, and is not it). */
+  const childToward = (container, el) => {
+    let node = el
+    while (node && node.parentElement !== container) node = node.parentElement
+    return node
+  }
+
+  /**
+   * What a plain click on el (the deepest element under the pointer) selects: inside the
+   * context of the current selection, the sibling level; outside it, the level just below the
+   * nearest ancestor that holds both (a click in another column lands on that column, not on the
+   * whole page); with nothing selected, the top level. Clicking the padding or gap of such an
+   * ancestor selects the ancestor itself — the parent.
+   */
+  const scopeTarget = (el) => {
+    const root = rootScope()
+    for (let up = selected ? selected.parentElement : null; up && up !== document.body && !up.contains(root); up = up.parentElement) {
+      if (up.contains(el)) return el === up ? up : childToward(up, el)
+    }
+    if (el === root || !root.contains(el)) return el
+    return childToward(root, el)
+  }
+
+  /** The target of a pointer: the level it resolves to, or (deep) the deepest thing under it. */
+  const pickTarget = (x, y, node, deep) => {
+    if (deep) return targetAt(x, y, node)
+    const el = targetOf(node)
+    if (!el || el === document.body) return el
+    return scopeTarget(el)
+  }
+
+  /**
+   * Double click: one level deeper than the selection, toward the pointer. On the selected
+   * element itself, it is its text (a loose text layer, or the element's own text to edit).
+   * null when the selection does not hold what was clicked.
+   */
+  const diveTarget = (el, x, y, node) => {
+    if (!selected || selected.nodeType !== 1 || !selected.contains(el)) return null
+    if (selected === el) {
+      const text = targetAt(x, y, node)
+      if (text && text.nodeType === 3 && text.parentElement === selected) return text
+      return kindOf(selected) === 'text' ? selected : null
+    }
+    return childToward(selected, el)
+  }
+
+  /** Enter goes into the selection (its children as a group, or the edition of its text); Shift+Enter, out to the parent. */
+  const stepSelection = (up) => {
+    if (!selected || selected.nodeType !== 1) return false
+    if (up) {
+      const parentEl = selected.parentElement
+      if (!parentEl || parentEl === document.body) return false
+      selected = parentEl
+      group = [parentEl]
+    } else {
+      const kids = Array.prototype.filter.call(selected.children, (child) => !isInjected(child) && !SKIP.has(child.tagName))
+      if (kids.length === 0) return kindOf(selected) === 'text' ? startEditing(selected) : false
+      group = kids
+      selected = kids[0]
+    }
+    hovered = null
+    post({ type: 'hover', path: null, rect: null })
+    post({ type: 'select', path: pathOfNode(selected), info: infoFor(selected), shift: false, group: groupPaths() })
+    sendRects()
+    return true
+  }
+
   const finishEditing = (commit) => {
     if (!editing) return
     const el = editing.el
@@ -588,7 +678,7 @@ export const DESIGN_RUNTIME = `(() => {
   document.addEventListener('mousemove', (e) => {
     if (!selectMode || editing || drag) return
     if (e.target && e.target.closest && e.target.closest('[data-orbit-ui]')) return
-    const el = targetAt(e.clientX, e.clientY, e.target)
+    const el = e.shiftKey && selected ? targetAt(e.clientX, e.clientY, e.target) : pickTarget(e.clientX, e.clientY, e.target, e.metaKey || e.ctrlKey)
     let next = el === document.body ? null : el
     // With Shift, the hover shows the item of the SAME LEVEL as the selection — the same
     // one the Shift+click would turn into. Passing over a background text does not light up
@@ -629,11 +719,26 @@ export const DESIGN_RUNTIME = `(() => {
       suppressClick = false
       pendingDown = null
       const el = targetOf(e.target)
-      const node = el === document.body ? null : el
+      const hit = el === document.body ? null : el
       const now = e.timeStamp || Date.now()
-      const double = Boolean(node) && node === lastDown.el && now - lastDown.at < 400
-      lastDown = { el: node, at: now }
-      freeClick = double && startEditing(node)
+      const double = Boolean(hit) && hit === lastDown.el && now - lastDown.at < 400
+      lastDown = { el: hit, at: now }
+      // What the press takes (and what a drag would move): the level the click resolves to.
+      let node = hit && !(e.metaKey || e.ctrlKey) ? scopeTarget(hit) : hit
+      freeClick = false
+      if (double && hit) {
+        const dive = diveTarget(hit, e.clientX, e.clientY, e.target)
+        if (dive && dive.nodeType === 1 && kindOf(dive) === 'text') {
+          node = dive
+          freeClick = startEditing(dive)
+        } else if (dive) {
+          selected = dive
+          group = dive.nodeType === 1 ? [dive] : []
+          node = dive.nodeType === 1 ? dive : null
+          post({ type: 'select', path: pathOfNode(selected), info: infoFor(selected), shift: false, group: groupPaths() })
+          sendRects()
+        }
+      }
       if (freeClick) {
         // The edition is already active, but the gesture can still turn into a drag: who
         // decides is the threshold in the pointermove (dragging undoes the edition).
@@ -1398,8 +1503,11 @@ export const DESIGN_RUNTIME = `(() => {
     e.preventDefault()
     e.stopPropagation()
     if (editing) finishEditing(true)
-    const el = targetAt(e.clientX, e.clientY, e.target)
+    const deepest = targetAt(e.clientX, e.clientY, e.target)
+    const el = e.shiftKey && selected ? deepest : pickTarget(e.clientX, e.clientY, e.target, e.metaKey || e.ctrlKey)
     let node = el === document.body ? null : el
+    // A text layer picked by a double click stays selected by the click that follows it.
+    if (selected && selected.nodeType === 3 && deepest === selected) node = selected
     if (node && e.shiftKey && selected) {
       // Shift works at the SAME LEVEL as the selection: the target goes up to the
       // depth of the selected item, so that the group does not become a mix of
@@ -1440,7 +1548,7 @@ export const DESIGN_RUNTIME = `(() => {
     e.preventDefault()
     e.stopPropagation()
     if (editing) finishEditing(true)
-    const el = targetAt(e.clientX, e.clientY, e.target)
+    const el = pickTarget(e.clientX, e.clientY, e.target, e.metaKey || e.ctrlKey)
     const node = el === document.body ? null : el
     const inside = node && selected && (group.some((member) => member === node || member.contains(node)) || selected === node || selected.contains(node))
     if (!inside) {
@@ -1461,7 +1569,8 @@ export const DESIGN_RUNTIME = `(() => {
     // Without preventDefault: the native word selection of the double click is the
     // cursor the user expects. The edition has usually already started on the
     // pointerdown; here it is only the fallback.
-    startEditing(targetOf(e.target))
+    const hit = targetOf(e.target)
+    if (selected && selected.nodeType === 1 && hit && selected.contains(hit)) startEditing(selected)
   }, true)
 
   document.addEventListener('keydown', (e) => {
@@ -1476,6 +1585,10 @@ export const DESIGN_RUNTIME = `(() => {
     }
     const t = e.target
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) && !selectMode) return
+    if (selectMode && e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && stepSelection(e.shiftKey)) {
+      e.preventDefault()
+      return
+    }
     if (selectMode) e.preventDefault()
     post({ type: 'key', phase: 'down', key: e.key, code: e.code, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, alt: e.altKey })
   }, true)
