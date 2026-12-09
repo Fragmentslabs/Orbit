@@ -631,29 +631,95 @@ export const DESIGN_RUNTIME = `(() => {
   const FLIP_MS = 160
   const FLIP_EASE = 'cubic-bezier(0.2, 0, 0, 1)'
 
-  const axisOf = (parent) => {
-    const cs = getComputedStyle(parent)
-    const row = cs.display.indexOf('flex') >= 0 && cs.flexDirection.indexOf('row') === 0
-    return row || cs.display.indexOf('grid') >= 0 ? 'x' : 'y'
-  }
-
   /**
-   * Center of an element on the axis WHERE IT SITS in the layout: a sibling that is still sliding
-   * (the FLIP of a swap a moment ago) reports its rectangle shifted by the animation, which
-   * makes the next move swap it back — the ping-pong that shows with siblings of different
-   * sizes. The translation of a running slide is taken out of the measure.
+   * The rectangle of an element WHERE IT SITS in the layout: a sibling that is still sliding (the
+   * FLIP of a swap a moment ago) reports its rectangle shifted by the animation, which makes the
+   * next move swap it back — the ping-pong that shows with siblings of different sizes. The
+   * translation of a running slide is taken out of the measure.
    */
-  const centerOf = (el, axis) => {
+  const layoutRect = (el) => {
     const r = el.getBoundingClientRect()
-    let shift = 0
+    let sx = 0
+    let sy = 0
     try {
       if (el.getAnimations && el.getAnimations().length > 0) {
         const m = new DOMMatrixReadOnly(getComputedStyle(el).transform)
-        shift = axis === 'x' ? m.m41 : m.m42
+        sx = m.m41
+        sy = m.m42
       }
     } catch (_) {}
-    return (axis === 'x' ? r.left + r.width / 2 : r.top + r.height / 2) - shift
+    return { left: r.left - sx, top: r.top - sy, right: r.right - sx, bottom: r.bottom - sy, width: r.width, height: r.height }
   }
+
+  /**
+   * How a list of siblings (in DOM order) is laid out, read from where they actually SIT and not
+   * from the CSS — the CSS misses reversed directions, wrapping, grids and inline flow, and a
+   * reorder that assumes the wrong one never finds the slot under the pointer:
+   *   'x'    a single row;  'y' a single column;  'grid' several rows and columns (grid, wrap).
+   * "sign" is -1 when the visual order runs against the DOM order (row-reverse, column-reverse, rtl).
+   */
+  const flowOfRects = (rects) => {
+    const list = rects.filter((r) => r.width > 0 && r.height > 0)
+    if (list.length < 2) return { mode: 'y', sign: 1 }
+    const overlap = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0)
+    let sameRow = true
+    let sameColumn = true
+    for (let i = 1; i < list.length; i += 1) {
+      const a = list[i - 1]
+      const b = list[i]
+      if (overlap(a.top, a.bottom, b.top, b.bottom) <= 0.5 * Math.min(a.height, b.height)) sameRow = false
+      if (overlap(a.left, a.right, b.left, b.right) <= 0.5 * Math.min(a.width, b.width)) sameColumn = false
+    }
+    const first = list[0]
+    const last = list[list.length - 1]
+    if (sameRow && !sameColumn) return { mode: 'x', sign: last.left + last.width / 2 >= first.left + first.width / 2 ? 1 : -1 }
+    if (sameColumn && !sameRow) return { mode: 'y', sign: last.top + last.height / 2 >= first.top + first.height / 2 ? 1 : -1 }
+    if (sameRow && sameColumn) return { mode: 'y', sign: 1 }
+    return { mode: 'grid', sign: 1 }
+  }
+
+  /** A single line to measure along: a grid has none, and falls back to its rows. */
+  const lineOf = (flow) => (flow.mode === 'grid' ? { mode: 'x', sign: 1 } : flow)
+
+  /** The [start, end] of a rectangle along the flow, so that "start < end" whichever way it runs. */
+  const spanOf = (r, flow) =>
+    flow.mode === 'x'
+      ? (flow.sign > 0 ? [r.left, r.right] : [-r.right, -r.left])
+      : (flow.sign > 0 ? [r.top, r.bottom] : [-r.bottom, -r.top])
+
+  /** Center of an element along the flow (see layoutRect). */
+  const midOf = (el, flow) => {
+    const span = spanOf(layoutRect(el), flow)
+    return (span[0] + span[1]) / 2
+  }
+
+  /** Where the pointer lands among a container's children: the index of the first one it has NOT passed. */
+  const slotAt = (kids, x, y) => {
+    const rects = kids.map(layoutRect)
+    const flow = flowOfRects(rects)
+    const point = flow.mode === 'x' ? (flow.sign > 0 ? x : -x) : (flow.sign > 0 ? y : -y)
+    for (let i = 0; i < kids.length; i += 1) {
+      const r = rects[i]
+      if (r.width <= 0 || r.height <= 0) continue
+      if (flow.mode === 'grid') {
+        // Reading order: above the item, or on its row and before its middle.
+        if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) return i
+        continue
+      }
+      const span = spanOf(r, flow)
+      if (point < (span[0] + span[1]) / 2) return i
+    }
+    return kids.length
+  }
+
+  /** The "signature" of a container: tag + classes. Columns/rows/lists of one layout share it. */
+  const signatureOf = (el) => {
+    const classes = (el.getAttribute('class') || '').split(/\\s+/).filter(Boolean).sort().join('.')
+    return classes ? el.tagName + '.' + classes : ''
+  }
+
+  // The geometry above is pure: the tests reach it through this hook (nothing sets it in the app).
+  if (typeof window.__orbitDesignExpose === 'function') window.__orbitDesignExpose({ flowOfRects, slotAt, signatureOf })
 
   const flip = (elements, mutate) => {
     const before = new Map()
@@ -745,20 +811,32 @@ export const DESIGN_RUNTIME = `(() => {
     const kids = realChildren(target.parent)
     const reference = kids[target.index] || null
     const last = kids[kids.length - 1] || null
+    const flow = flowOfRects(kids.map(layoutRect))
     frame.style.display = 'block'
     frame.style.left = box.left + 'px'
     frame.style.top = box.top + 'px'
     frame.style.width = box.width + 'px'
     frame.style.height = box.height + 'px'
     guide.style.display = 'block'
-    if (axisOf(target.parent) === 'x') {
-      const x = reference ? reference.getBoundingClientRect().left : (last ? last.getBoundingClientRect().right : box.left)
+    // "Before the reference" is on its far side when the visual order runs against the DOM order.
+    if (flow.mode === 'x' || flow.mode === 'grid') {
+      const ref = reference ? layoutRect(reference) : null
+      const end = last ? layoutRect(last) : null
+      let x = box.left
+      if (ref) x = flow.sign > 0 ? ref.left : ref.right
+      else if (end) x = flow.sign > 0 ? end.right : end.left
+      // In a grid the line is as tall as the item it sits against, not the whole container.
+      const against = ref || end
       guide.style.left = (x - 1) + 'px'
-      guide.style.top = box.top + 'px'
+      guide.style.top = (flow.mode === 'grid' && against ? against.top : box.top) + 'px'
       guide.style.width = '2px'
-      guide.style.height = box.height + 'px'
+      guide.style.height = (flow.mode === 'grid' && against ? against.height : box.height) + 'px'
     } else {
-      const y = reference ? reference.getBoundingClientRect().top : (last ? last.getBoundingClientRect().bottom : box.top)
+      const ref = reference ? layoutRect(reference) : null
+      const end = last ? layoutRect(last) : null
+      let y = box.top
+      if (ref) y = flow.sign > 0 ? ref.top : ref.bottom
+      else if (end) y = flow.sign > 0 ? end.bottom : end.top
       guide.style.left = box.left + 'px'
       guide.style.top = (y - 1) + 'px'
       guide.style.width = box.width + 'px'
@@ -802,16 +880,7 @@ export const DESIGN_RUNTIME = `(() => {
     let parent = hit
     while (parent && parent !== document.body && parent !== document.documentElement && (kindOf(parent) !== 'box' || realChildren(parent).length === 0)) parent = parent.parentElement
     if (!parent || parent === document.documentElement) parent = document.body
-    const kids = realChildren(parent)
-    const axis = axisOf(parent)
-    const point = axis === 'x' ? x : y
-    let index = kids.length
-    for (let i = 0; i < kids.length; i += 1) {
-      const rect = kids[i].getBoundingClientRect()
-      const mid = axis === 'x' ? rect.left + rect.width / 2 : rect.top + rect.height / 2
-      if (point < mid) { index = i; break }
-    }
-    return { parent, index }
+    return { parent, index: slotAt(realChildren(parent), x, y) }
   }
 
   /** Returns the siblings to the original order (identity) — cancel, or aim outside the parent. */
@@ -839,23 +908,43 @@ export const DESIGN_RUNTIME = `(() => {
     for (let node = hit; node && node !== document.documentElement; node = node.parentElement) {
       if (node === drag.parent || node.parentElement === drag.parent) return null
     }
-    let parent = hit
-    let depth = depthOf(hit)
-    const want = depthOf(drag.parent)
-    while (depth > want) { parent = parent.parentElement; depth -= 1 }
-    while (parent && parent !== document.body && kindOf(parent) !== 'box') parent = parent.parentElement
+    let parent = null
+    // First choice: a container that looks like the one the block comes from (same tag and
+    // classes — the other column, the other row of the same list). This is the one the user means
+    // whatever its depth in the tree: the level rule below lands INSIDE a card, or in the wrapper
+    // around the column, as soon as the two containers are not at the same height.
+    const sign = signatureOf(drag.parent)
+    if (sign) {
+      for (let node = hit; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+        if (signatureOf(node) === sign) { parent = node; break }
+      }
+      // On the gap between such containers (the pointer is on the row that holds the columns):
+      // the NEAREST of them, not the whole row.
+      if (!parent && kindOf(hit) === 'box') {
+        let best = Infinity
+        for (const child of realChildren(hit)) {
+          if (signatureOf(child) !== sign) continue
+          const r = child.getBoundingClientRect()
+          const dx = Math.max(r.left - x, 0, x - r.right)
+          const dy = Math.max(r.top - y, 0, y - r.bottom)
+          const distance = dx * dx + dy * dy
+          if (distance < best) { best = distance; parent = child }
+        }
+        // Nearest to the parent itself: the pointer is leaving it, nothing to offer yet.
+        if (parent === drag.parent) return null
+      }
+    }
+    if (!parent) {
+      // Otherwise: the container at the SAME LEVEL as the parent (see above).
+      parent = hit
+      let depth = depthOf(hit)
+      const want = depthOf(drag.parent)
+      while (depth > want) { parent = parent.parentElement; depth -= 1 }
+      while (parent && parent !== document.body && kindOf(parent) !== 'box') parent = parent.parentElement
+    }
     if (!parent || parent === document.documentElement) parent = document.body
     if (parent === drag.parent || drag.members.some((el) => el === parent || el.contains(parent))) return null
-    const kids = realChildren(parent)
-    const axis = axisOf(parent)
-    const point = axis === 'x' ? x : y
-    let index = kids.length
-    for (let i = 0; i < kids.length; i += 1) {
-      const rect = kids[i].getBoundingClientRect()
-      const mid = axis === 'x' ? rect.left + rect.width / 2 : rect.top + rect.height / 2
-      if (point < mid) { index = i; break }
-    }
-    return { parent, index }
+    return { parent, index: slotAt(realChildren(parent), x, y) }
   }
 
   /**
@@ -869,7 +958,9 @@ export const DESIGN_RUNTIME = `(() => {
     members = members.slice().sort(domOrder)
     const parent = members[0].parentElement
     if (!parent || members.some((el) => el.parentElement !== parent)) return
-    const siblings = Array.prototype.slice.call(parent.children)
+    // The real children only: in the <body> the guides of another drag (and the like) are children
+    // too, and a list that counts them never matches the order the source writes.
+    const siblings = realChildren(parent)
     const memberIndexes = []
     for (const el of members) {
       const index = siblings.indexOf(el)
@@ -949,7 +1040,8 @@ export const DESIGN_RUNTIME = `(() => {
       others,
       originIndex,
       order: siblings.map((_, i) => i),
-      axis: axisOf(parent),
+      // How the siblings are laid out, read ONCE from where they sit before anything moves.
+      flow: flowOfRects(siblings.map(layoutRect)),
       index: originIndex,
       clone: wrapper,
       clones,
@@ -1031,13 +1123,14 @@ export const DESIGN_RUNTIME = `(() => {
       // Drag by the circle: the dragged item changes place AMONG THE
       // SELECTED ONES. The siblings that were not selected stay where
       // they are — only the slots of the selected items are swapped.
-      const rect = drag.clone.getBoundingClientRect()
-      const center = drag.axis === 'x' ? rect.left + rect.width / 2 : rect.top + rect.height / 2
+      const line = lineOf(drag.flow)
+      const ghost = spanOf(drag.clone.getBoundingClientRect(), line)
+      const center = (ghost[0] + ghost[1]) / 2
       const picked = drag.reorderMembers.indexOf(drag.picked)
       const others = drag.relative.filter((i) => i !== picked)
       let index = others.length
       for (let i = 0; i < others.length; i += 1) {
-        if (center < centerOf(drag.reorderMembers[others[i]], drag.axis)) { index = i; break }
+        if (center < midOf(drag.reorderMembers[others[i]], line)) { index = i; break }
       }
       const relative = others.slice(0, index).concat([picked], others.slice(index))
       const order = drag.siblings.map((_, i) => i)
@@ -1064,13 +1157,24 @@ export const DESIGN_RUNTIME = `(() => {
     // than the dragged block would otherwise need a long way past its middle. The block goes
     // before a sibling above it once its start edge crosses that sibling's center, and after a
     // sibling below it once its end edge does — whatever the sizes of the two are.
-    const rect = drag.clone.getBoundingClientRect()
-    const start = drag.axis === 'x' ? rect.left : rect.top
-    const end = drag.axis === 'x' ? rect.right : rect.bottom
     let index = drag.index
-    while (index > 0 && start < centerOf(drag.others[index - 1], drag.axis)) index -= 1
-    if (index === drag.index) {
-      while (index < drag.others.length && end > centerOf(drag.others[index], drag.axis)) index += 1
+    if (drag.flow.mode === 'grid') {
+      // Grid / wrapping rows: there is no single axis to cross. The block lands where the POINTER
+      // is in reading order (above an item, or on its row before its middle) — a one-axis
+      // comparison never moves an item to another row, or sends it to the wrong place in it.
+      index = 0
+      for (const other of drag.others) {
+        const r = layoutRect(other)
+        if (r.width <= 0 || r.height <= 0) { index += 1; continue }
+        if (e.clientY < r.top || (e.clientY <= r.bottom && e.clientX < r.left + r.width / 2)) break
+        index += 1
+      }
+    } else {
+      const span = spanOf(drag.clone.getBoundingClientRect(), drag.flow)
+      while (index > 0 && span[0] < midOf(drag.others[index - 1], drag.flow)) index -= 1
+      if (index === drag.index) {
+        while (index < drag.others.length && span[1] > midOf(drag.others[index], drag.flow)) index += 1
+      }
     }
     if (index === drag.index) return
     // The members become a contiguous block at the position "index" among the other
