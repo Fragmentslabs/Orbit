@@ -61,9 +61,10 @@ export function stripMarkup(input: string, lex: Lexicon): string {
   text = text
     .replace(FENCE, " ")
     .replace(/`([^`\n]*)`/g, "$1")
+    .replace(/\[\^?\d+(?:\s*[,–-]\s*\d+)*\]\([^)]*\)/g, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
-    .replace(/\[\^?\d+\]/g, "")
+    .replace(/\[\^?\d+(?:\s*[,–-]\s*\d+)*\]/g, "")
     .replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/gi, "$1")
     .replace(/<([^<>\s@]+@[^<>\s]+)>/g, "$1")
     .replace(/<!--[\s\S]*?-->/g, " ")

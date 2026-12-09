@@ -17,6 +17,12 @@ export type { Language } from "./types"
 export interface SpeechTextOptions {
   /** Language of the text ("pt", "pt-BR", "en", "en-US"); omitted means guess from the text. */
   readonly language?: string
+  /**
+   * Say "link" when the text held nothing but a link (default). A stream cut into sentences
+   * turns this off: a sentence that is only a reference in the middle of an answer is skipped,
+   * not announced.
+   */
+  readonly linkFallback?: boolean
 }
 
 /**
@@ -34,5 +40,5 @@ export function prepareForSpeech(text: string, options: SpeechTextOptions = {}):
     applyDimensions, applyOrdinals, applyUnits, applyRanges, applyModelNames, applyNumbers, applySymbols,
   ]
   const spoken = tidy(pipeline.reduce((current, rule) => rule(current, lex), stripMarkup(text, lex)))
-  return spoken || (/(?:https?:\/\/|www\.)\S/i.test(text) ? lex.hints.link : "")
+  return spoken || (options.linkFallback !== false && /(?:https?:\/\/|www\.)\S/i.test(text) ? lex.hints.link : "")
 }

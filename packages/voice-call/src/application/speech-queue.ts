@@ -4,6 +4,8 @@ import { prepareForSpeech } from '../speech-text'
 import type { CallContext } from './call-context'
 import { SentenceSplitter } from './sentence-splitter'
 import { cutSpokenText } from './spoken-text'
+import { SpokenDigest } from './spoken-digest'
+import { VisualBlockFilter } from './visual-block-filter'
 
 type ItemState = 'pending' | 'synthesising' | 'done' | 'failed'
 
@@ -26,6 +28,10 @@ export type SpeechOutcome = 'finished' | 'cancelled'
  */
 export class SpeechQueue {
   private readonly splitter: SentenceSplitter
+  /** What is on screen only (diagrams, code, tables) never reaches the voice. */
+  private readonly visuals = new VisualBlockFilter()
+  /** Of what is written, only the opening of each section is said; the screen keeps all of it. */
+  private readonly digest = new SpokenDigest()
   private readonly items: SpeechItem[] = []
   private readonly abort = new AbortController()
   private head = 0
@@ -48,12 +54,12 @@ export class SpeechQueue {
 
   pushText(delta: string): void {
     if (this.cancelled || this.inputEnded || this.toolDepth > 0) return
-    this.enqueueAll(this.splitter.push(delta))
+    this.enqueueAll(this.splitter.push(this.digest.push(this.visuals.push(delta))))
   }
 
   toolStarted(): void {
     if (this.cancelled || this.inputEnded) return
-    if (this.toolDepth === 0) this.enqueueAll(this.splitter.flush())
+    if (this.toolDepth === 0) this.enqueueAll(this.flushText())
     this.toolDepth++
   }
 
@@ -65,7 +71,7 @@ export class SpeechQueue {
   finish(): Promise<SpeechOutcome> {
     if (!this.cancelled && !this.inputEnded) {
       this.inputEnded = true
-      if (this.toolDepth === 0) this.enqueueAll(this.splitter.flush())
+      if (this.toolDepth === 0) this.enqueueAll(this.flushText())
       this.pump()
     }
     return this.outcome
@@ -86,13 +92,18 @@ export class SpeechQueue {
     return cutSpokenText(segments, playedMs - this.playedBaselineMs)
   }
 
+  private flushText(): readonly string[] {
+    const tail = this.digest.push(this.visuals.flush()) + this.digest.flush()
+    return tail ? [...this.splitter.push(tail), ...this.splitter.flush()] : this.splitter.flush()
+  }
+
   private enqueueAll(sentences: readonly string[]): void {
     for (const sentence of sentences) this.enqueue(sentence)
     this.pump()
   }
 
   private enqueue(displayText: string): void {
-    const toSpeech = this.ctx.ports.toSpeech ?? ((text: string, language?: string) => prepareForSpeech(text, { language }))
+    const toSpeech = this.ctx.ports.toSpeech ?? ((text: string, language?: string) => prepareForSpeech(text, { language, linkFallback: false }))
     const spokenText = toSpeech(displayText, this.ctx.config.language).trim()
     if (!spokenText) return
     this.items.push({ displayText, spokenText, chunks: [], pushed: 0, durationMs: 0, state: 'pending' })

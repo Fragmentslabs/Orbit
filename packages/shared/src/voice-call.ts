@@ -67,6 +67,48 @@ export function stripThinking(text: string): string {
 }
 
 /**
+ * Fenced blocks (code, mermaid, orbit-ui) and table rows are for the eyes. They are cut here, on
+ * the whole text, because `speechText` later sees one sentence at a time and would lose the fence.
+ * Only the speech uses it: the screen keeps the blocks.
+ */
+function stripVisualBlocks(text: string): string {
+  return text.replace(/```[\s\S]*?(```|$)/g, "").replace(/^[ \t]*\|.*$\n?/gm, "")
+}
+
+/** Words one line may speak (its first sentence is always spoken) and the whole answer may speak. */
+const DIGEST_LINE_WORDS = 45
+const DIGEST_TOTAL_WORDS = 120
+
+/**
+ * What of the written answer is worth SAYING: a strict subset of the text on screen, never another
+ * text, so the history and the audio cannot disagree. Per line (paragraph, list item) sentences are
+ * spoken while the line stays within DIGEST_LINE_WORDS, and always the first; past
+ * DIGEST_TOTAL_WORDS in all the rest stays on screen only. A short answer goes whole.
+ * The decision for a sentence depends only on the ones before it, so while the text grows what was
+ * already released never changes. (The realtime engine has the same rule in @orbit/voice-call.)
+ */
+export function spokenDigest(text: string): string {
+  let total = 0
+  return text
+    .split("\n")
+    .map((line) => {
+      let lineWords = 0
+      const sentences = line.match(/[^.!?…;:]+(?:[.!?…;:]+(?=\s|$)|$)\s*|[.!?…;:]+\s*/g) ?? []
+      return sentences
+        .filter((sentence) => {
+          const words = sentence.split(/\s+/).filter(Boolean).length
+          if (words === 0) return true
+          if (total >= DIGEST_TOTAL_WORDS || (lineWords > 0 && lineWords + words > DIGEST_LINE_WORDS)) return false
+          lineWords += words
+          total += words
+          return true
+        })
+        .join("")
+    })
+    .join("\n")
+}
+
+/**
  * Speech policy of the call. Speaking ALL the prose of an answer with
  * tools read out loud the narration the model writes between one
  * tool and another ("let me check X… now Y…", sometimes the reasoning
@@ -89,18 +131,18 @@ export function callSpeech(message: ChatMessage): CallSpeech {
     if (isProse(parts[i])) lead += (parts[i] as TextPart).text
   }
   const hasTool = i < parts.length
-  if (!hasTool) return { lead: stripThinking(lead), hasTool, final: null }
+  if (!hasTool) return { lead: spokenDigest(stripVisualBlocks(stripThinking(lead))), hasTool, final: null }
   let j = parts.length
   while (j > 0 && isTextish(parts[j - 1])) j--
-  const tail = stripThinking(
+  const tail = spokenDigest(stripVisualBlocks(stripThinking(
     parts
       .slice(j)
       .filter(isProse)
       .map((part) => part.text)
       .join(""),
-  ).trim()
+  ))).trim()
   // The `lead` ended on a tool: the break closes its last sentence.
-  return { lead: `${stripThinking(lead)}\n`, hasTool, final: tail || null }
+  return { lead: `${spokenDigest(stripVisualBlocks(stripThinking(lead)))}\n`, hasTool, final: tail || null }
 }
 
 /**
@@ -228,6 +270,8 @@ export function speechText(markdown: string): string {
       // A code block is not read out loud.
       .replace(/```[\s\S]*?(```|$)/g, " ")
       .replace(/`([^`]*)`/g, "$1")
+      // Numbered references ([1], [2](url)) are for the eyes: they disappear.
+      .replace(/\[\^?\d+(?:\s*[,–-]\s*\d+)*\](\([^)]*\))?/g, "")
       // [text](url) → text; a loose URL disappears.
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/https?:\/\/\S+/g, "")

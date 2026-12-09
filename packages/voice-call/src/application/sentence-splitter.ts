@@ -24,7 +24,7 @@ function isAbbreviation(textBeforeDot: string): boolean {
 }
 
 /** Index just after the first sentence end in `text`, or -1. `final` means no more text follows. */
-function findBoundary(text: string, final: boolean): number {
+export function findBoundary(text: string, final: boolean): number {
   for (let i = 0; i < text.length; i++) {
     const char = text[i]
     if (char === '\n') return i + 1

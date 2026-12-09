@@ -135,3 +135,10 @@ describe("idempotence", () => {
     }
   })
 })
+
+describe('prepareForSpeech link fallback', () => {
+  it('says "link" for a text that is only a link, unless the caller is streaming sentences', () => {
+    expect(prepareForSpeech('https://www.biography.com/musicians', { language: 'pt' })).not.toBe('')
+    expect(prepareForSpeech('https://www.biography.com/musicians', { language: 'pt', linkFallback: false })).toBe('')
+  })
+})

@@ -9,6 +9,7 @@ import {
   normalizeSpeech,
   speechPieceText,
   speechText,
+  spokenDigest,
   spokenPrefix,
   takeSpeakable,
   turnEnded,
@@ -187,5 +188,30 @@ describe("isCallOwner", () => {
     expect(isCallOwner({ callSessionId: "s1", sessionId: "s2" })).toBe(false)
     expect(isCallOwner({ callSessionId: "s1", sessionId: undefined })).toBe(false)
     expect(isCallOwner({ callSessionId: null, sessionId: "s1" })).toBe(false)
+  })
+})
+
+describe("spokenDigest", () => {
+  const long = (word: string, n: number) => Array.from({ length: n }, () => word).join(" ")
+
+  it("lets a short answer through whole", () => {
+    expect(spokenDigest("Abre às oito. Fecha às dez.")).toBe("Abre às oito. Fecha às dez.")
+  })
+
+  it("says the opening of each long paragraph, leaving the rest on the screen", () => {
+    const text = `Teto é a cantora. ${long("detalhe", 50)}.\n\nOutro Teto é o rapper. ${long("mais", 50)}.`
+    const spoken = spokenDigest(text)
+    expect(spoken).toContain("Teto é a cantora.")
+    expect(spoken).toContain("Outro Teto é o rapper.")
+    expect(spoken).not.toContain("detalhe")
+    expect(spoken).not.toContain("mais")
+  })
+
+  it("does not change what was released while the text grows", () => {
+    const text = `Primeira frase. ${long("x", 50)}. Terceira.\nOutra linha.`
+    for (let end = 16; end < text.length; end += 9) {
+      const before = spokenDigest(text.slice(0, end))
+      expect(spokenDigest(text).startsWith(before.trimEnd().slice(0, 15))).toBe(true)
+    }
   })
 })
