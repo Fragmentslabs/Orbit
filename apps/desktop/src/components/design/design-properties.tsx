@@ -45,6 +45,19 @@ import {
   stripPx,
   toCssLength,
 } from "./design-controls"
+import {
+  CORNER_KEYS,
+  SIDES,
+  cornerProp,
+  radiusDeclarations,
+  sharedValue,
+  strokeProp,
+  visibleSides,
+  visibleStrokeDeclarations,
+  type Corner,
+  type Side,
+  type StrokePart,
+} from "./design-edges"
 import type { DesignElementInfo } from "./design-protocol"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -190,21 +203,9 @@ const independentIcon = (
     <path d="M7 1V3M7 11V13M1 7H3M11 7H13" stroke="currentColor" strokeWidth="1.2" />
   </svg>
 )
-const cornersIcon = (
-  <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-    <path d="M1 4C1 2.3 2.3 1 4 1H6M13 4C13 2.3 11.7 1 10 1H8M1 10C1 11.7 2.3 13 4 13H6M13 10C13 11.7 11.7 13 10 13H8" />
-  </svg>
-)
 
 // ------------------------------------------------------------------ values
 
-const SIDES = ["top", "right", "bottom", "left"] as const
-const CORNERS = [
-  { key: "tl", prop: "border-top-left-radius" },
-  { key: "tr", prop: "border-top-right-radius" },
-  { key: "bl", prop: "border-bottom-left-radius" },
-  { key: "br", prop: "border-bottom-right-radius" },
-] as const
 
 /** The first token of a compound value (`8px 8px` → `8px`). */
 const first = (value: string) => value.trim().split(/\s+/)[0] ?? ""
@@ -495,7 +496,12 @@ function SpacingBox({
   )
 }
 
-/** Radius: one value for the four corners, or one per corner. */
+/**
+ * Radius: one value for the four corners, or one per corner (the button beside the field), as the
+ * padding does. Only some corners rounded is just a 0 in the others. It starts independent when
+ * the corners differ, and switching never rewrites anything: linking again only changes what the
+ * next typed value applies to.
+ */
 function RadiusField({
   info,
   onStyles,
@@ -510,22 +516,14 @@ function RadiusField({
 }) {
   const { t } = useTranslation()
   const corners = Object.fromEntries(
-    CORNERS.map((c) => [c.key, mixed?.has(c.prop) ? "" : stripPx(first(info.computed[c.prop] ?? ""))]),
-  ) as Record<(typeof CORNERS)[number]["key"], string>
-  const same = corners.tl === corners.tr && corners.tr === corners.br && corners.br === corners.bl
+    CORNER_KEYS.map((c) => [c, mixed?.has(cornerProp(c)) ? "" : stripPx(first(info.computed[cornerProp(c)] ?? ""))]),
+  ) as Record<Corner, string>
+  const same = sharedValue(CORNER_KEYS.map((c) => corners[c])) !== null
   const [independent, setIndependent] = useState(!same)
-  const radiusMixed = Boolean(mixed?.has("border-radius")) || CORNERS.some((c) => mixed?.has(c.prop))
+  const radiusMixed = Boolean(mixed?.has("border-radius")) || CORNER_KEYS.some((c) => mixed?.has(cornerProp(c)))
+  const current = Object.fromEntries(CORNER_KEYS.map((c) => [c, corners[c] ? toCssLength(corners[c]) : "0px"])) as Record<Corner, string>
 
-  const writeAll = (value: string) => {
-    onStyles({ "border-radius": toCssLength(value || "0"), ...Object.fromEntries(CORNERS.map((c) => [c.prop, ""])) })
-  }
-  const writeCorner = (key: (typeof CORNERS)[number]["key"], value: string) => {
-    const next = { ...corners, [key]: value }
-    onStyles({
-      "border-radius": "",
-      ...Object.fromEntries(CORNERS.map((c) => [c.prop, toCssLength(next[c.key] || "0")])),
-    })
-  }
+  const write = (chosen: readonly Corner[], value: string) => onStyles(radiusDeclarations(chosen, toCssLength(value || "0"), current))
 
   return (
     <>
@@ -534,21 +532,28 @@ function RadiusField({
         <div className="flex items-center gap-1">
           <Field
             icon={radiusIcon}
-            value={independent ? (same ? corners.tl : "") : corners.tl}
-            placeholder={radiusMixed || (independent && !same) ? t("design.props.mixed") : "0"}
+            value={same ? corners.tl : ""}
+            placeholder={radiusMixed || !same ? t("design.props.mixed") : "0"}
             suffix="px"
-            onCommit={writeAll}
+            onCommit={(v) => write(CORNER_KEYS, v)}
           />
           <ToggleButton active={independent} label={t("design.props.independentCorners")} onClick={() => setIndependent((v) => !v)}>
-            {cornersIcon}
+            {independentIcon}
           </ToggleButton>
         </div>
       </div>
       {independent && (
         <div className="col-span-2">
           <Fields>
-            {CORNERS.map((c) => (
-              <Field key={c.key} icon={cornerIcon(c.key)} value={corners[c.key]} suffix="px" onCommit={(v) => writeCorner(c.key, v)} />
+            {CORNER_KEYS.map((c) => (
+              <Field
+                key={c}
+                icon={cornerIcon(c)}
+                value={corners[c]}
+                placeholder={mixed?.has(cornerProp(c)) ? t("design.props.mixed") : undefined}
+                suffix="px"
+                onCommit={(v) => write([c], v)}
+              />
             ))}
           </Fields>
         </div>
@@ -562,8 +567,13 @@ function RadiusField({
 export function DesignProperties({ target, onStyles, onAttr, onText, onBoard, onSelectParent, onComment, onDelete }: Props) {
   const { t } = useTranslation()
   const [lockRatio, setLockRatio] = useState(false)
+  // Stroke width per side (true) or one for all (false); null until chosen: independent when the sides differ.
+  const [strokeSplit, setStrokeSplit] = useState<boolean | null>(null)
   const elementKey = target.kind === "element" ? target.key : ""
-  useEffect(() => setLockRatio(false), [elementKey])
+  useEffect(() => {
+    setLockRatio(false)
+    setStrokeSplit(null)
+  }, [elementKey])
 
   if (target.kind === "none") {
     return (
@@ -755,16 +765,29 @@ export function DesignProperties({ target, onStyles, onAttr, onText, onBoard, on
     style("opacity", n >= 100 ? "" : String(Math.max(0, n) / 100))
   }
 
-  // ----- border
-  const borderStyle = ((): "solid" | "dashed" | "dotted" | "none" => {
-    const v = either("border-style")
-    return v === "solid" || v === "dashed" || v === "dotted" ? v : "none"
+  // ----- border (per side: an agent border is often just a divider or an accent)
+  const sideRead = (side: Side, part: StrokePart) => either(strokeProp(side, part))
+  const drawing = visibleSides(sideRead)
+  // Style and color describe the sides that draw (a divider has one); with none drawing, all four.
+  const strokeSides: readonly Side[] = drawing.length > 0 ? drawing : SIDES
+  const widths = Object.fromEntries(
+    SIDES.map((side) => [side, isMixed(strokeProp(side, "width")) ? "" : stripPx(first(sideRead(side, "width")))]),
+  ) as Record<Side, string>
+  const widthsSame = sharedValue(SIDES.map((side) => widths[side])) !== null
+  const strokeIndependent = strokeSplit ?? !widthsSame
+  const strokeMixed = (part: StrokePart) => strokeSides.some((side) => isMixed(strokeProp(side, part)))
+  const partOf = (part: StrokePart) => (strokeMixed(part) ? null : sharedValue(strokeSides.map((side) => sideRead(side, part))))
+  const styleNow = partOf("style")
+  const borderStyle = ((): "solid" | "dashed" | "dotted" | "none" | null => {
+    if (strokeMixed("style") || styleNow === null) return null
+    return styleNow === "solid" || styleNow === "dashed" || styleNow === "dotted" ? styleNow : "none"
   })()
-  const borderWidth = stripPx(first(either("border-width")))
-  const borderColor = firstColor(inline("border-color") || computed("border-color"))
-  /** Giving color or thickness to a "none" border is wanting to see the border: it becomes solid. */
-  const withVisibleBorder = (styles: Record<string, string>) =>
-    onStyles(borderStyle === "none" && !("border-style" in styles) ? { ...styles, "border-style": "solid" } : styles)
+  const borderColor = strokeMixed("color") ? t("design.props.mixed") : firstColor(partOf("color") ?? "")
+  const colorInline = sharedValue(strokeSides.map((side) => inline(strokeProp(side, "color")))) ?? ""
+  /** Writes one part of the stroke on some sides, making them visible if they were not. */
+  const writeStroke = (sides: readonly Side[], part: StrokePart, value: string) =>
+    onStyles(visibleStrokeDeclarations(sides, part, value, sideRead))
+  const sideIcons = { top: <ArrowUpToLine />, right: <ArrowRightToLine />, bottom: <ArrowDownToLine />, left: <ArrowLeftToLine /> }
 
   const shadow = inline("box-shadow")
   const shadowPreset = (Object.entries(SHADOWS).find(([, v]) => canonShadow(v) === canonShadow(shadow))?.[0] ?? (shadow && shadow !== "none" ? "custom" : "none")) as
@@ -1000,7 +1023,7 @@ export function DesignProperties({ target, onStyles, onAttr, onText, onBoard, on
               onCommit={commitOpacity}
             />
           </div>
-          <RadiusField info={info} onStyles={onStyles} label={t("design.props.radius")} mixed={mixedProps} />
+          <RadiusField key={elementKey} info={info} onStyles={onStyles} label={t("design.props.radius")} mixed={mixedProps} />
         </Fields>
       </Section>
 
@@ -1019,34 +1042,56 @@ export function DesignProperties({ target, onStyles, onAttr, onText, onBoard, on
       </Section>
 
       <Section title={t("design.props.stroke")}>
-        <ColorField
-          value={inline("border-color")}
-          computed={borderColor}
-          onCommit={(v) => withVisibleBorder({ "border-color": v })}
-        />
-        <div className="flex items-center gap-1.5">
-          <Field
-            icon={<Ellipsis />}
-            value={stripPx(first(inline("border-width")))}
-            placeholder={borderWidth}
-            suffix="px"
-            title={t("design.props.strokeWidth")}
-            onCommit={(v) => withVisibleBorder({ "border-width": toCssLength(v) })}
-          />
-          <Segmented
-            value={borderStyle}
-            // A style without thickness draws nothing: choosing one gives 1px along.
-            onChange={(v) =>
-              v !== "none" && (numberOf(borderWidth) ?? 0) === 0 ? onStyles({ "border-style": v, "border-width": "1px" }) : style("border-style", v)
+        <ColorField value={colorInline} computed={borderColor} onCommit={(v) => writeStroke(strokeSides, "color", v)} />
+        <div className="flex flex-col gap-1.5">
+          <SubLabel
+            action={
+              <ToggleButton
+                active={strokeIndependent}
+                label={t("design.props.independentSides")}
+                className="size-5"
+                onClick={() => setStrokeSplit(!strokeIndependent)}
+              >
+                {independentIcon}
+              </ToggleButton>
             }
-            options={[
-              { value: "solid", label: t("design.props.strokeStyle.solid"), icon: <SolidIcon /> },
-              { value: "dashed", label: t("design.props.strokeStyle.dashed"), icon: <DashedIcon /> },
-              { value: "dotted", label: t("design.props.strokeStyle.dotted"), icon: <Ellipsis /> },
-              { value: "none", label: t("design.props.strokeStyle.none"), icon: <NoneIcon /> },
-            ]}
-          />
+          >
+            {t("design.props.strokeWidth")}
+          </SubLabel>
+          {strokeIndependent ? (
+            <Fields>
+              {(["left", "top", "right", "bottom"] as const).map((side) => (
+                <Field
+                  key={side}
+                  icon={sideIcons[side]}
+                  value={widths[side]}
+                  placeholder={isMixed(strokeProp(side, "width")) ? t("design.props.mixed") : "0"}
+                  suffix="px"
+                  onCommit={(v) => writeStroke([side], "width", toCssLength(v || "0"))}
+                />
+              ))}
+            </Fields>
+          ) : (
+            <Field
+              icon={<Ellipsis />}
+              value={widthsSame ? widths.top : ""}
+              placeholder={widthsSame ? "0" : t("design.props.mixed")}
+              suffix="px"
+              title={t("design.props.strokeWidth")}
+              onCommit={(v) => writeStroke(SIDES, "width", toCssLength(v || "0"))}
+            />
+          )}
         </div>
+        <Segmented
+          value={borderStyle}
+          onChange={(v) => writeStroke(strokeSides, "style", v)}
+          options={[
+            { value: "solid", label: t("design.props.strokeStyle.solid"), icon: <SolidIcon /> },
+            { value: "dashed", label: t("design.props.strokeStyle.dashed"), icon: <DashedIcon /> },
+            { value: "dotted", label: t("design.props.strokeStyle.dotted"), icon: <Ellipsis /> },
+            { value: "none", label: t("design.props.strokeStyle.none"), icon: <NoneIcon /> },
+          ]}
+        />
       </Section>
 
       <Section title={t("design.props.effects")}>
