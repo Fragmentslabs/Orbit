@@ -12,6 +12,9 @@ import { lastTextRunStart } from './chat-text'
  *   takes the place of its first stretch — which is how the message looked before,
  *   when the final text overwrote the first one and only it appeared. What the
  *   person does not see here remains whole in `steps`/`detailed`.
+ *   Exception: prose that INTRODUCES pictures (an image part comes after it, before the next
+ *   prose) is content, not narration — it is the section the pictures belong to. Those stay where
+ *   they were written, and then nothing is moved up.
  * - `steps` and `detailed`: each part in the place where it happened; what changes
  *   between the two is only whether the blocks come collapsed or open.
  *
@@ -44,12 +47,25 @@ export function arrangeForView(parts: MessagePart[], mode: ChatViewMode): Messag
     true,
   )
 
+  // Prose with pictures after it (before the next prose) is a section of the answer.
+  const introducesImages = new Set<number>()
+  parts.forEach((part, index) => {
+    if (!isProse(part)) return
+    for (let j = index + 1; j < parts.length && !isProse(parts[j]); j++) {
+      if (parts[j].type === 'image') {
+        introducesImages.add(index)
+        break
+      }
+    }
+  })
+  const keepInPlace = introducesImages.size > 0
+
   const rest: MessagePart[] = []
   let narrationAt = -1
   parts.forEach((part, index) => {
     if (part.type === 'reasoning') return
     // Intermediate narration: out of the summary (the step-by-step mode shows it)
-    if (isProse(part) && index < lastRunStart) {
+    if (isProse(part) && index < lastRunStart && !introducesImages.has(index)) {
       if (narrationAt === -1) narrationAt = rest.length
       return
     }
@@ -58,6 +74,8 @@ export function arrangeForView(parts: MessagePart[], mode: ChatViewMode): Messag
 
   // With no reasoning to move up and no narration to remove, nothing changes
   if (!merged && narrationAt === -1) return parts
+  // Sections written around pictures keep their order: the final answer is not hoisted over them.
+  if (keepInPlace) return merged ? [merged, ...rest] : rest
 
   // Without narration the answer is already in its place; with narration, it moves up to where
   // the first narrated stretch was

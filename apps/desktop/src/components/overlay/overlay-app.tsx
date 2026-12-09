@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AudioLines, Check, Copy, HeadphoneOff, Headphones, Keyboard, ShieldAlert, X } from "lucide-react"
 import { OVERLAY_DEFAULTS, type OverlayContext, type OverlaySettings } from "@shared/overlay"
+import { ImageGroupView } from "@/src/components/ai/image"
 import { MessageResponse } from "@/src/components/ai/message"
 import { OrbitUiHostContext } from "@/src/components/ai/generative-ui"
 import { Persona, type PersonaState } from "@/src/components/ai/persona"
@@ -224,6 +225,8 @@ export function OverlayApp() {
   const otherAsks = useMemo(() => asks.filter((ask) => !(ask.kind === "permission" && !ask.batchId)), [asks])
   const view = useMemo(() => assistantView(messages, askedAt, busy), [messages, askedAt, busy])
   const answer = view.final
+  /** Pictures among the text: drawn in order, as the history shows them. */
+  const sectioned = view.blocks.some((block) => block.kind === "images")
   /** Session for the inline Markdown components (orbit-ui) to talk to it. */
   const uiHost = useMemo(() => ({ sessionId: sessionId ?? undefined }), [sessionId])
 
@@ -345,7 +348,7 @@ export function OverlayApp() {
    * to show — the answer arriving, a warning or an error. The selection alone opens
    * nothing (it appears as the field placeholder and as context of the turn).
    */
-  const showBody = Boolean(answer || view.progress || errorText || notice || busy)
+  const showBody = Boolean(answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
 
   return (
     <div className="flex h-full w-full items-end justify-center p-2">
@@ -518,7 +521,15 @@ export function OverlayApp() {
               {errorText && <p className="text-[12px] text-destructive">{errorText}</p>}
               {notice && !answer && <p className="text-[12px] text-muted-foreground">{notice}</p>}
 
-              {answer && (
+              {!sectioned && !busy && view.images.length > 0 && (
+                // Pictures the agent showed: the same grid/lightbox as in the chat. They wait for the
+                // end of the turn, so the panel does not open on photos before there is anything said.
+                <div className="max-h-[220px] overflow-y-auto">
+                  <ImageGroupView parts={view.images} compact />
+                </div>
+              )}
+
+              {(answer || sectioned) && (
                 <>
                   <div
                     className={cn(
@@ -526,14 +537,28 @@ export function OverlayApp() {
                       // `**` and `#` in view. It is the same renderer as the answer
                       // in the conversation — so list, table and code come out the same.
                       "select-text overflow-y-auto text-[13px] leading-[1.55] text-foreground",
-                      // Spoken, the answer is short; if it goes past that, it scrolls.
-                      call.active ? "max-h-[132px]" : "max-h-[320px]",
+                      // Spoken, the answer is short; if it goes past that, it scrolls. With
+                      // pictures in between there is more to see, so it gets more room.
+                      sectioned ? (call.active ? "max-h-[240px]" : "max-h-[380px]") : call.active ? "max-h-[132px]" : "max-h-[320px]",
                     )}
                   >
                     {/* The host carries the session of this conversation: an orbit-ui block
                         (buttons, table) keeps working here. */}
                     <OrbitUiHostContext.Provider value={uiHost}>
-                      <MessageResponse linkSafety={OVERLAY_LINK_SAFETY}>{answer}</MessageResponse>
+                      {sectioned ? (
+                        // Same order as the history: each section with its own pictures.
+                        view.blocks.map((block) =>
+                          block.kind === "images" ? (
+                            <ImageGroupView key={block.id} parts={block.parts} compact />
+                          ) : (
+                            <MessageResponse key={block.id} linkSafety={OVERLAY_LINK_SAFETY}>
+                              {block.text}
+                            </MessageResponse>
+                          ),
+                        )
+                      ) : (
+                        <MessageResponse linkSafety={OVERLAY_LINK_SAFETY}>{answer}</MessageResponse>
+                      )}
                     </OrbitUiHostContext.Provider>
                   </div>
                   <div className="mt-2 flex items-center gap-3">

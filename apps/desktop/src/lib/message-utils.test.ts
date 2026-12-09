@@ -21,7 +21,27 @@ const text = (id: string, value: string, source?: TextPart["source"]): MessagePa
 // A real turn: thinks, reads, thinks again, reads more, answers.
 const turn = [reasoning("r1", "primeiro"), tool("t1"), reasoning("r2", "segundo"), tool("t2"), text("x", "resposta")]
 
+const image = (id: string): MessagePart => ({ id, type: "image", src: `orbit-web://x/${id}.jpg` }) as MessagePart
+
 describe("arrangeForView", () => {
+  it("summarized: prose that introduces pictures is a section, kept in place with them", () => {
+    const sections = [
+      text("a", "Teto, a cantora virtual."),
+      tool("t1"),
+      image("i1"),
+      text("b", "Teto, o rapper."),
+      tool("t2"),
+      image("i2"),
+      text("c", "Qual dos dois?"),
+    ]
+    expect(arrangeForView(sections, "summary").map((p) => p.id)).toEqual(["a", "t1", "i1", "b", "t2", "i2", "c"])
+  })
+
+  it("summarized: narration with no pictures after it still leaves", () => {
+    const parts = [text("n", "Vou procurar."), tool("t1"), text("x", "Achei.")]
+    expect(arrangeForView(parts, "summary").map((p) => p.id)).toEqual(["x", "t1"])
+  })
+
   it("summarized: the reasoning becomes a single block at the top and the actions merge", () => {
     const parts = arrangeForView(turn, "summary")
     expect(parts.map((p) => p.id)).toEqual(["r1", "t1", "t2", "x"])

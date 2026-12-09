@@ -246,7 +246,7 @@ export function ImagePartView({ part }: { part: ImagePart }) {
  * a compact strip, all of them opening the SAME lightbox with prev/next arrows, in
  * stead of stacking N whole figures and burying the result among them.
  */
-export function ImageGroupView({ parts }: { parts: ImagePart[] }) {
+export function ImageGroupView({ parts, compact = false }: { parts: ImagePart[]; /** Smaller mosaic, for the shortcut panel. */ compact?: boolean }) {
   const { t } = useTranslation()
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const [failed, setFailed] = useState<Set<string>>(new Set())
@@ -261,12 +261,32 @@ export function ImageGroupView({ parts }: { parts: ImagePart[] }) {
   const web = parts.every((p) => p.source)
 
   if (web) {
+    // A mosaic, not a wall: at most three tiles (one large and two beside it), the last one carrying
+    // "+N" for the rest, and every tile opens the same lightbox with all of them.
+    const shown = parts.slice(0, 3)
+    const extra = parts.length - shown.length
+    const layout =
+      shown.length === 2
+        ? "grid-cols-2"
+        : "grid-cols-[2fr_1fr] grid-rows-2"
     return (
       <>
-        <div className="not-prose my-2 grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3">
-          {parts.map((part, i) =>
+        <div
+          className={cn(
+            "not-prose my-2 grid w-full max-w-2xl gap-1.5 overflow-hidden rounded-xl",
+            layout,
+            compact ? "h-36" : shown.length === 2 ? "h-56" : "h-72",
+          )}
+        >
+          {shown.map((part, i) =>
             failed.has(part.id) ? (
-              <div key={part.id} className="flex aspect-[4/3] items-center justify-center rounded-xl border border-dashed text-muted-foreground">
+              <div
+                key={part.id}
+                className={cn(
+                  "flex items-center justify-center rounded-lg border border-dashed text-muted-foreground",
+                  shown.length === 3 && i === 0 && "row-span-2",
+                )}
+              >
                 <ImageOff className="size-4" />
               </div>
             ) : (
@@ -275,7 +295,10 @@ export function ImageGroupView({ parts }: { parts: ImagePart[] }) {
                 type="button"
                 onClick={() => setOpenIndex(i)}
                 title={part.alt || part.source?.pageUrl}
-                className="group relative block aspect-[4/3] cursor-zoom-in overflow-hidden rounded-xl border bg-muted/30 transition-colors hover:border-ring"
+                className={cn(
+                  "group relative block min-h-0 cursor-zoom-in overflow-hidden rounded-lg border bg-muted/30 transition-colors hover:border-ring",
+                  shown.length === 3 && i === 0 && "row-span-2",
+                )}
               >
                 <img
                   src={part.src}
@@ -284,6 +307,14 @@ export function ImageGroupView({ parts }: { parts: ImagePart[] }) {
                   onError={() => setFailed((prev) => new Set(prev).add(part.id))}
                   className="size-full object-cover"
                 />
+                {extra > 0 && i === shown.length - 1 && (
+                  <span
+                    aria-label={t("images.group", { count: parts.length })}
+                    className="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm"
+                  >
+                    +{extra}
+                  </span>
+                )}
               </button>
             ),
           )}
