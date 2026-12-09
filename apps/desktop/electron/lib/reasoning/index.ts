@@ -38,22 +38,29 @@ const toCamelCase = (s: string): string => s.replace(/[_-]([a-z])/g, (g) => g[1]
 export async function buildProviderOptions(
   input: SendMessageInput,
 ): Promise<Record<string, Record<string, JSONValue>> | undefined> {
-  const reasoning = input.options.reasoning
-  if (!reasoning?.enabled) return undefined
-
   const provider = await getProvider(input.providerId)
-  // Follows the models.dev rename: with the old id saved, the model "vanished"
-  // from here and the turn went out with no reasoning at all, even with the level on in the UI.
   const found = provider && findCatalogModel({ [provider.id]: provider }, provider.id, input.modelId)
   if (!provider || !found) {
-    console.warn('[reasoning] model outside the catalog — turn without reasoning', input.providerId, input.modelId)
+    if (input.options.reasoning?.enabled) {
+      console.warn('[reasoning] model outside the catalog — turn without reasoning', input.providerId, input.modelId)
+    }
     return undefined
   }
   const model = found.model
-  if (!model.reasoning) return undefined
-
   const runtime = modelRuntime(provider, model)
   const modelInput = toModelInput(input.providerId, runtime.npm, model, runtime.api)
+
+  // Without thinking there is still one flag that cannot be left out: the Responses API
+  // adapters (openai/azure) resend previous turns as `item_reference` unless `store` is
+  // false, and gateways that keep no responses (OpenCode) cannot resolve them.
+  const statelessOnly = (): Record<string, Record<string, JSONValue>> | undefined => {
+    if (modelInput.npm !== '@ai-sdk/openai' && modelInput.npm !== '@ai-sdk/azure') return undefined
+    return { [SDK_NAMESPACES[modelInput.npm] ?? toCamelCase(input.providerId)]: { store: false } }
+  }
+
+  const reasoning = input.options.reasoning
+  if (!reasoning?.enabled || !model.reasoning) return statelessOnly()
+
   const variants = generateVariants(modelInput)
 
   // A saved level the model does not have becomes the nearest neighbor; with no level
