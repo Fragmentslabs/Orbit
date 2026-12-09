@@ -1317,11 +1317,17 @@ export const DESIGN_RUNTIME = `(() => {
     // turned into a drag, the edition is dropped (the "real" double click does not move).
     // On another element, the text being edited is confirmed before dragging.
     if (editing) finishEditing(editing.el !== p.el)
+    // A press INSIDE the selected element (on it or on any of its children) drags the SELECTED one,
+    // whole: the pointer lands on whatever is under it, and a child grabbed that way used to leave
+    // on its own. To move the child, select it first (a click) and drag it. A press on anything
+    // outside the selection still takes that element, no prior click needed.
+    const held = group.length <= 1 && selected && selected.nodeType === 1 && selected !== document.body && selected.contains(p.el) ? selected : null
+    const grabbed = held || p.el
     // In a loose piece the root IS the piece: dragging it moves the artboard on the canvas. What is
     // deeper drags like anywhere else (and can still leave the piece).
-    if (isFree && p.el.parentElement === document.body) {
-      selected = p.el
-      group = [p.el]
+    if (isFree && grabbed.parentElement === document.body) {
+      selected = grabbed
+      group = [grabbed]
       boardDrag = { moved: false }
       post({ type: 'select', path: pathOf(selected), info: infoFor(selected), shift: false, group: groupPaths() })
       sendRects()
@@ -1332,8 +1338,8 @@ export const DESIGN_RUNTIME = `(() => {
     // whole group along (and that is how the group can leave the parent). Clicking
     // (without dragging) keeps selecting the element under the pointer.
     const member = group.length > 1 ? group.find((el) => el === p.el || el.contains(p.el)) : null
-    const members = member ? group.slice() : [p.el]
-    selected = member ?? p.el
+    const members = member ? group.slice() : [grabbed]
+    selected = member ?? grabbed
     group = members.slice()
     startDrag(members, p.x, p.y, false)
     if (drag) moveDrag(e)
