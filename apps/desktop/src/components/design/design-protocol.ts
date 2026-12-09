@@ -818,6 +818,14 @@ export interface DesignClip {
    * back to that page's own defaults.
    */
   inherit: Record<string, string>
+  /**
+   * Per copied node, the declarations of the rules that matched it only because of WHERE it was
+   * (`.card p { … }`, `ul > li`): moved to another parent they would stop applying, so they travel
+   * with the node.
+   */
+  contextual?: Array<Record<string, string>>
+  /** Per copied node, the path of the parent it had (null: the body). A paste under the same parent changes nothing. */
+  parents?: Array<ElementPath | null>
   /** `class`/`style` of the origin `<html>` and `<body>` — they carry the inherited typography. */
   html: Record<string, string>
   body: Record<string, string>
@@ -955,6 +963,53 @@ function inheritedFor(doc: Document, top: Node[]): Record<string, string> {
   return out
 }
 
+/** Every declaration of a rule body (not only the inherited ones), in order. */
+function allDeclarations(body: string): Array<[string, string]> {
+  const out: Array<[string, string]> = []
+  for (const part of splitDeclarations(body)) {
+    const value = part.value.replace(/\s*!important\s*$/i, "").trim()
+    if (value) out.push([part.prop.toLowerCase(), value])
+  }
+  return out
+}
+
+/**
+ * The declarations of the page rules that match `node` only thanks to the ancestors it has (the
+ * rule stops matching a copy of the node with no parent). Rules that need nothing but the node's
+ * own tag, classes or attributes are left out: they follow it anywhere.
+ */
+function contextualFor(doc: Document, node: Element): Record<string, string> {
+  const rules = Array.from(doc.head.querySelectorAll("style")).flatMap((el) => styleRules(el.textContent ?? ""))
+  const alone = node.cloneNode(false) as Element
+  const out: Record<string, string> = {}
+  for (const rule of rules) {
+    let hit = false
+    for (const sel of rule.selector.split(",")) {
+      try {
+        const text = sel.trim()
+        if (text && node.matches(text) && !alone.matches(text)) hit = true
+      } catch {
+        // a selector this parser does not know: it simply does not match
+      }
+    }
+    if (hit) for (const [name, value] of allDeclarations(rule.body)) out[name] = value
+  }
+  return out
+}
+
+/**
+ * What a pasted node has to say for itself so it looks as it did: the inherited properties it had
+ * and its new ancestors do not give it (the others already match), and the ones its new ancestors
+ * give it that it did not have, reset to their initial value. Resets come first so a shorthand
+ * (`font: initial`) cannot undo a longhand set after it.
+ */
+function inheritDiff(origin: Record<string, string>, dest: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of Object.keys(dest)) if (!(name in origin)) out[name] = "initial"
+  for (const [name, value] of Object.entries(origin)) if (dest[name] !== value) out[name] = value
+  return out
+}
+
 /** Head resources a copied block may depend on that are not plain relative CSS. */
 function remoteHead(doc: Document): string[] {
   const out: string[] = []
@@ -995,6 +1050,8 @@ export function buildClip(
   const { size, layout } = layoutFromRects(meta.rects ?? [])
   return {
     items: top.map(serializeNode),
+    contextual: top.map((node) => (node.nodeType === 1 ? contextualFor(doc, node as Element) : {})),
+    parents: top.map((node) => (node.parentElement ? pathOfElement(doc, node.parentElement) : null)),
     styles: Array.from(doc.head.querySelectorAll("style"))
       .filter((el) => !el.hasAttribute("data-orbit-fonts") && !el.hasAttribute("data-orbit-free"))
       .map((el) => el.textContent ?? "")
@@ -1137,8 +1194,8 @@ function mergeClipStyles(doc: Document, clip: DesignClip, ctx: PasteContext, pag
  * is `:where()` — zero specificity — so anything the block (or its new page) says for itself wins,
  * and only what would have fallen back to a default is filled in.
  */
-function applyInherit(doc: Document, nodes: Node[], clip: DesignClip): void {
-  const entries = Object.entries(clip.inherit ?? {})
+function applyInherit(doc: Document, nodes: Node[], inherit: Record<string, string> | undefined): void {
+  const entries = Object.entries(inherit ?? {})
   if (entries.length === 0) return
   const body = entries.map(([name, value]) => `${name}:${value}`).join(";")
   let hash = 0
@@ -1158,15 +1215,18 @@ function applyInherit(doc: Document, nodes: Node[], clip: DesignClip): void {
   doc.head.appendChild(style)
 }
 
-function nodesOf(doc: Document, items: string[]): Node[] {
+function nodesOf(doc: Document, items: string[], origin?: number[]): Node[] {
   const out: Node[] = []
-  for (const item of items) {
+  items.forEach((item, index) => {
     const holder = doc.createElement("template")
     holder.innerHTML = item
     for (const node of Array.from(holder.content.childNodes)) {
-      if (node.nodeType === 1 || (node.nodeType === 3 && (node.textContent ?? "").trim())) out.push(doc.importNode(node, true))
+      if (node.nodeType === 1 || (node.nodeType === 3 && (node.textContent ?? "").trim())) {
+        out.push(doc.importNode(node, true))
+        origin?.push(index)
+      }
     }
-  }
+  })
   return out
 }
 
@@ -1190,12 +1250,10 @@ export function pasteClip(html: string, clip: DesignClip, at: PasteAt, ctx: Past
   index = Math.max(0, Math.min(parent.children.length, index))
   const parentPath = pathOfElement(doc, parent)
   if (!parentPath) throw new Error("paste: target not found in the artboard source")
-  const nodes = nodesOf(doc, clip.items)
+  const origin: number[] = []
+  const nodes = nodesOf(doc, clip.items, origin)
   if (nodes.length === 0) throw new Error("paste: nothing to paste")
-  if (!ctx.sameFile) {
-    mergeClipStyles(doc, clip, ctx, true)
-    applyInherit(doc, nodes, clip)
-  }
+  if (!ctx.sameFile) mergeClipStyles(doc, clip, ctx, true)
   const reference = parent.children[index] ?? null
   const paths: ElementPath[] = []
   let offset = 0
@@ -1207,7 +1265,27 @@ export function pasteClip(html: string, clip: DesignClip, at: PasteAt, ctx: Past
       offset += 1
     }
   }
+  // A node that lands under another parent than the one it came from (or in another file) can
+  // lose what that parent gave it: the inherited typography and the rules that matched it by
+  // context. Both are given back, so the paste looks exactly like the copy. Under the same parent
+  // nothing changes, and nothing is written.
+  const moved = nodes.filter((_, k) => ctx.sameFile === false || !samePath(parentPath, clip.parents?.[origin[k]] ?? null))
+  if (moved.length > 0) {
+    applyInherit(doc, moved, inheritDiff(clip.inherit ?? {}, inheritedFor(doc, moved)))
+    nodes.forEach((node, k) => {
+      if (node.nodeType !== 1 || !moved.includes(node)) return
+      const el = node as Element
+      for (const [name, value] of Object.entries(clip.contextual?.[origin[k]] ?? {})) {
+        if (!declarationsIn(el.getAttribute("style") ?? "").includes(name)) setInlineStyle(el, name, value)
+      }
+    })
+  }
   return { html: serializeHtml(doc, html), paths }
+}
+
+/** The names of the properties a `style="…"` declares. */
+function declarationsIn(style: string): string[] {
+  return splitDeclarations(style).map((d) => d.prop.toLowerCase())
 }
 
 /**
@@ -1232,7 +1310,7 @@ export function looseDocument(clip: DesignClip, width: number, ctx: PasteContext
     `body>*{margin:0 !important}`
   doc.head.appendChild(reset)
   const nodes = nodesOf(doc, clip.items)
-  applyInherit(doc, nodes, clip)
+  applyInherit(doc, nodes, clip.inherit)
   for (const node of nodes) doc.body.appendChild(node)
   return serializeHtml(doc, "<!doctype html>")
 }

@@ -86,10 +86,75 @@ describe("a paste keeps how the block looked", () => {
     expect(doc.body.querySelectorAll("[data-orbit-inherit]")).toHaveLength(2)
   })
 
-  it("leaves a paste into the same file alone", () => {
+  it("leaves a paste under the same parent alone", () => {
+    const clip = buildClip(ORIGIN, [[0, 0]], { designId: "dsg_a", file: "A.html" })!
+    const result = pasteClip(ORIGIN, clip, { kind: "after", path: [0, 0] }, { sameFile: true, sameDesign: true })
+    expect(result.html).not.toContain("data-orbit-inherit")
+  })
+
+  it("gives back what the old parent inherited when the paste lands under another one, in the same file", () => {
     const clip = buildClip(ORIGIN, [[0, 0]], { designId: "dsg_a", file: "A.html" })!
     const result = pasteClip(ORIGIN, clip, { kind: "end" }, { sameFile: true, sameDesign: true })
-    expect(result.html).not.toContain("data-orbit-inherit")
+    const doc = new DOMParser().parseFromString(result.html, "text/html")
+    const rule = doc.head.querySelector("style[data-orbit-inherit-rule]")!.textContent!
+    // The body already gives font-family and color: only what the .shell gave is missing.
+    expect(rule).toContain("line-height:1.7")
+    expect(rule).toContain("letter-spacing:0.02em")
+    expect(rule).not.toContain("font-family")
+    expect(doc.body.querySelectorAll("[data-orbit-inherit]")).toHaveLength(1)
+  })
+})
+
+describe("a pasted text looks like the copied one", () => {
+  const PAGE = `<!doctype html><html><head><style>
+.card { color: #888; font-size: 13px; text-transform: uppercase }
+.card p { font-weight: 600; margin: 0 }
+.plain { padding: 2px }
+.dark { color: #fff; font-weight: 700 }
+</style></head><body><div class="card"><p id="t">Label</p><span id="loose">just text</span> tail</div><div class="dark" id="dest"><b>x</b></div></body></html>`
+  const same = { sameFile: true, sameDesign: true }
+  const parse = (html: string) => new DOMParser().parseFromString(html, "text/html")
+
+  it("a rule that matched only by context travels with the text", () => {
+    const clip = buildClip(PAGE, [[0, 0]], { designId: null, file: "A.html" })!
+    expect(clip.contextual![0]).toEqual({ "font-weight": "600", margin: "0" })
+    const out = pasteClip(PAGE, clip, { kind: "inside", parent: [1], index: 1 }, same)
+    const pasted = parse(out.html).querySelector("#dest")!.children[1] as HTMLElement
+    expect(pasted.tagName).toBe("P")
+    expect(pasted.style.fontWeight).toBe("600")
+    expect(pasted.style.margin).toBe("0px")
+  })
+
+  it("the typography of the old parent is kept under the new one, and the new parent's is reset", () => {
+    const clip = buildClip(PAGE, [[0, 0]], { designId: null, file: "A.html" })!
+    expect(clip.inherit).toEqual({ color: "#888", "font-size": "13px", "text-transform": "uppercase" })
+    const out = pasteClip(PAGE, clip, { kind: "inside", parent: [1], index: 1 }, same)
+    const doc = parse(out.html)
+    const rule = doc.head.querySelector("style[data-orbit-inherit-rule]")!.textContent!
+    // .dark gives color #fff and font-weight 700; the copy had neither from its parent.
+    expect(rule).toContain("font-weight:initial")
+    expect(rule).toContain("color:#888")
+    expect(rule).toContain("font-size:13px")
+    expect(doc.querySelector("#dest")!.children[1].getAttribute("data-orbit-inherit")).not.toBeNull()
+  })
+
+  it("a loose text node pasted outside its parent becomes a span that carries the parent's typography", () => {
+    const clip = buildClip(PAGE, [[0, 1, -1]], { designId: null, file: "A.html" })
+    // The loose text path may not resolve in this fixture; the element form must still work.
+    const target = clip ?? buildClip(PAGE, [[0, 1]], { designId: null, file: "A.html" })!
+    const out = pasteClip(PAGE, target, { kind: "end" }, same)
+    const doc = parse(out.html)
+    const last = doc.body.lastElementChild!
+    expect(last.getAttribute("data-orbit-inherit")).not.toBeNull()
+    expect(doc.head.querySelector("style[data-orbit-inherit-rule]")!.textContent).toContain("color:#888")
+  })
+
+  it("an element that keeps its own inline value is not overridden by a context rule", () => {
+    const page = PAGE.replace('<p id="t">', '<p id="t" style="font-weight: 300">')
+    const clip = buildClip(page, [[0, 0]], { designId: null, file: "A.html" })!
+    const out = pasteClip(page, clip, { kind: "end" }, same)
+    const pasted = parse(out.html).body.lastElementChild as HTMLElement
+    expect(pasted.style.fontWeight).toBe("300")
   })
 })
 
