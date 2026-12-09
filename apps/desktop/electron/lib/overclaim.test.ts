@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { claimsCompletion, claimsImageLook, claimsScreenWork, isNoCorrectionReply } from './overclaim'
+import { claimsCompletion, claimsImageLook, claimsPendingAction, claimsScreenWork, isNoCorrectionReply } from './overclaim'
 
 /**
  * Language heuristic: a false positive costs one more trip to the model,
@@ -116,5 +116,26 @@ describe('claimsImageLook', () => {
 
   it('an answer that already talks about the content does not trigger', () => {
     expect(claimsImageLook('Você está no TextEdit, com o arquivo aberto.')).toBe(false)
+  })
+})
+
+describe('claimsPendingAction', () => {
+  it('catches a turn that ends on a promise of work', () => {
+    expect(claimsPendingAction('Consigo, sim — o agente vai digitar dentro da própria nota. Vou mandar ele ler o conteúdo inteiro e colar a versão em inglês logo abaixo.')).toBe(true)
+    expect(claimsPendingAction("I can do that. I'll ask the computer agent to type the translation below the note.")).toBe(true)
+    expect(claimsPendingAction('Já vou fazer isso.')).toBe(true)
+    expect(claimsPendingAction('Deixa eu abrir o Notes.')).toBe(true)
+  })
+
+  it('lets a question or a plain answer through', () => {
+    expect(claimsPendingAction('Quer que eu mande o agente digitar isso?')).toBe(false)
+    expect(claimsPendingAction('Vou precisar saber qual nota, é a primeira?')).toBe(false)
+    expect(claimsPendingAction('A nota está em português e tem três parágrafos.')).toBe(false)
+    expect(claimsPendingAction('')).toBe(false)
+  })
+
+  it('only the closing sentence counts, and a long answer is not a promise', () => {
+    expect(claimsPendingAction('Vou te explicar como funciona. Ele lê a seleção e traduz o texto.')).toBe(false)
+    expect(claimsPendingAction(`Vou mandar ele fazer isso. ${'Mais um detalhe da resposta. '.repeat(20)}`)).toBe(false)
   })
 })

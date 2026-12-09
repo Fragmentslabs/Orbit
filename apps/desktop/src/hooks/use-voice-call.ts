@@ -274,6 +274,24 @@ export function useVoiceCall({
     }
   }, [active, messages, status, backToListening, setPhase, speakStream, appendSpeech, endSpeech, trimSpeech, ttsPrefs, ttsEngine])
 
+  // A turn the system started while the call went on (a computer task that finished): it is spoken
+  // like an answer, instead of appearing on screen in silence. The microphone is set aside for it
+  // and `backToListening` gives it back when the voice ends.
+  const adoptedAtRef = useRef(0)
+  useEffect(() => {
+    if (!active || phaseRef.current !== "listening" || !replyRef.current.ignore) return
+    if (status !== "submitted" && status !== "streaming") return
+    const trigger = messages
+      ?.slice()
+      .reverse()
+      .find((item) => item.role === "user")
+    if (!trigger || trigger.origin !== "computer" || trigger.createdAt <= adoptedAtRef.current) return
+    adoptedAtRef.current = trigger.createdAt
+    dictationRef.current.cancel()
+    replyRef.current = { sentAt: trigger.createdAt, offset: 0, streaming: false, toolSeen: false, done: false, ignore: false, sawBusy: true }
+    setPhase("thinking")
+  }, [active, messages, status, setPhase])
+
   // The dictation failed in the middle of the call: end it showing the reason.
   useEffect(() => {
     if (active && dictation.error) {

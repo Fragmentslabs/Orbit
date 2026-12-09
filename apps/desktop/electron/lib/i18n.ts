@@ -276,6 +276,16 @@ export const MESSAGES = {
     en: 'Message from the main chat: ',
   },
 
+  // ── Computer tasks that finished after their turn ended (the report reaches the model as a message) ─
+  'computer.taskFinished': {
+    'pt-BR': 'A tarefa no computador terminou (era: "{{goal}}"). Conte ao usuário o resultado em uma frase curta, só com o que o relatório diz:',
+    en: 'The computer task finished (it was: "{{goal}}"). Tell the user the result in one short sentence, only what the report says:',
+  },
+  'computer.taskFailed': {
+    'pt-BR': 'A tarefa no computador falhou (era: "{{goal}}"). Diga ao usuário, em uma frase curta, que não deu certo e o motivo:',
+    en: 'The computer task failed (it was: "{{goal}}"). Tell the user in one short sentence that it did not work and why:',
+  },
+
   // ── Media tools ───────────────────────────────────────────────────────────
   'tools.transcript': {
     'pt-BR': 'Transcrição',

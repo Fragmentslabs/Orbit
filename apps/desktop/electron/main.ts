@@ -150,6 +150,7 @@ import {
   stopComputer,
   testComputer,
 } from './lib/computer'
+import { cancelTasksOf } from './lib/computer/background-task'
 import { savePlanFile, deletePlanFile, readPlanFile } from './lib/plan-file'
 import {
   backfillMedia,
@@ -2844,7 +2845,11 @@ app.whenReady().then(async () => {
 
   // Computer Use: Stop (chip, Preferences or ⌘⇧.) aborts the whole turn —
   // the abort kills the bridge in progress and clears the approvals of the conversation.
-  setComputerStopHandler((sessionId) => abortSession(sessionId))
+  // A computer task running in the background has no turn to abort: it is stopped on its own.
+  setComputerStopHandler((sessionId) => {
+    cancelTasksOf(sessionId)
+    abortSession(sessionId)
+  })
   // Floating panels (conversation + actions) while Orbit is out of focus:
   // same preload and same bundle as the app windows, their own entry.
   setupComputerPanels({

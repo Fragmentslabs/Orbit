@@ -79,7 +79,7 @@ import {
 import { assetUrl, mediaKind, thumbUrl, type MediaEntry } from '@shared/media'
 import { stripLeakedReasoning } from '@shared/leaked-reasoning'
 import sharp from 'sharp'
-import { claimsCompletion, claimsImageLook, claimsScreenWork, isNoCorrectionReply } from './overclaim'
+import { claimsCompletion, claimsImageLook, claimsPendingAction, claimsScreenWork, isNoCorrectionReply } from './overclaim'
 import { describeFrontScreen, prefetchedScreenBlock, readFrontWindowText, recentOverlayHistory, wantsScreen } from './overlay/turn-context'
 import {
   documentKindOf,
@@ -117,6 +117,7 @@ import { activeFamilyGuides } from './tools/guides'
 import { queryFamily } from './tools/load'
 import { recordTurn } from './tools/metrics'
 import { hoistToolImages } from './tool-images'
+import { hasRunningTask } from './computer/background-task'
 import { endActivity } from './computer/session'
 import { designNameFromInputJson, openDesignLive } from './tools/design'
 import { openMotionLive } from './tools/motion'
@@ -210,6 +211,7 @@ function usedScreenTools(parts: MessagePart[]): boolean {
 }
 
 const NO_SCREEN_TOOL_PROMPT = `[SYSTEM: automatic verification — you called NO screen tool in this turn (no see_screen, see_window_text, see_selection, cu_* or computer_task). Anything your reply says you saw on the screen, or did in an app (opened, clicked, typed, sent), did not happen, and anything it says about how a capture came out is a guess. Either do it now with the tools and answer from their results, or correct the claim in one short sentence. If your reply made no such claim, reply ONLY with the single line: NOTHING_TO_FIX — nothing else.]`
+const PROMISE_WITHOUT_ACTION_PROMPT = `[SYSTEM: automatic verification — your reply ended by saying what you are ABOUT to do, but you made no tool call after it, so nothing was started and the user is waiting for work that does not exist. Make the call now (the same reply may open with one short sentence), or say in one short sentence that you will not do it and why. If your reply was not a promise of work, reply ONLY with the single line: NOTHING_TO_FIX — nothing else.]`
 const NO_CHANGES_PROMPT = `[SYSTEM: automatic verification — NO file was modified in this turn. The filesystem snapshot taken before your response is identical to the one taken now; this is measured by the engine, not inferred. If your reply claims you created, edited, fixed, removed or refactored anything, that claim is false. Either do the work now with the write/edit tools (then end with your normal final answer), or correct the claim briefly in 1-2 sentences, in the language of the conversation. Do not repeat the full answer and do not produce a new concluding text unless you actually changed files. If your reply made no false claim (e.g. it only described work from previous turns or answered a question), reply ONLY with the single line: NOTHING_TO_FIX — nothing else.]`
 
 /**
@@ -2412,6 +2414,8 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
     let todoNudges = 0
     let overclaimNudges = 0
     let screenNudges = 0
+    // The screen nudge was about a promise left hanging, not an invented look (picks its wording).
+    let promiseNudged = false
     let lastFinishReason: string | undefined
     let previousResponseMessages: ModelMessage[] = []
     let truncatedToolNames = ''
@@ -2541,7 +2545,9 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
                       overclaimNudges > 0
                         ? NO_CHANGES_PROMPT
                         : screenNudges > 0
-                        ? NO_SCREEN_TOOL_PROMPT
+                        ? promiseNudged
+                          ? PROMISE_WITHOUT_ACTION_PROMPT
+                          : NO_SCREEN_TOOL_PROMPT
                         : todoNudges > 0
                         ? TODO_COMPLETION_PROMPT
                         : truncatedToolNames
@@ -3230,6 +3236,25 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
           continue
         }
       }
+      // A promise left hanging: the turn ended by announcing an action ("I'll ask the agent to type
+      // it") with no call after it. Unlike the check below it holds even when screen tools were used
+      // earlier in the turn: the call that matters is the one the closing sentence promised.
+      if (
+        lastFinishReason === 'stop' &&
+        !controller.signal.aborted &&
+        screenNudges < MAX_OVERCLAIM_NUDGES &&
+        overclaimNudges === 0 &&
+        lastPartIsDoneText &&
+        (input.options.overlay === true || agentMayControlComputer(input, isComputerAvailable())) &&
+        claimsPendingAction(lastPart.text)
+      ) {
+        console.warn('[overclaim] turn ended promising an action without making the call', { sessionId })
+        screenNudges++
+        promiseNudged = true
+        verification = null // the turn continues: the current verdict is not the final one
+        previousResponseMessages = await result.responseMessages
+        continue
+      }
       // Screen: the tools exist in this turn, none was called, and the answer
       // talks as if it had looked or acted — it charges once, as above.
       if (
@@ -3489,7 +3514,9 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
     clearTurnImages(sessionId)
     // End of the turn = end of computer control: the indicator goes away, the panic
     // shortcut is released and the apps' accessibility flags are given back.
-    endActivity(sessionId)
+    // A computer task that outlived the turn is still working: the indicator and the panic shortcut stay
+    // until it ends (task-wake.ts closes the control then).
+    if (!hasRunningTask(sessionId)) endActivity(sessionId)
     if (controller.signal.aborted) abortedTurns.add(sessionId)
     else abortedTurns.delete(sessionId)
     if (abortControllers.get(sessionId) === controller) abortControllers.delete(sessionId)

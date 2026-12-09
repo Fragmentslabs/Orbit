@@ -148,3 +148,24 @@ const IMAGE_LOOK_CLAIM =
 export function claimsImageLook(text: string): boolean {
   return IMAGE_LOOK_CLAIM.test(text)
 }
+
+/**
+ * The turn ENDS with a promise of an action ("vou mandar ele ler", "I'll ask the agent to type
+ * it"): the model said what it is about to do and stopped, so nothing happens and the person waits
+ * for work that was never started. Only the closing sentence counts, and only a statement — a
+ * question is the model asking, not promising.
+ */
+const PENDING_ACTION =
+  /\b(vou|j[aá] vou|irei|deixa eu|deixe-me|let me|i'?ll|i will|i'?m going to|i am going to|going to)\s+(?:[\p{L}']+\s+){0,3}?(mandar|pedir|delegar|enviar|fazer|ler|abrir|digitar|escrever|copiar|colar|traduzir|procurar|buscar|verificar|conferir|checar|olhar|rodar|executar|preencher|clicar|send|ask|delegate|read|open|type|write|copy|paste|translate|search|check|look|run|fill|click|do|have|get|try)\b/iu
+
+/** A promise this short is a closing line; a long answer that mentions what it will do is just an answer. */
+const MAX_PROMISE_TEXT = 320
+
+export function claimsPendingAction(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed || trimmed.length > MAX_PROMISE_TEXT) return false
+  const sentences = trimmed.match(/[^.!?…\n]+[.!?…]*/g) ?? [trimmed]
+  const last = sentences[sentences.length - 1].trim()
+  if (/\?\s*$/.test(last)) return false
+  return PENDING_ACTION.test(last)
+}

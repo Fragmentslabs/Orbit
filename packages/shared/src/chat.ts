@@ -1104,8 +1104,9 @@ export interface ChatMessage {
   /** User message written by the orchestrator into a worker (not by the
    *  person). Absent = the user typed it in the worker's chat — that is how the
    *  orchestrator tells that you stepped into a worker and gave it a command.
-   *  "subchat" = the result of a subchat that woke its parent up (subchat-wake.ts). */
-  origin?: "orchestrator" | "subchat"
+   *  "subchat" = the result of a subchat that woke its parent up (subchat-wake.ts).
+   *  "computer" = the report of a computer task that ran in the background (computer/task-wake.ts). */
+  origin?: "orchestrator" | "subchat" | "computer"
 }
 
 export interface ModelVariant {
@@ -1713,8 +1714,9 @@ export interface SendMessageInput {
   /** Filled by the main process in worker runs — never by the renderer */
   orchestrationRole?: "orchestrator" | "worker"
   /** The user message of this turn was not typed by the person: a subchat finished and
-   *  woke its parent up with its result (see subchat-wake.ts). */
-  messageOrigin?: "subchat"
+   *  woke its parent up with its result (see subchat-wake.ts), or a computer task that kept running
+   *  after the turn that started it reported back (see computer/task-wake.ts). */
+  messageOrigin?: "subchat" | "computer"
   /** Session of the orchestrator that created this worker (filled by the main process) */
   parentSessionId?: string
   /** Short title of the worker task, for origin badges (filled by the main process) */
