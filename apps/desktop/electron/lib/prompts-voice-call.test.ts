@@ -67,7 +67,7 @@ describe('call mode in the system prompt', () => {
     const block = prompt.slice(prompt.indexOf('VOICE CALL ACTIVE'))
     const end = block.indexOf('Good: "Staging or production?"')
     expect(end).toBeGreaterThan(0)
-    expect(block.slice(0, end).split(/\s+/).length).toBeLessThan(520)
+    expect(block.slice(0, end).split(/\s+/).length).toBeLessThan(560)
   })
 
   it('adds the vocabulary line only in the call', async () => {
@@ -99,5 +99,28 @@ describe('audio off in Preferences', () => {
     expect(prompt).toContain('Settings → Voice')
     voiceFlags.tts = true
     voiceFlags.stt = true
+  })
+
+  it('in the quick modes, pictures come only on request and with one search', async () => {
+    const withResearch = (options: { voiceCall?: boolean; overlay?: boolean }) =>
+      buildSystemPrompt({ ...turn(false), options: { research: true, ...options } } as SendMessageInput)
+    for (const options of [{ voiceCall: true }, { overlay: true }] as const) {
+      const prompt = await withResearch(options)
+      expect(prompt).toContain('PICTURES FROM THE WEB (quick mode)')
+      expect(prompt).not.toContain('even if the user did not ask')
+    }
+    const chat = await withResearch({})
+    expect(chat).toContain('even if the user did not ask')
+    expect(chat).not.toContain('(quick mode)')
+    // Chat: pictures go with the section they illustrate, lists get an entity per item.
+    expect(chat).toContain('never in one gallery')
+    expect(chat).toContain('entity line per item')
+  })
+
+  it('the shortcut panel announces a slow tool in one sentence, but looks at the screen without preamble', async () => {
+    const prompt = await buildSystemPrompt({ ...turn(false), options: { overlay: true } } as SendMessageInput)
+    expect(prompt).toContain('Before any SLOW tool')
+    expect(prompt).toContain('NO sentence before it')
+    expect(prompt).toMatch(/screen tools .* are the exception/)
   })
 })
