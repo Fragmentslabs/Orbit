@@ -19,7 +19,6 @@ import { windowApi } from "@/src/lib/ipc"
 import { cn } from "@/lib/utils"
 import { useSettingsUi, type SettingsTab } from "@/src/stores/settings-ui"
 import { SETTINGS_TAB_LABEL_KEY } from "@/src/lib/settings-tabs"
-import { Hint } from "@/components/ui/hint"
 import { ProvidersScreen } from "@/src/components/providers/providers-screen"
 
 interface TabDef {
@@ -105,9 +104,8 @@ export function SettingsDialog({ open, onOpenChange, initialTab = "providers" }:
               </DialogDescription>
             </DialogHeader>
             <ul className="mt-1 flex flex-col gap-0.5">
-              {TABS.map(({ id, label, icon: Icon, description, beta }) => (
+              {TABS.map(({ id, label, icon: Icon, beta }) => (
                 <li key={id}>
-                  <Hint label={description}>
                     <button
                       type="button"
                       onClick={() => { if (id !== "mcp-skills") setTab(id) }}
@@ -127,7 +125,6 @@ export function SettingsDialog({ open, onOpenChange, initialTab = "providers" }:
                       </Badge>
                     )}
                   </button>
-                  </Hint>
                 </li>
               ))}
             </ul>
