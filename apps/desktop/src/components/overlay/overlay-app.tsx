@@ -9,6 +9,7 @@ import { AskCard } from "@/src/components/ask-card"
 import { CompactInput } from "@/src/components/compact-input"
 import { AskCardBatch } from "@/src/components/ask-card-batch"
 import { DictationWave } from "@/src/components/dictation-wave"
+import { OVERLAY_LINK_SAFETY } from "@/src/components/overlay/overlay-link-prompt"
 import { OverlayModelChip, OverlayModelList } from "@/src/components/overlay/overlay-model-picker"
 import { CallCaption, useVoiceCallControl } from "@/src/components/voice-call"
 import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
@@ -532,7 +533,7 @@ export function OverlayApp() {
                     {/* The host carries the session of this conversation: an orbit-ui block
                         (buttons, table) keeps working here. */}
                     <OrbitUiHostContext.Provider value={uiHost}>
-                      <MessageResponse>{answer}</MessageResponse>
+                      <MessageResponse linkSafety={OVERLAY_LINK_SAFETY}>{answer}</MessageResponse>
                     </OrbitUiHostContext.Provider>
                   </div>
                   <div className="mt-2 flex items-center gap-3">

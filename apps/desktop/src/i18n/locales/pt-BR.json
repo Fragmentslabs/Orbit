@@ -4563,6 +4563,8 @@
     "muted": "Microfone silenciado",
     "type": "Digitar",
     "copy": "Copiar",
+    "linkOpen": "Abrir",
+    "linkClose": "Fechar",
     "copied": "Copiado",
     "noModel": "Escolha um modelo em Preferências → Overlay.",
     "preparing": "Preparando a conversa…",

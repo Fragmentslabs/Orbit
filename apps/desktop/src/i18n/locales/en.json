@@ -4537,6 +4537,8 @@
     "muted": "Microphone muted",
     "type": "Type",
     "copy": "Copy",
+    "linkOpen": "Open",
+    "linkClose": "Close",
     "copied": "Copied",
     "noModel": "Pick a model in Settings → Overlay.",
     "preparing": "Preparing the conversation…",
