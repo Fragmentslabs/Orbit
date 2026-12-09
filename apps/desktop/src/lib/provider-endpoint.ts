@@ -1,3 +1,5 @@
+import { isRuntimeProviderId } from "@shared/agent-runtimes"
+
 /**
  * Classification of provider endpoints. None of this is persisted: "local" and
  * "remote" come from the URL itself. Storing a field on the provider would create data
@@ -33,4 +35,13 @@ export function isLocalEndpoint(api: string | undefined): boolean {
   if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(name)) return true
   // By specification, any "*.<something>localhost" points to loopback.
   return name.endsWith(".localhost")
+}
+
+/**
+ * How a provider is paid for, when a model list should say so: a plan (agent runtime) or a local
+ * server. An API key says nothing, so it returns null.
+ */
+export function providerPaymentKind(provider: { id: string; api?: string }): "plan" | "local" | null {
+  if (isRuntimeProviderId(provider.id)) return "plan"
+  return provider.id.startsWith("custom:") && isLocalEndpoint(provider.api) ? "local" : null
 }

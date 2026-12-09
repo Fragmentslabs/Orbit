@@ -16,10 +16,9 @@ import {
 } from "@/src/components/ai/model-selector"
 import { ModalityIcons } from "@/src/components/ai/modality-icons"
 import type { CatalogModel, CatalogProvider, ModelRotation } from "@shared/chat"
-import { isRuntimeProviderId } from "@shared/agent-runtimes"
 import { KIND_TEXT, KindBadge } from "@/src/components/providers/parts"
 import type { ProviderKind } from "@/src/components/providers/connected"
-import { isLocalEndpoint } from "@/src/lib/provider-endpoint"
+import { providerPaymentKind } from "@/src/lib/provider-endpoint"
 import { useProviderStore, useNoProviderConnected, type SelectedModel } from "@/src/stores/provider-store"
 import { useEnvProviders } from "@/src/hooks/use-env-providers"
 import { useSettingsUi } from "@/src/stores/settings-ui"
@@ -292,11 +291,11 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
                       <Truncate>
                         <span className="w-full truncate text-[10px] leading-tight text-muted-foreground">
                           {provider.name}
-                          {kindOf(provider) && (
+                          {providerPaymentKind(provider) && (
                             <>
                               {" · "}
-                              <span className={cn("font-medium", KIND_TEXT[kindOf(provider) as ProviderKind])}>
-                                {t(`providers.kind.${kindOf(provider)}`)}
+                              <span className={cn("font-medium", KIND_TEXT[providerPaymentKind(provider) as ProviderKind])}>
+                                {t(`providers.kind.${providerPaymentKind(provider)}`)}
                               </span>
                             </>
                           )}
@@ -334,10 +333,10 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
             {groups.map(({ provider, models }) => (
               <ModelSelectorGroup
                 heading={
-                  kindOf(provider) ? (
+                  providerPaymentKind(provider) ? (
                     <span className="flex items-center gap-1.5">
                       {provider.name}
-                      <KindBadge kind={kindOf(provider) as ProviderKind} />
+                      <KindBadge kind={providerPaymentKind(provider) as ProviderKind} />
                     </span>
                   ) : (
                     provider.name
@@ -402,10 +401,4 @@ export function ModelPicker({ sessionId, open: openProp, onOpenChange: onOpenCha
       </ModelSelector>
     </>
   )
-}
-
-/** How a provider is paid for, when the picker should say so: a plan or a local server. An API key says nothing. */
-function kindOf(provider: CatalogProvider): "plan" | "local" | null {
-  if (isRuntimeProviderId(provider.id)) return "plan"
-  return provider.id.startsWith("custom:") && isLocalEndpoint(provider.api) ? "local" : null
 }

@@ -1,6 +1,10 @@
 import { useMemo, useState } from "react"
-import { Check } from "lucide-react"
+import { BrainIcon, Check } from "lucide-react"
+import { ModalityIcons } from "@/src/components/ai/modality-icons"
+import { KindBadge } from "@/src/components/providers/parts"
+import { providerPaymentKind } from "@/src/lib/provider-endpoint"
 import { useProviderStore } from "@/src/stores/provider-store"
+import type { CatalogModel } from "@shared/chat"
 import { cn } from "@/lib/utils"
 
 const MAX_PER_PROVIDER = 12
@@ -44,7 +48,7 @@ export function InlineModelList({
 
   const choose = onChange
 
-  const row = (active: boolean, label: string, onClick: () => void, key: string) => (
+  const row = (active: boolean, label: string, onClick: () => void, key: string, model?: CatalogModel) => (
     <button
       key={key}
       type="button"
@@ -55,6 +59,8 @@ export function InlineModelList({
       )}
     >
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {model && <ModalityIcons modalities={model.modalities?.input} className="size-3 shrink-0 text-muted-foreground" />}
+      {model?.reasoning && <BrainIcon className="size-3 shrink-0 text-muted-foreground" />}
       {active && <Check className="size-3.5 shrink-0 text-primary" />}
     </button>
   )
@@ -69,19 +75,30 @@ export function InlineModelList({
       />
       <div className="max-h-48 overflow-y-auto">
         {!query && nullLabel && row(saved === null, nullLabel, () => choose(null), "none")}
-        {groups.map(({ provider, models }) => (
-          <div key={provider.id}>
-            <p className="px-2 pt-1.5 text-[10px] uppercase tracking-wide text-muted-foreground/70">{provider.name}</p>
-            {models.map((model) =>
-              row(
-                saved?.providerId === provider.id && saved.modelId === model.id,
-                model.name ?? model.id,
-                () => choose({ providerId: provider.id, modelId: model.id }),
-                `${provider.id}:${model.id}`,
-              ),
-            )}
-          </div>
-        ))}
+        {groups.map(({ provider, models }) => {
+          const kind = providerPaymentKind(provider)
+          return (
+            <div key={provider.id}>
+              <p className="flex items-center gap-1.5 px-2 pt-1.5 text-[10px] uppercase tracking-wide text-muted-foreground/70">
+                {provider.name}
+                {kind && (
+                  <span className="normal-case tracking-normal">
+                    <KindBadge kind={kind} />
+                  </span>
+                )}
+              </p>
+              {models.map((model) =>
+                row(
+                  saved?.providerId === provider.id && saved.modelId === model.id,
+                  model.name ?? model.id,
+                  () => choose({ providerId: provider.id, modelId: model.id }),
+                  `${provider.id}:${model.id}`,
+                  model,
+                ),
+              )}
+            </div>
+          )
+        })}
       </div>
     </div>
   )
