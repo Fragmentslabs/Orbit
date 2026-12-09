@@ -9,6 +9,9 @@ export interface AgentSessionContext {
   readonly extraDirectories?: string[]
   /** App language name for the system prompt (e.g. "Portuguese"); the prompt falls back without it. */
   readonly language?: string
+  /** Options of the panel that started the call (the overlay's modes), merged under `voiceCall`. */
+  readonly options?: Partial<SendMessageInput['options']>
+  readonly visionModel?: SendMessageInput['visionModel']
 }
 
 /**

@@ -6,6 +6,7 @@ import { resolveVoiceSttSettings } from "@/src/lib/dictation"
 import { playListeningCue, playStoppedCue } from "@/src/lib/capture-cue"
 import { AudioSession } from "@/src/lib/realtime-call/audio-session"
 import { callDebugEnabled, classicPhase, initialView, reduceEvent, sentenceIndexAt, withAttention, type RealtimeView } from "@/src/lib/realtime-call/view-state"
+import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { voiceCallApi } from "@/src/lib/voice-call-ipc"
 import { sessionModelFor } from "@/src/stores/session-model-prefs"
 import { useAppSettings } from "@/src/stores/app-settings"
@@ -13,7 +14,17 @@ import { useVoiceActivity } from "@/src/stores/voice-activity"
 import type { CallStartResult } from "@/electron/lib/voice-call/protocol"
 
 /** Same public shape as `useVoiceCall` (the classic call), plus what only the realtime call knows. */
-export function useRealtimeCall({ sessionId, model }: { sessionId?: string; submit?: (text: string) => boolean; model?: { providerId: string; modelId: string } | null }) {
+export function useRealtimeCall({
+  sessionId,
+  model,
+  turn,
+}: {
+  sessionId?: string
+  submit?: (text: string) => boolean
+  model?: { providerId: string; modelId: string } | null
+  /** Options every turn of the call carries (the overlay's modes); read when the call starts. */
+  turn?: () => CallTurnConfig
+}) {
   const settings = useAppSettings((s) => s.settings)
   const micDeviceId = resolveVoiceSttSettings(settings).micDeviceId
   const [active, setActive] = useState(false)
@@ -101,6 +112,7 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
           language: undefined,
           // The overlay has its own model; a chat has the one chosen for it.
           model: model ?? sessionModelFor(callSessionId) ?? undefined,
+          turn: turn?.(),
         })
         if (result.ok) {
           if (activeRef.current) playListeningCue()
@@ -114,7 +126,7 @@ export function useRealtimeCall({ sessionId, model }: { sessionId?: string; subm
         teardown()
       }
     })()
-  }, [sessionId, model, micDeviceId, settings.voice?.call?.noiseSuppressor, teardown])
+  }, [sessionId, model, turn, micDeviceId, settings.voice?.call?.noiseSuppressor, teardown])
 
   const interrupt = useCallback(() => {
     if (activeRef.current) voiceCallApi.interrupt()

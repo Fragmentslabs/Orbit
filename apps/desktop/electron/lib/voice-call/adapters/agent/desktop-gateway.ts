@@ -1,6 +1,7 @@
 import { StorageKeys, type ChatMessage, type SessionInfo } from '@shared/chat'
 import { subscribeChatEvents } from '../../../chat-event-bus'
 import type { AgentSessionContext, ChatGateway } from './gateway'
+import type { CallTurnConfig } from '../../protocol'
 
 /**
  * Real wiring of the chat engine. Everything is imported lazily: the engine, storage and the
@@ -43,6 +44,7 @@ export function createDesktopChatGateway(): ChatGateway {
 export async function resolveDesktopSessionContext(
   sessionId: string,
   preferredModel?: { providerId: string; modelId: string },
+  turn?: CallTurnConfig,
 ): Promise<AgentSessionContext> {
   const [{ readJson }, { getSessionModelsCache }, { readAppLanguage }] = await Promise.all([
     import('../../../storage'),
@@ -63,5 +65,7 @@ export async function resolveDesktopSessionContext(
     directory: session.directory,
     extraDirectories: session.extraDirectories,
     language: await readAppLanguage(),
+    ...(turn?.options ? { options: turn.options } : {}),
+    ...(turn?.visionModel ? { visionModel: turn.visionModel } : {}),
   }
 }

@@ -11,6 +11,7 @@ import { AskCardBatch } from "@/src/components/ask-card-batch"
 import { DictationWave } from "@/src/components/dictation-wave"
 import { OverlayModelChip, OverlayModelList } from "@/src/components/overlay/overlay-model-picker"
 import { CallCaption, useVoiceCallControl } from "@/src/components/voice-call"
+import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { assistantView } from "@/src/lib/overlay-answer"
 import { chatApi, overlayApi } from "@/src/lib/ipc"
 import { sessionReasoningFor } from "@/src/stores/session-reasoning"
@@ -116,21 +117,15 @@ export function OverlayApp() {
     overlayApi.ready()
   }, [])
 
-  const submit = useCallback(
-    (raw: string, spoken: boolean): boolean => {
-      const body = raw.trim()
-      if (!body) return false
-      if (!sessionId) {
-        setNotice(t("overlay.preparing"))
-        return false
-      }
-      if (!model) {
-        setNotice(t("overlay.noModel"))
-        return false
-      }
-      setNotice(null)
-      setCopied(false)
-      setAskedAt(Date.now())
+  /**
+   * What a turn of the panel carries besides the text: the overlay flags, the panel's own modes
+   * (web, memory, computer) and the vision/thinking choices. Shared by the typed/classic turns
+   * and by the realtime call, whose turns are started by the main process and would otherwise
+   * carry only `voiceCall` (the agent then says web search and computer use are off).
+   */
+  const turnConfig = useCallback(
+    (spoken: boolean): CallTurnConfig => {
+      if (!sessionId || !model) return {}
       // Vision and thinking read from storage NOW: they may have changed in
       // Preferences after this window was born (the panel is pre-warmed at
       // boot and lives the whole session).
@@ -139,12 +134,7 @@ export function OverlayApp() {
       // storage now — this window is pre-warmed at boot.
       const reasoningPref = sessionReasoningFor(sessionId, model.providerId, model.modelId)
       const catalogModel = useProviderStore.getState().catalog[model.providerId]?.models[model.modelId]
-      void chatApi.send({
-        sessionId,
-        text: body,
-        providerId: model.providerId,
-        modelId: model.modelId,
-        mode: "chat",
+      return {
         // `overlay` turns on the screen/selection tools and the short answer prompt;
         // `voiceCall` only in spoken mode (the answer is going to be read aloud);
         // `computer` lets Computer Use count when it is active in
@@ -171,10 +161,42 @@ export function OverlayApp() {
         // image only goes to the model if it can see; without either of the two the
         // `see_screen` refuses and the agent says it cannot look.
         visionModel: vision ?? undefined,
+      }
+    },
+    [sessionId, model, look.vision, look.modes],
+  )
+  const turnConfigRef = useRef(turnConfig)
+  turnConfigRef.current = turnConfig
+  const callTurn = useCallback(() => turnConfigRef.current(true), [])
+
+  const submit = useCallback(
+    (raw: string, spoken: boolean): boolean => {
+      const body = raw.trim()
+      if (!body) return false
+      if (!sessionId) {
+        setNotice(t("overlay.preparing"))
+        return false
+      }
+      if (!model) {
+        setNotice(t("overlay.noModel"))
+        return false
+      }
+      setNotice(null)
+      setCopied(false)
+      setAskedAt(Date.now())
+      const turn = turnConfig(spoken)
+      void chatApi.send({
+        sessionId,
+        text: body,
+        providerId: model.providerId,
+        modelId: model.modelId,
+        mode: "chat",
+        options: turn.options ?? {},
+        visionModel: turn.visionModel,
       })
       return true
     },
-    [sessionId, model, look.vision, look.modes, t],
+    [sessionId, model, turnConfig, t],
   )
   const submitRef = useRef(submit)
   submitRef.current = submit
@@ -183,6 +205,7 @@ export function OverlayApp() {
     sessionId: sessionId ?? undefined,
     submit: (said) => submitRef.current(said, true),
     model,
+    turn: callTurn,
   })
   const controlRef = useRef(control)
   controlRef.current = control

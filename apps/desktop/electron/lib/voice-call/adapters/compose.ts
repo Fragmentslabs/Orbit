@@ -8,12 +8,15 @@ import type { SynthesisSource } from './tts'
 import { EnergyVad } from './vad'
 import type { EnergyVadOptions } from './vad'
 import type { VoiceActivityDetector } from '@orbit/voice-call'
+import type { CallTurnConfig } from '../protocol'
 
 export interface DesktopCallPortsOptions {
   /** The conversation the call talks in. */
   readonly sessionId: string
   /** Model the renderer shows for the chat; used before the cached/selected one. */
   readonly model?: { readonly providerId: string; readonly modelId: string }
+  /** Extra options/vision model every turn of the call carries (the overlay's modes). */
+  readonly turn?: CallTurnConfig
   /** Localised mark for an interrupted answer in the history (default "…"). */
   readonly interruptionMarker?: string
   /**
@@ -46,7 +49,7 @@ export function createDesktopCallPorts(options: DesktopCallPortsOptions): Omit<C
     agent: new OrbitChatAgentAdapter({
       gateway: options.chatGateway ?? createDesktopChatGateway(),
       sessionId: options.sessionId,
-      resolveContext: options.resolveContext ?? ((id) => resolveDesktopSessionContext(id, options.model)),
+      resolveContext: options.resolveContext ?? ((id) => resolveDesktopSessionContext(id, options.model, options.turn)),
       interruptionMarker: options.interruptionMarker,
       normalize: options.toSpeech,
     }),

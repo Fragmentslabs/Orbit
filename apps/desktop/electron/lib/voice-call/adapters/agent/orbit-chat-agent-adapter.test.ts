@@ -45,6 +45,25 @@ describe('OrbitChatAgentAdapter', () => {
     })
   })
 
+  it('carries the options of the panel that started the call (the overlay\'s web and computer modes)', async () => {
+    const gateway = new FakeChatGateway(replyTurn)
+    const agent = new OrbitChatAgentAdapter({
+      gateway,
+      sessionId: SESSION,
+      resolveContext: async () => ({
+        ...CONTEXT,
+        options: { overlay: true, research: true, browser: true, computer: true },
+        visionModel: { providerId: 'openai', modelId: 'vision-x' },
+      }),
+      now: () => Date.now() - 1,
+    })
+    await run(agent)
+    expect(gateway.sent[0]).toMatchObject({
+      options: { overlay: true, research: true, browser: true, computer: true, voiceCall: true },
+      visionModel: { modelId: 'vision-x' },
+    })
+  })
+
   it('translates the stream: text, tool, text, done with the whole answer', async () => {
     const { agent } = build(replyTurn)
     expect(await run(agent)).toEqual([

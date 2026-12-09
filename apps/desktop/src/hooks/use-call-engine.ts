@@ -1,3 +1,4 @@
+import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { useVoiceCall } from "@/src/hooks/use-voice-call"
 import { useRealtimeCall, useRealtimeEngineSelected } from "@/src/hooks/use-realtime-call"
 
@@ -23,6 +24,8 @@ export function useCallEngine(props: {
   submit: (text: string) => boolean
   /** The model the call answers with, when it is not the chat's own (the overlay's). */
   model?: { providerId: string; modelId: string } | null
+  /** Options the realtime call's turns carry (the overlay's modes). */
+  turn?: () => CallTurnConfig
 }): CallView {
   const classic = useVoiceCall(props)
   const realtime = useRealtimeCall(props)

@@ -10,6 +10,7 @@ import {
 } from '@orbit/voice-call'
 import type { VoiceSettings } from '@shared/voice'
 import type { DesktopCallPortsOptions } from './adapters/compose'
+import type { CallTurnConfig } from './protocol'
 import { EnergyVad } from './adapters/vad/energy-vad'
 import { callConfigFromSettings } from './config-from-settings'
 
@@ -32,6 +33,8 @@ export interface ComposeInput {
   readonly language?: string
   /** Model of the chat as the renderer sees it; wins over the main-process cache. */
   readonly model?: { readonly providerId: string; readonly modelId: string }
+  /** Extra options/vision model for every turn (the overlay's modes). */
+  readonly turn?: CallTurnConfig
   readonly voice: VoiceSettings
   readonly sink: AudioSink
   readonly deps: CompositionDeps
@@ -45,7 +48,7 @@ export async function composeCall(input: ComposeInput): Promise<CallSession> {
     return new EnergyVad()
   })
   const toSpeech = (text: string, language?: string): string => prepareForSpeech(text, { language })
-  const ports = deps.createPorts({ sessionId: input.sessionId, toSpeech, vad, model: input.model })
+  const ports = deps.createPorts({ sessionId: input.sessionId, toSpeech, vad, model: input.model, turn: input.turn })
   const turnDetector = voice.call.smartTurn ? resolveTurnDetector(deps) : undefined
   return createCallSession(
     { ...ports, sink: input.sink, toSpeech, ...(turnDetector ? { turnDetector } : {}) },

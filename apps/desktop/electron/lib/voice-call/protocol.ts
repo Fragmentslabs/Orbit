@@ -1,3 +1,4 @@
+import type { SendMessageInput } from '@shared/chat'
 import type { CallPhase } from '@orbit/voice-call'
 
 /**
@@ -25,6 +26,16 @@ export const CALL_CHANNELS = {
   needsAttention: 'voicecall:needs-attention',
 } as const
 
+/**
+ * What a call started from a panel with its own modes (the overlay) wants its turns to carry:
+ * the modes it has on (web, computer, memory...) and the vision model. Without it a realtime
+ * turn only has `voiceCall`, and the agent would answer that those capabilities are off.
+ */
+export interface CallTurnConfig {
+  readonly options?: Partial<SendMessageInput['options']>
+  readonly visionModel?: SendMessageInput['visionModel']
+}
+
 export interface CallStartRequest {
   readonly sessionId: string
   readonly language?: string
@@ -33,6 +44,8 @@ export interface CallStartRequest {
    * process cache yet, so the call must not depend on it.
    */
   readonly model?: { readonly providerId: string; readonly modelId: string }
+  /** Options every turn of the call carries besides `voiceCall` (the overlay's modes). */
+  readonly turn?: CallTurnConfig
 }
 
 export type CallStartErrorCode = 'call-active' | 'session-running' | 'failed'

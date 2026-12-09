@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { Hint } from "@/components/ui/hint"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { DictationQuickSettings } from "@/src/components/dictation-quick-settings"
+import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { popoverHeld } from "@/src/lib/popover-lock"
 import { DictationSetup } from "@/src/components/dictation-setup"
 import { Truncate } from "@/components/ui/truncated-text"
@@ -102,14 +103,16 @@ export function useVoiceCallControl({
   sessionId,
   submit,
   model,
+  turn,
 }: {
   sessionId?: string
   submit: (text: string) => boolean
   model?: { providerId: string; modelId: string } | null
+  turn?: () => CallTurnConfig
 }) {
   const setup = useVoiceCallSetup()
   const { ready, openSettings, available, dictating, callEnabled, sttEnabled, justUnlocked } = setup
-  const call = useCallEngine({ sessionId, submit, model })
+  const call = useCallEngine({ sessionId, submit, model, turn })
   const { error, dismissError, active, hangUp, start: startCall } = call
 
   useEffect(() => {

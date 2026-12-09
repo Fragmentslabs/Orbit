@@ -66,6 +66,7 @@ export class CallService {
         sessionId: request.sessionId,
         language: request.language,
         model: request.model,
+        turn: request.turn,
         voice: this.deps.voiceSettings(),
         sink,
       })
