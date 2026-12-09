@@ -722,6 +722,9 @@ export const DESIGN_RUNTIME = `(() => {
   // panel, and only a later click (already in edition) brought it back.
   let lastDown = { el: null, at: 0 }
   let freeClick = false
+  // A double click that only SELECTED something (it dove a level): the dblclick that follows it
+  // must not turn into an edition. Editing takes a double click on a text that is already selected.
+  let dovePending = false
 
   const swallow = (e) => {
     if (!selectMode) return
@@ -738,12 +741,17 @@ export const DESIGN_RUNTIME = `(() => {
       // What the press takes (and what a drag would move): the level the click resolves to.
       let node = hit && !(e.metaKey || e.ctrlKey) ? scopeTarget(hit) : hit
       freeClick = false
+      dovePending = false
       if (double && hit) {
         const dive = diveTarget(hit, e.clientX, e.clientY, e.target)
-        if (dive && dive.nodeType === 1 && kindOf(dive) === 'text') {
+        if (dive && dive === selected && dive.nodeType === 1 && kindOf(dive) === 'text') {
+          // The text is already selected: now the double click edits it.
           node = dive
           freeClick = startEditing(dive)
         } else if (dive) {
+          // Reaching a text by diving selects it, like any other level: a div with two texts
+          // would otherwise open one of them for typing when all that was wanted was to pick it.
+          dovePending = true
           selected = dive
           group = dive.nodeType === 1 ? [dive] : []
           node = dive.nodeType === 1 ? dive : null
@@ -1578,6 +1586,7 @@ export const DESIGN_RUNTIME = `(() => {
     // A dblclick after a drag (short, still in the same neighborhood) cannot
     // become an edition.
     if (suppressClick) return
+    if (dovePending) { dovePending = false; return }
     // Without preventDefault: the native word selection of the double click is the
     // cursor the user expects. The edition has usually already started on the
     // pointerdown; here it is only the fallback.
@@ -1591,7 +1600,16 @@ export const DESIGN_RUNTIME = `(() => {
       return
     }
     if (editing) {
-      if (e.key === 'Escape') { e.preventDefault(); finishEditing(false) }
+      if (e.key === 'Escape') {
+        // Leaves the edition and keeps the text selected (what was typed stays, as in Figma).
+        e.preventDefault()
+        const el = editing.el
+        finishEditing(true)
+        selected = el
+        group = [el]
+        post({ type: 'select', path: pathOfNode(el), info: infoFor(el), shift: false, group: groupPaths() })
+        sendRects()
+      }
       else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finishEditing(true) }
       return
     }
