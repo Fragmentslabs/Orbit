@@ -4982,6 +4982,7 @@
       "providersTitle": "Provedores de {{name}}",
       "providersHint": "O que está conectado nesse computador e pode ser usado nos chats dele. Para conectar ou remover, abra os provedores nele.",
       "providersEmpty": "Nenhum provedor conectado em {{name}}.",
+      "unread": "Terminou e ainda não foi lido",
       "peekHint": "Chat de {{name}}: ele roda lá, você só está vendo daqui",
       "newRoutine": "Nova rotina em {{name}}"
     },

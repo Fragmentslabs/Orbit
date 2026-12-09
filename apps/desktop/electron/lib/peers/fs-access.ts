@@ -69,7 +69,7 @@ export function cleanRelative(raw: unknown): string {
   return segments.join('/')
 }
 
-function inside(root: string, target: string): boolean {
+export function inside(root: string, target: string): boolean {
   const rel = path.relative(root, target)
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }

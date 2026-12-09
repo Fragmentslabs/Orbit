@@ -44,7 +44,7 @@ const VIEW = new Set<string>([
 const SEND = new Set<string>(['messages:send', 'chat:abort'])
 
 /** With the "see files" grant: only inside the chat's own project folders. */
-const FILES = new Set<string>(['fs:tree', 'fs:read'])
+const FILES = new Set<string>(['fs:tree', 'fs:read', 'ws:fs'])
 
 export type DesktopRequestClass = 'view' | 'send' | 'files' | 'control'
 
@@ -71,6 +71,8 @@ export function desktopMayRequest(type: string, grants: PeerGrants): boolean {
 /** Requests that only exist for desktops: the phone path must not see them. */
 export function isDesktopOnlyRequest(type: string): boolean {
   return (
+    type === 'ws:fs' ||
+    type === 'ws:git' ||
     type === 'piece:resolve' ||
     type === 'piece:props' ||
     type === 'piece:bundles' ||

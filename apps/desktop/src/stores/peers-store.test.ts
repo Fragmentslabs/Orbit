@@ -11,6 +11,7 @@ const api = vi.hoisted(() => {
       },
       snapshot: async () => null,
       resend: async () => {},
+      request: vi.fn(async () => undefined),
       messages: vi.fn(async () => state.pages.shift() ?? []),
       sessionState: async () => ({
         planReview: { status: "proposed", messageId: "m1" },
@@ -103,5 +104,24 @@ describe("looking at a chat of another desktop", () => {
   it("ignores an id that is not a remote chat", () => {
     usePeersStore.getState().peekSession("local-id")
     expect(usePeersStore.getState().peek).toBeNull()
+  })
+})
+
+describe("unread chats of another desktop", () => {
+  const ID = "peer:p_0123456789abcdef:s1"
+  beforeEach(() => {
+    usePeersStore.setState({ unreadByPeer: { p_0123456789abcdef: [ID] }, peek: null, env: "local" })
+  })
+
+  it("looking at the chat clears the mark here at once", () => {
+    usePeersStore.getState().peekSession(ID)
+    expect(usePeersStore.getState().unreadByPeer.p_0123456789abcdef).toEqual([])
+  })
+
+  it("leaves other chats' marks alone", () => {
+    const other = "peer:p_0123456789abcdef:s2"
+    usePeersStore.setState({ unreadByPeer: { p_0123456789abcdef: [ID, other] } })
+    usePeersStore.getState().markRead(ID)
+    expect(usePeersStore.getState().unreadByPeer.p_0123456789abcdef).toEqual([other])
   })
 })

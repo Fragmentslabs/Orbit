@@ -48,6 +48,8 @@ interface ChatHeaderProps {
   onRequestAgentAction?: (instruction: string) => void
   folders?: string[]
   onFoldersChange?: (folders: string[]) => void
+  /** Next to the title, where the folders and the branch sit (a chat of another desktop brings its own). */
+  titleExtra?: React.ReactNode
   /** Extra content to the left of the panel button (e.g. the pipeline model) */
   extra?: React.ReactNode
   /** Rightmost control, between the menu and the panel button (the screen's own settings). */
@@ -94,7 +96,7 @@ export function RenameDialog({ open, onOpenChange, initialValue, onSubmit }: {
   )
 }
 
-export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sessionId, rightPanelOpen, onToggleSidebar, onToggleRightPanel, repoPath, workspaceMode, onRequestAgentAction, folders, onFoldersChange, extra, endActions }: ChatHeaderProps) {
+export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sessionId, rightPanelOpen, onToggleSidebar, onToggleRightPanel, repoPath, workspaceMode, onRequestAgentAction, folders, onFoldersChange, titleExtra, extra, endActions }: ChatHeaderProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -140,6 +142,7 @@ export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sess
             <span className="truncate text-sm font-medium text-foreground">{title ?? t("header.newChat")}</span>
           </Truncate>
         )}
+        {titleExtra}
         {workspaceMode === 'code' && (
           <>
             {!manyFolders && (

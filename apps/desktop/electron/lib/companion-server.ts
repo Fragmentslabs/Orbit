@@ -374,6 +374,7 @@ export {
   broadcastSessionTools,
   broadcastSessionPrefs,
   broadcastMessageQueue,
+  broadcastUnread,
   broadcastReasoningPrefs,
   broadcastWorkerConfig,
   broadcastAppPreferences,

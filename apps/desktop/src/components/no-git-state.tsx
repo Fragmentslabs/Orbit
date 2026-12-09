@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkspaceInvoke } from "@/src/lib/workspace-backend";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitBranchIcon, Loader2 } from "lucide-react";
@@ -18,6 +19,7 @@ export function NoGitState({
   /** The repository exists now: the host reads the folder again. */
   onStarted: () => void;
 }) {
+  const wsInvoke = useWorkspaceInvoke();
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function NoGitState({
   const start = async () => {
     setBusy(true);
     setError(null);
-    const result = (await window.ipcRenderer.invoke("git:init", folder)) as
+    const result = (await wsInvoke("git:init", folder)) as
       | { ok: true }
       | { ok: false; error: string };
     setBusy(false);

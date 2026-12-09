@@ -332,14 +332,12 @@ function SelectorScreen({ onSelect }: { onSelect: (type: TabType) => void }) {
   return (
     <div className="@container flex flex-1 flex-col overflow-hidden">
       <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-6">
-        {/* Creating and the recent shelf read this machine's media: the media tab covers the other desktop. */}
-        {remote ? null : <CreateCards />}
-        {remote ? null : (
-          <RecentMedia
-            onOpenEntry={(entry) => openMediaEntryInPanel(entry, bucketKey)}
-            onSeeAll={() => onSelect("media")}
-          />
-        )}
+        {/* On a paired desktop both read and start things over there. */}
+        <CreateCards />
+        <RecentMedia
+          onOpenEntry={(entry) => openMediaEntryInPanel(entry, bucketKey)}
+          onSeeAll={() => onSelect("media")}
+        />
         <section className="flex flex-col gap-2.5">
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("panel.hub.open")}</p>
           <div className="grid grid-cols-2 gap-2 @[30rem]:grid-cols-3">

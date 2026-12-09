@@ -1,11 +1,12 @@
-import { MessageSquare } from "lucide-react"
+import { Loader2, MessageSquare } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 import { useWorkspace } from "@/lib/workspace-context"
 import { EMPTY_LIST, usePeersStore } from "@/src/stores/peers-store"
 
 /**
- * Chats running on other desktops, as ordinary chat rows at the top of the
+ * Chats running on other desktops (a spinner) or finished with news nobody has read (a yellow
+ * bullet, shared by both machines), as ordinary chat rows at the top of the
  * recents list, with a badge naming the machine. From this computer a click shows the chat
  * without leaving it (the environment stays); from another desktop it switches to that machine. `skipPeerId` hides the machine already on screen
  * (its own list already shows those chats).
@@ -47,10 +48,12 @@ export function RunningElsewhere({ skipPeerId, onOpen }: { skipPeerId?: string; 
             >
               {item.peerName}
             </span>
-            <span className="relative flex size-2 shrink-0" aria-hidden>
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />
-              <span className="relative inline-flex size-2 rounded-full bg-primary" />
-            </span>
+            {item.running ? (
+              <Loader2 className="size-3 shrink-0 animate-spin text-primary" aria-hidden />
+            ) : (
+              // Finished and nobody read it yet, on either machine: seeing it on one of them clears it on both.
+              <span className="size-2 shrink-0 rounded-full bg-amber-400" title={t("peers.remote.unread")} />
+            )}
           </SidebarMenuButton>
         </SidebarMenuItem>
       ))}

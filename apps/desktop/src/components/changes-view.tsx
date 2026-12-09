@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkspaceInvoke } from "@/src/lib/workspace-backend";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -289,6 +290,7 @@ export function ChangesView({
   mode = "changes",
   onToggleBrowser,
 }: ChangesViewProps) {
+  const wsInvoke = useWorkspaceInvoke();
   const { t } = useTranslation();
 
   // A single repo (the common case) gets no header: the list comes loose, as
@@ -330,8 +332,7 @@ export function ChangesView({
       // In series on purpose: they are N git processes, and a workspace with several
       // repos must not fire them all at once.
       for (const repo of list) {
-        const result = (await window.ipcRenderer.invoke(
-          "git:workingDiff",
+        const result = (await wsInvoke("git:workingDiff",
           repo.path,
         )) as GitWorkingDiffResult;
         if (result.ok) nextPatches[repo.path] = result.patch;
@@ -345,7 +346,7 @@ export function ChangesView({
     return () => {
       cancelled = true;
     };
-  }, [list, reloadToken, localReload]);
+  }, [list, reloadToken, localReload, wsInvoke]);
 
   /** The diff of each project, already split and with its totals. */
   const groups = useMemo(

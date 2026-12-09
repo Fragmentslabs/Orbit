@@ -144,6 +144,10 @@ export interface PeerRunningItem {
   title: string
   /** Waiting for the person on that machine (a question or a plan to approve). */
   waiting: boolean
+  /** Still generating. False for a chat listed only because it finished unread. */
+  running: boolean
+  /** Finished with news nobody has read yet (on either machine). */
+  unread: boolean
 }
 
 /** A device that can see THIS machine (phone or desktop). */
@@ -192,6 +196,7 @@ export type PeerSyncEvent = Extract<
       | 'reasoning:change'
       | 'worker-config:change'
       | 'queue:change'
+      | 'unread:change'
       | 'prefs:change'
       | 'notify:pending-ask'
       | 'notify:new-message'
@@ -208,6 +213,7 @@ export const PEER_SYNC_TYPES: ReadonlySet<string> = new Set<PeerSyncEvent['type'
   'reasoning:change',
   'worker-config:change',
   'queue:change',
+  'unread:change',
   'prefs:change',
   'notify:pending-ask',
   'notify:new-message',
@@ -225,7 +231,7 @@ export type PeersEvent =
   | { type: 'sessions'; peerId: string; sessions: SessionInfo[] }
   | { type: 'folders'; peerId: string; folders: FolderInfo[] }
   | { type: 'chat'; peerId: string; event: ChatEvent }
-  | { type: 'statuses'; peerId: string; running: string[] }
+  | { type: 'statuses'; peerId: string; running: string[]; unread: string[] }
   /** Routine and pipeline events of the other machine (full-control peers only). */
   | { type: 'routines'; peerId: string; event: RoutineEvent }
   | { type: 'pipeline'; peerId: string; event: PipelineEvent }

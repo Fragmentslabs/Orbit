@@ -13,7 +13,7 @@ import type { CreateMemoryRequest, DeleteMemoryRequest, GetMemoryDocRequest, Lin
 import type { CreatePipelineProjectRequest, CreatePipelineRequest, CreatePipelineTaskRequest, DeletePipelineRequest, DeletePipelineTaskRequest, ListPipelineRequest, PausePipelineTaskRequest, PipelineArchiveCompletedRequest, PipelineCommitIntegrationRequest, PipelineCreatePlannedRequest, PipelineDeleteDeliveryRequest, PipelineDeliveriesRequest, PipelineDestinationsRequest, PipelineHasGitRequest, PipelineIntegrationRequest, PipelineMergeRequest, PipelinePlanTasksRequest, PipelineRemoveTaskImageRequest, PipelineReopenTaskRequest, PipelineRetryIntegrationRequest, PipelineTaskDiffRequest, ResumePipelineTaskRequest, SavePipelineTemplateRequest, StartPipelineTaskRequest, TogglePipelineQueueRequest, UpdatePipelineProjectRequest, UpdatePipelineRequest, UpdatePipelineTaskRequest } from './pipeline'
 import type { AcceptPlanReviewRequest, ApproveOrchestrationRequest, ReadPlanFileRequest, RejectOrchestrationRequest, RejectPlanReviewRequest, ResumeOrchestrationRequest, RevisePlanReviewRequest } from './plan'
 import type { ChatRoutineRequest, CreateRoutineRequest, DeleteRoutineRequest, GenerateRoutineRequest, ListRoutinesRequest, PruneRoutinesRequest, RunRoutineRequest, UpdateRoutineRequest } from './routines'
-import type { AbortRequest, ApproveAskRequest, ArchiveSessionRequest, CreateSessionRequest, DeleteSessionRequest, ForkSessionRequest, GetMessagesRequest, GetRunningSessionsRequest, GetSessionStateRequest, GetStatusRequest, ListSessionsRequest, MoveSessionToFolderRequest, PinSessionRequest, RenameSessionRequest, RevertSessionRequest, RevertUncertainSessionRequest, SearchSessionsRequest, SendMessageRequest, SetSessionDirectoryRequest, UnrevertSessionRequest } from './sessions'
+import type { AbortRequest, ApproveAskRequest, ArchiveSessionRequest, CreateSessionRequest, DeleteSessionRequest, ForkSessionRequest, GetMessagesRequest, GetRunningSessionsRequest, GetSessionStateRequest, GetUnreadSessionsRequest, MarkSessionReadRequest, UnreadChangeEvent, GetStatusRequest, ListSessionsRequest, MoveSessionToFolderRequest, PinSessionRequest, RenameSessionRequest, RevertSessionRequest, RevertUncertainSessionRequest, SearchSessionsRequest, SendMessageRequest, SetSessionDirectoryRequest, UnrevertSessionRequest } from './sessions'
 import type { AppPreferencesChangeEvent, GetAppPreferencesRequest, GetCatalogRequest, GetMessageQueueRequest, GetModelsRequest, GetSyncSnapshotRequest, MessageQueueChangeEvent, MessageQueueOpRequest, ProvidersSnapshotRequest, ReasoningPrefsChangeEvent, RotationChangeEvent, SelectModelRequest, SelectReasoningRequest, SelectRotationRequest, SelectSessionModeRequest, SelectSessionPrefsRequest, SelectSessionToolsRequest, SessionModeChangeEvent, SessionModelChangeEvent, SessionPrefsChangeEvent, SessionToolsChangeEvent, SetAppPreferencesRequest, SetRotationsRequest, SetWorkerConfigRequest, WorkerConfigChangeEvent } from './settings'
 import type { SourcesChangedEvent } from './sources'
 
@@ -24,6 +24,8 @@ export type CompanionRequest =
   | GetMessagesRequest
   | GetSessionStateRequest
   | GetRunningSessionsRequest
+  | GetUnreadSessionsRequest
+  | MarkSessionReadRequest
   | GetAppPreferencesRequest
   | SetAppPreferencesRequest
   | SendMessageRequest
@@ -176,4 +178,5 @@ export type CompanionEvent =
   | WorkerConfigChangeEvent
   | AppPreferencesChangeEvent
   | MessageQueueChangeEvent
+  | UnreadChangeEvent
   | StatusUpdate

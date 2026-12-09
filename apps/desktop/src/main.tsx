@@ -22,6 +22,8 @@ import './stores/reasoning-sync'
 import './stores/session-prefs-sync'
 // Message queue shared with the mobile.
 import './stores/message-queue-sync'
+// Unread chats shared with the paired desktops.
+import './stores/unread-sync'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

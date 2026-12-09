@@ -14,6 +14,7 @@
  * of the viewer is a single one (`file`), and the lens is an attribute of it.
  */
 
+import { useRemoteWorkspace, useWorkspaceInvoke } from "@/src/lib/workspace-backend";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -160,6 +161,9 @@ export function FileViewer({
   reloadToken,
   searchHighlight,
 }: FileViewerProps) {
+  const wsInvoke = useWorkspaceInvoke();
+  // Another desktop's files are read, not edited from here.
+  const remote = useRemoteWorkspace() !== null;
   const { t } = useTranslation();
 
   const [content, setContent] = useState<string | null>(null);
@@ -256,8 +260,7 @@ export function FileViewer({
           setError(tr("folders.imageNotAvailable"));
           return;
         }
-        const result = (await window.ipcRenderer.invoke(
-          "git:showFile",
+        const result = (await wsInvoke("git:showFile",
           file.repoPath,
           file.hash,
           file.path,
@@ -277,8 +280,7 @@ export function FileViewer({
           setError(tr("folders.imageNotAvailable"));
           return;
         }
-        const result = (await window.ipcRenderer.invoke(
-          "fs:readFileAsDataUrl",
+        const result = (await wsInvoke("fs:readFileAsDataUrl",
           file.path,
         )) as { dataUrl: string } | { error: string };
         if (cancelled) return;
@@ -292,8 +294,7 @@ export function FileViewer({
         // File deleted in the working tree: the default mode shows the content
         // at HEAD (the file does not exist on disk anymore).
         if (root && file.relPath) {
-          const result = (await window.ipcRenderer.invoke(
-            "git:showFile",
+          const result = (await wsInvoke("git:showFile",
             root,
             "HEAD",
             file.relPath,
@@ -310,8 +311,7 @@ export function FileViewer({
         return;
       }
 
-      const result = (await window.ipcRenderer.invoke(
-        "fs:readFile",
+      const result = (await wsInvoke("fs:readFile",
         file.path,
       )) as ReadFileResult;
       if (cancelled) return;
@@ -326,7 +326,7 @@ export function FileViewer({
     return () => {
       cancelled = true;
     };
-  }, [file, resetEditorState, reloadToken]);
+  }, [file, resetEditorState, reloadToken, wsInvoke]);
 
   /**
    * Scrolls to the line asked for by the index search. It waits for the content: with the
@@ -381,8 +381,7 @@ export function FileViewer({
     const base =
       file.kind === "live" ? file.path : `${file.repoPath}/${file.path}`;
     let cancelled = false;
-    window.ipcRenderer
-      .invoke("fs:markdownImages", base, sources)
+    wsInvoke("fs:markdownImages", base, sources)
       .then((map) => {
         if (!cancelled) setPreviewImages(map as Record<string, string>);
       })
@@ -392,7 +391,7 @@ export function FileViewer({
     return () => {
       cancelled = true;
     };
-  }, [content, file, isMarkdownFile, mdMode]);
+  }, [content, file, isMarkdownFile, mdMode, wsInvoke]);
 
   const previewMarkdown = useMemo(
     () => (content ? withResolvedImages(content, previewImages) : ""),
@@ -443,6 +442,7 @@ export function FileViewer({
     !file.deleted &&
     !isImage &&
     lens === "content" &&
+    !remote &&
     roots.length > 0;
 
   const saveFile = useCallback(
@@ -484,8 +484,7 @@ export function FileViewer({
   /** Discards the draft and brings what is on disk. */
   const reloadFromDisk = useCallback(async () => {
     if (!file || file.kind !== "live") return;
-    const result = (await window.ipcRenderer.invoke(
-      "fs:readFile",
+    const result = (await wsInvoke("fs:readFile",
       file.path,
     )) as ReadFileResult;
     if ("content" in result) {
@@ -493,7 +492,7 @@ export function FileViewer({
       setMtime(result.mtimeMs ?? null);
       setConflict(null);
     }
-  }, [file]);
+  }, [file, wsInvoke]);
 
   /** Writes over it, accepting the loss of what changed on disk. */
   const overwrite = useCallback(async () => {
@@ -515,12 +514,11 @@ export function FileViewer({
 
   /** Re-reads only the mtime, without touching the buffer — the content has already been merged. */
   const reloadMtime = useCallback(async (filePath: string) => {
-    const result = (await window.ipcRenderer.invoke(
-      "fs:readFile",
+    const result = (await wsInvoke("fs:readFile",
       filePath,
     )) as ReadFileResult;
     if ("content" in result) setMtime(result.mtimeMs ?? null);
-  }, []);
+  }, [wsInvoke]);
 
   /**
    * Agent write in the open file.
@@ -614,11 +612,11 @@ export function FileViewer({
   }, [file]);
 
   const handleReveal = useCallback(() => {
-    if (file?.kind !== "live") return;
+    if (file?.kind !== "live" || remote) return;
     window.ipcRenderer
       .invoke("shell:showItemInFolder", file.path)
       .catch(console.error);
-  }, [file]);
+  }, [file, remote]);
 
   /**
    * Fetches the patch of the diff lens, according to the origin — working tree against
@@ -633,14 +631,12 @@ export function FileViewer({
       const result: DiffResult =
         target.kind === "live"
           ? target.relPath && root
-            ? ((await window.ipcRenderer.invoke(
-                "git:diffWorkingFile",
+            ? ((await wsInvoke("git:diffWorkingFile",
                 root,
                 target.relPath,
               )) as DiffResult)
             : { ok: false, error: tr("folders.diffUnavailable") }
-          : ((await window.ipcRenderer.invoke(
-              "git:showCommitDiff",
+          : ((await wsInvoke("git:showCommitDiff",
               target.repoPath,
               target.hash,
               target.path,
@@ -650,7 +646,7 @@ export function FileViewer({
     } finally {
       setPatchLoading(false);
     }
-  }, []);
+  }, [wsInvoke]);
 
   /**
    * The patch follows the lens: entering the diff loads it, going back to the content

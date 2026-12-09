@@ -1,7 +1,7 @@
 import { WebSocket } from 'ws'
 import { publishChatEvent } from '../chat-event-bus'
 import { BrowserWindow } from 'electron'
-import type { CompanionEvent, SessionModeOverrides, SessionModeChangeEvent, SessionToolsOverrides, SessionToolsChangeEvent, SessionPrefsSnapshot, SessionPrefsChangeEvent, ReasoningPrefsMap, ReasoningPrefsChangeEvent, RotationChangeEvent, SourcesChangedEvent, FragmentsChangedEvent, FragmentsPermissionAskEvent, WorkerConfigSnapshot, WorkerConfigChangeEvent, AppPreferences, AppPreferencesChangeEvent, MessageQueueSnapshot, MessageQueueChangeEvent } from '@shared/companion'
+import type { CompanionEvent, SessionModeOverrides, SessionModeChangeEvent, SessionToolsOverrides, SessionToolsChangeEvent, SessionPrefsSnapshot, SessionPrefsChangeEvent, ReasoningPrefsMap, ReasoningPrefsChangeEvent, RotationChangeEvent, SourcesChangedEvent, FragmentsChangedEvent, FragmentsPermissionAskEvent, WorkerConfigSnapshot, WorkerConfigChangeEvent, AppPreferences, AppPreferencesChangeEvent, MessageQueueSnapshot, MessageQueueChangeEvent, UnreadChangeEvent } from '@shared/companion'
 import type { ChatEvent, ChatMessage, RotationConfig } from '@shared/chat'
 import type { RoutineEvent } from '@shared/routines'
 import type { PipelineEvent } from '@shared/pipeline'
@@ -236,6 +236,26 @@ export function broadcastMessageQueue(queues: MessageQueueSnapshot): void {
     if (!client.authenticated || !receivesSyncEvents(client) || client.ws.readyState !== WebSocket.OPEN) continue
     client.ws.send(wrap({ type: 'queue:change', queues: leve } satisfies MessageQueueChangeEvent))
   }
+}
+
+/** Last set of unread chats the renderer pushed (what 'sessions:unread' answers). */
+let unreadCache: string[] = []
+
+/** Chats with news nobody has read, pushed to the paired DESKTOPS on every change so
+ *  the other machine shows the same bullet and clears it when the chat is seen here. The
+ *  phone has no such mark, so it is not sent. */
+export function broadcastUnread(ids: string[]): void {
+  const same = ids.length === unreadCache.length && ids.every((id, i) => id === unreadCache[i])
+  unreadCache = ids
+  if (same) return
+  for (const client of clients) {
+    if (!client.authenticated || client.kind !== 'desktop' || !receivesSyncEvents(client) || client.ws.readyState !== WebSocket.OPEN) continue
+    client.ws.send(wrap({ type: 'unread:change', ids } satisfies UnreadChangeEvent))
+  }
+}
+
+export function getUnread(): string[] {
+  return unreadCache
 }
 
 /** Thinking per model (toggle + variant) pushed to the companions — without it

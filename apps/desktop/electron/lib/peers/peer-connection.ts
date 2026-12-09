@@ -27,6 +27,8 @@ export class PeerConnection {
   sessions: SessionInfo[] = []
   folders: FolderInfo[] = []
   running = new Set<string>()
+  /** Chats of that machine with news nobody has read, on either machine (its own list). */
+  unread = new Set<string>()
   /** sessionId → pending request ids (questions/permissions waiting on that machine). */
   waiting = new Map<string, Set<string>>()
   private token: string | null = null
@@ -125,6 +127,7 @@ export class PeerConnection {
   private onStatus(online: boolean): void {
     if (this.wasOnline && !online) {
       this.running.clear()
+      this.unread.clear()
       this.waiting.clear()
     }
     this.wasOnline = online
@@ -158,12 +161,15 @@ export class PeerConnection {
 
   private async loadInitial(): Promise<void> {
     try {
-      const [sessions, running, folders] = await Promise.all([
+      const [sessions, running, folders, unread] = await Promise.all([
         this.request<SessionInfo[]>({ type: 'sessions:list' }),
         this.request<string[]>({ type: 'sessions:running' }),
         // Read-only pairings refuse this; the list still works, just flat.
         this.request<FolderInfo[]>({ type: 'folders:list' }).catch(() => [] as FolderInfo[]),
+        // Shared read state needs control; without it the strip just never shows the bullet.
+        this.request<string[]>({ type: 'sessions:unread' }).catch(() => [] as string[]),
       ])
+      this.unread = new Set(Array.isArray(unread) ? unread : [])
       this.sessions = Array.isArray(sessions) ? sessions : []
       this.running = new Set(Array.isArray(running) ? running : [])
       this.folders = Array.isArray(folders) ? folders : []
@@ -189,6 +195,7 @@ export class PeerConnection {
 
   private onPayload(payload: { type: string; [key: string]: unknown }): void {
     if (payload.type === 'chat:event') this.onChatEvent(payload.event as ChatEvent)
+    else if (payload.type === 'unread:change') this.onUnread((payload as { ids?: unknown }).ids)
     // Only a full-control peer is sent these; the renderer applies them to the
     // routines/pipeline screens while this machine is the active environment.
     else if (payload.type === 'routines:event') ctx.hooks?.emit({ type: 'routines', peerId: this.peer.peerId, event: payload.event as RoutineEvent })
@@ -197,6 +204,11 @@ export class PeerConnection {
     // Settings mirrors and notices: sent by the server under the same policy as the phone's.
     else if (PEER_SYNC_TYPES.has(payload.type)) ctx.hooks?.emit({ type: 'sync', peerId: this.peer.peerId, event: payload as unknown as PeerSyncEvent })
   }
+  private onUnread(ids: unknown): void {
+    this.unread = new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [])
+    this.emitStatuses()
+  }
+
   private onChatEvent(event: ChatEvent): void {
     if (!event || typeof event !== 'object') return
     const sid = 'sessionId' in event ? event.sessionId : ''
@@ -281,12 +293,20 @@ export class PeerConnection {
   }
 
   emitStatuses(): void {
-    ctx.hooks?.emit({ type: 'statuses', peerId: this.peer.peerId, running: [...this.running].map((sid) => remoteSessionId(this.peer.peerId, sid)) })
+    ctx.hooks?.emit({
+      type: 'statuses',
+      peerId: this.peer.peerId,
+      running: [...this.running].map((sid) => remoteSessionId(this.peer.peerId, sid)),
+      unread: [...this.unread].map((sid) => remoteSessionId(this.peer.peerId, sid)),
+    })
     ctx.hooks?.changed()
   }
 
+  /** Chats to list: the ones generating and the ones that finished and nobody has read. */
   runningItems(): PeerRunningItem[] {
-    return [...this.running].map((sid) => ({
+    return [...new Set([...this.running, ...this.unread])].map((sid) => ({
+      running: this.running.has(sid),
+      unread: this.unread.has(sid),
       peerId: this.peer.peerId,
       peerName: this.peer.name,
       sessionId: remoteSessionId(this.peer.peerId, sid),

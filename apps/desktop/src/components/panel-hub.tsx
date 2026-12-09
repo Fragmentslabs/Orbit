@@ -13,6 +13,10 @@ import { KIND_ICON } from "@/src/lib/media-kind-icon"
 import { CREATIONS } from "@/src/lib/creation-kinds"
 import { startCreation } from "@/src/lib/start-creation"
 import { useSessionStore } from "@/src/stores/session-store"
+import { usePeersStore } from "@/src/stores/peers-store"
+import { peersApi } from "@/src/lib/ipc"
+import { startRemoteCreation } from "@/src/lib/start-remote-creation"
+import { remoteIdOf } from "@/src/hooks/use-remote-session-actions"
 
 const RECENT_COUNT = 4
 
@@ -27,6 +31,8 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 export function CreateCards() {
   const { t } = useTranslation()
   const { mode } = useWorkspace()
+  // On a paired desktop the new chat is born over there.
+  const peerId = usePeersStore((s) => (s.env === "local" ? null : s.env))
   return (
     <section className="flex flex-col gap-2.5">
       <SectionTitle>{t("panel.hub.create")}</SectionTitle>
@@ -36,7 +42,11 @@ export function CreateCards() {
             key={kind}
             type="button"
             title={t("panel.hub.createHint")}
-            onClick={() => void startCreation(mode, kind, t(`panel.hub.${kind}.prompt`))}
+            onClick={() =>
+              peerId
+                ? startRemoteCreation(peerId, mode, kind, t(`panel.hub.${kind}.prompt`))
+                : void startCreation(mode, kind, t(`panel.hub.${kind}.prompt`))
+            }
             className="flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-xl border border-sidebar-border bg-card px-2 text-xs font-medium transition-colors hover:bg-sidebar-accent"
           >
             <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", tone)}>
@@ -92,13 +102,26 @@ function RecentTile({ entry, onOpen }: { entry: MediaEntry; onOpen: () => void }
 export function RecentMedia({ onOpenEntry, onSeeAll }: { onOpenEntry: (entry: MediaEntry) => boolean; onSeeAll: () => void }) {
   const { t } = useTranslation()
   const { mode } = useWorkspace()
-  const sessions = useSessionStore((s) => s.sessions)
-  const currentSessionId = useSessionStore((s) => s.activeIds[mode]) ?? undefined
+  const peerId = usePeersStore((s) => (s.env === "local" ? null : s.env))
+  const localSessions = useSessionStore((s) => s.sessions)
+  const remoteSessions = usePeersStore((s) => (s.env === "local" ? undefined : s.sessionsByPeer[s.env]))
+  const localCurrent = useSessionStore((s) => s.activeIds[mode]) ?? undefined
+  const remoteCurrent = usePeersStore((s) => (s.env === "local" ? null : s.activeByPeer[s.env]))
+  // The other desktop's registry names its own chat ids, so they are compared un-namespaced.
+  const sessions = peerId ? (remoteSessions ?? []).map((s) => ({ ...s, id: remoteIdOf(s.id) })) : localSessions
+  const currentSessionId = peerId ? (remoteCurrent ? remoteIdOf(remoteCurrent) : undefined) : localCurrent
   const [entries, setEntries] = useState<MediaEntry[]>([])
   const [preview, setPreview] = useState<MediaEntry | null>(null)
 
   useEffect(() => {
     let alive = true
+    setEntries([])
+    if (peerId) {
+      void peersApi.media(peerId).then((list) => alive && setEntries(list)).catch(() => {})
+      return () => {
+        alive = false
+      }
+    }
     const load = () => void mediaApi.list().then((list) => alive && setEntries(list)).catch(() => {})
     load()
     const off = mediaApi.onChanged(load)
@@ -106,7 +129,7 @@ export function RecentMedia({ onOpenEntry, onSeeAll }: { onOpenEntry: (entry: Me
       alive = false
       off()
     }
-  }, [])
+  }, [peerId])
 
   // Last modified first, with what the open chat made or changed ahead of the rest.
   const recent = useMemo(() => {

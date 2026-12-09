@@ -34,6 +34,8 @@ interface PeersState {
   sessionsByPeer: Record<string, SessionInfo[]>
   foldersByPeer: Record<string, FolderInfo[]>
   runningByPeer: Record<string, string[]>
+  /** Chats (namespaced ids) finished with news nobody read on either machine, by machine. */
+  unreadByPeer: Record<string, string[]>
   activeByPeer: Record<string, string | null>
   messages: Record<string, ChatMessage[]>
   statuses: Record<string, ChatStatus>
@@ -71,6 +73,8 @@ interface PeersState {
   peek: string | null
   peekSession: (sessionId: string) => void
   clearPeek: () => void
+  /** The chat was seen here: the mark goes away on this machine and on the one that owns the chat. */
+  markRead: (sessionId: string) => void
   /** Folder (of the active desktop) where the next new chat is born — the "+" of a folder row. */
   homeFolderId: string | null
   /** The "new routine" form of the desktop on screen (opened from the Routines page). */
@@ -99,6 +103,7 @@ export const usePeersStore = create<PeersState>((set, get) => ({
   sessionsByPeer: {},
   foldersByPeer: {},
   runningByPeer: {},
+  unreadByPeer: {},
   activeByPeer: {},
   messages: {},
   statuses: {},
@@ -120,6 +125,15 @@ export const usePeersStore = create<PeersState>((set, get) => ({
     if (!parseRemoteSessionId(sessionId)) return
     set({ peek: sessionId })
     void get().loadMessages(sessionId)
+    get().markRead(sessionId)
+  },
+  markRead: (sessionId) => {
+    const parsed = parseRemoteSessionId(sessionId)
+    if (!parsed) return
+    const unread = get().unreadByPeer[parsed.peerId] ?? []
+    if (!unread.includes(sessionId)) return
+    set((s) => ({ unreadByPeer: { ...s.unreadByPeer, [parsed.peerId]: unread.filter((id) => id !== sessionId) } }))
+    void peersApi.request(parsed.peerId, { type: "sessions:mark-read", sessionId: parsed.sessionId }).catch(() => {})
   },
   clearPeek: () => set((s) => (s.peek ? { peek: null } : {})),
   routineDialogOpen: false,
@@ -149,6 +163,7 @@ export const usePeersStore = create<PeersState>((set, get) => ({
       activeByPeer: { ...s.activeByPeer, [parsed.peerId]: sessionId },
     }))
     void get().loadMessages(sessionId)
+    get().markRead(sessionId)
   },
 
   goHome: (peerId, folderId = null) =>
@@ -393,8 +408,18 @@ function applyEvent(event: PeersEvent) {
         const running = new Set(event.running)
         for (const sid of s.runningByPeer[event.peerId] ?? []) if (!running.has(sid)) statuses[sid] = "idle"
         for (const sid of running) if (!statuses[sid] || statuses[sid] === "idle") statuses[sid] = "streaming"
-        return { runningByPeer: { ...s.runningByPeer, [event.peerId]: event.running }, statuses }
+        return {
+          runningByPeer: { ...s.runningByPeer, [event.peerId]: event.running },
+          unreadByPeer: { ...s.unreadByPeer, [event.peerId]: event.unread ?? [] },
+          statuses,
+        }
       })
+      // A chat that finishes while it is on screen is read as it arrives: no bullet on either machine.
+      {
+        const { peek, env, activeByPeer, markRead } = usePeersStore.getState()
+        const viewed = peek ?? (env !== "local" ? activeByPeer[env] : null)
+        if (viewed && event.unread?.includes(viewed)) markRead(viewed)
+      }
       break
     case "chat":
       applyChat(event.event)

@@ -88,6 +88,7 @@ import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import { chmodSync, existsSync, mkdirSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
+import { listDirEntries, readTextFile, MAX_FILE_SIZE } from './lib/fs-read'
 import type * as NodePty from 'node-pty'
 import { listSecretNames, removeSecret, setSecret } from './lib/routines/scripts/secrets-store'
 import { listCredentialProviders, removeCredential, setCredential } from './lib/auth'
@@ -185,7 +186,7 @@ import {
 } from './lib/fonts/store'
 import { listSystemFonts } from './lib/fonts/system'
 import type { AppPreferences, MessageQueueSnapshot, ReasoningPrefsMap, SessionModeOverrides, SessionPrefsSnapshot, WorkerConfigSnapshot } from '@shared/companion'
-import { startCompanionServer, stopCompanionServer, getCompanionStatus, setPairingMode, forwardChatEvent, forwardMemoryEvent, broadcastSessionModels, broadcastSessionModes, broadcastSessionTools, broadcastSessionPrefs, broadcastWorkerConfig, broadcastAppPreferences, broadcastRotationConfig, broadcastReasoningPrefs, broadcastMessageQueue } from './lib/companion-server'
+import { startCompanionServer, stopCompanionServer, getCompanionStatus, setPairingMode, forwardChatEvent, forwardMemoryEvent, broadcastSessionModels, broadcastSessionModes, broadcastSessionTools, broadcastSessionPrefs, broadcastWorkerConfig, broadcastAppPreferences, broadcastRotationConfig, broadcastReasoningPrefs, broadcastMessageQueue, broadcastUnread } from './lib/companion-server'
 import { setSessionModelsCache, setSessionModesCache, setSessionToolsCache, setSessionPrefsCache, setWorkerConfigCache, setRotationHttpCache, setReasoningPrefsCache } from './lib/companion-http'
 import { setSessionModes } from './lib/permission/global-mode'
 import { setRotationConfigCache } from './lib/model-rotation'
@@ -908,53 +909,6 @@ function createTerminal(id: string, cols = 80, rows = 24, cwd?: string) {
  * node_modules or hide the code behind `.whisper-build`.
  */
 
-interface DirEntryInfo {
-  name: string
-  path: string
-  isDirectory: boolean
-}
-
-async function listDirectory(dirPath: string): Promise<DirEntryInfo[]> {
-  const entries = await fs.readdir(dirPath, { withFileTypes: true })
-  // Everything shows up, including what starts with a dot. Hiding "hidden" ones removed
-  // the .env, the .gitignore and the .github folder from the tree — files that are edited
-  // every week. Protecting a secret is the job of the agent permission (the .env asks
-  // for approval for it), not of hiding the file from its owner.
-  const result: DirEntryInfo[] = entries
-    .map(e => ({
-      name: e.name,
-      path: path.join(dirPath, e.name),
-      isDirectory: e.isDirectory(),
-    }))
-  result.sort((a, b) => {
-    if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1
-    return a.name.localeCompare(b.name)
-  })
-  return result
-}
-
-const MAX_FILE_SIZE = 2 * 1024 * 1024 // 2MB
-
-/** `mtimeMs` comes back too: it is the reference the panel returns on save to
- *  detect that the file changed on disk since it was opened. */
-async function readTextFile(
-  filePath: string,
-): Promise<{ content: string; mtimeMs: number } | { error: string }> {
-  try {
-    const stat = await fs.stat(filePath)
-    if (stat.size > MAX_FILE_SIZE) {
-      return { error: `File too large (${(stat.size / 1024 / 1024).toFixed(1)}MB)` }
-    }
-    const buffer = await fs.readFile(filePath)
-    if (buffer.subarray(0, 8000).includes(0)) {
-      return { error: 'Binary file' }
-    }
-    return { content: buffer.toString('utf8'), mtimeMs: stat.mtimeMs }
-  } catch (err) {
-    return { error: (err as Error).message }
-  }
-}
-
 const MIME_MAP: Record<string, string> = {
   '.txt': 'text/plain',
   '.md': 'text/markdown',
@@ -1130,7 +1084,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('fs:readdir', async (_event, dirPath: string) => {
     try {
-      return { ok: true, entries: await listDirectory(dirPath) }
+      return { ok: true, entries: await listDirEntries(dirPath) }
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }
@@ -1658,6 +1612,12 @@ app.whenReady().then(async () => {
   // and pushes the whole queue on every change; the phone reads and operates on it.
   ipcMain.on('companion:message-queue', (_event, queues: MessageQueueSnapshot) => {
     broadcastMessageQueue(queues)
+  })
+
+  // Chats finished with news nobody has read: the renderer owns the mark and pushes the
+  // list; a paired desktop reads it and clears it by asking this one to mark the chat read.
+  ipcMain.on('companion:unread', (_event, ids: string[]) => {
+    broadcastUnread(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [])
   })
 
   // Config of the delegated modes (workers + vision), by the same path.

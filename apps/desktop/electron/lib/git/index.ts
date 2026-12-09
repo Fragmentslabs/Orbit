@@ -347,7 +347,7 @@ export async function getBranchInfo(repoPath: string): Promise<BranchSyncInfo> {
   return info
 }
 
-async function getFileAtCommit(
+export async function getFileAtCommit(
   repoPath: string,
   hash: string,
   relPath: string,

@@ -65,11 +65,9 @@ interface FolderSelectorProps {
   /** Folder not chosen yet (sending blocked in code mode): the line
    *  that opens around the trigger draws the eye to what solves it. */
   pulse?: boolean
-  /** One folder only: the extra-folders row and the "+" are not offered (another desktop's chat has a single `directory`). */
-  single?: boolean
 }
 
-export function FolderSelector({ folders, onFoldersChange, compact, open: openProp, onOpenChange, hideTrigger, pulse, single }: FolderSelectorProps) {
+export function FolderSelector({ folders, onFoldersChange, compact, open: openProp, onOpenChange, hideTrigger, pulse }: FolderSelectorProps) {
   const { t } = useTranslation()
   const mainName = useMainFolderName(folders[0])
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
@@ -229,7 +227,7 @@ export function FolderSelector({ folders, onFoldersChange, compact, open: openPr
           header itself — there it is replaced by CompactWorkspaceSelector,
           which brings all of that inside the dropdown. Only hideTrigger (the dropdown
           itself) never shows the row. */}
-      {!hideTrigger && !single && (
+      {!hideTrigger && (
         <div className={compact ? "flex min-w-0 items-center gap-1.5" : "hidden min-w-0 items-center gap-1.5 sm:flex"}>
           {folders.slice(1).map((folder) => (
             <div

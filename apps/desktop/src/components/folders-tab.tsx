@@ -62,9 +62,15 @@ function viewerKey(file: ViewedFile | undefined): string {
     : `live:${file.path}:${file.deleted ? "deleted" : "file"}`;
 }
 
-export function FoldersTab() {
+export function FoldersTab({ folders: foldersProp, onFoldersChange }: {
+  /** The folders on screen, when they are not this workspace's (the chat of another desktop). */
+  folders?: string[];
+  onFoldersChange?: (folders: string[]) => void;
+} = {}) {
   const { t } = useTranslation();
-  const { folders, setFolders } = useWorkspace();
+  const workspace = useWorkspace();
+  const folders = foldersProp ?? workspace.folders;
+  const setFolders = onFoldersChange ?? workspace.setFolders;
   // What has git in the chat folders — the main one and the attached ones —, in each one
   // the root and/or the subfolders with their own repo. The changes reading uses the
   // list to show the whole workspace, with each project under its name;

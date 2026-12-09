@@ -10,7 +10,7 @@ export type CreationKind = "document" | "design" | "slides" | "motion" | "routin
  * from the list — so the fragment it makes keeps that conversation as its own, the one
  * edit mode talks to.
  */
-const CREATION_AGENT: Partial<Record<CreationKind, SpecialistProfile>> = {
+export const CREATION_AGENT: Partial<Record<CreationKind, SpecialistProfile>> = {
   design: "design",
   motion: "motion",
   fragment: "fragment",

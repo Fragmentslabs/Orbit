@@ -1,3 +1,4 @@
+import { WORKSPACE_FS_CHANNELS, WORKSPACE_GIT_CHANNELS, runWorkspaceRequest } from './workspace-rpc'
 import path from 'node:path'
 import type { SendMessageRequest } from '@shared/companion'
 import { StorageKeys, type SessionInfo } from '@shared/chat'
@@ -110,6 +111,14 @@ export async function handleDesktopOnlyRequest(req: Req): Promise<unknown> {
       const roots = await sessionRoots(req.sessionId)
       if (!roots.length) return { roots: [], root: 0, path: '', entries: [] }
       return listDirectory(roots, req.root, req.path)
+    }
+    case 'ws:fs':
+    case 'ws:git': {
+      // The file panel's own reads (see workspace-rpc.ts): same channels as the local screen.
+      const channel = str(req.channel, 60)
+      const allowed = req.type === 'ws:fs' ? WORKSPACE_FS_CHANNELS : WORKSPACE_GIT_CHANNELS
+      if (!channel || !allowed.has(channel)) throw new Error('unknown_request')
+      return runWorkspaceRequest(await sessionRoots(req.sessionId), channel, Array.isArray(req.args) ? req.args : [])
     }
     case 'fs:read': {
       const roots = await sessionRoots(req.sessionId)

@@ -1,9 +1,8 @@
-import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { cn } from "@/lib/utils"
-import { RemoteGitView } from "@/src/components/peers/remote-git-view"
 import { RemoteChatView } from "@/src/components/peers/remote-chat-view"
-import { RemoteFiles } from "@/src/components/peers/remote-files"
+import { FoldersTab } from "@/src/components/folders-tab"
+import { WorkspaceBackendProvider } from "@/src/lib/workspace-backend"
+import { remoteIdOf, useRemoteRequest } from "@/src/hooks/use-remote-session-actions"
 import { sessionIcon } from "@/src/components/agent-meta"
 import { useEnvSessions } from "@/src/hooks/use-env-sessions"
 import { usePeersStore } from "@/src/stores/peers-store"
@@ -53,44 +52,33 @@ function RemoteChatPicker({ onPick }: { onPick: (sessionId: string) => void }) {
 }
 
 /**
- * The folders tab of a chat on another desktop: its project files (the "files" grant) and its git
- * changes and commits (the `control` grant). Each view shows only when its grant was given.
+ * The folders tab of a chat on another desktop: the SAME screen as at home (file tree, search-less
+ * index, viewer, changes, commits), reading that machine's folders through the peers connection.
+ * Files need the peer's "files" grant; git (changes, commits, branch) needs `control`. It is read-only:
+ * saving files and publishing the repository stay on the machine that owns them.
  */
 export function RemoteFilesTab({ sessionId }: { sessionId?: string }) {
   const { t } = useTranslation()
   const peer = usePeer()
   const sessions = useEnvSessions()
-  const [view, setView] = useState<"files" | "git">("files")
   const name = peer?.name ?? ""
-  if (!sessionId) return <Note text={t("peers.remote.filesNeedChat")} />
-  const files = canBrowseRemoteFiles(peer)
-  const git = !!peer && peer.online && peer.grants.control
-  if (!files && !git) return <Note text={t("peers.remote.filesNotAllowed", { name })} />
   const session = sessions.find((s) => s.id === sessionId)
   const directories = session?.directory ? [session.directory, ...(session.extraDirectories ?? [])] : []
-  const current = view === "git" && git ? "git" : files ? "files" : "git"
+  const request = useRemoteRequest(peer?.peerId ?? "")
+  if (!sessionId) return <Note text={t("peers.remote.filesNeedChat")} />
+  if (!canBrowseRemoteFiles(peer) && !(peer && peer.online && peer.grants.control)) {
+    return <Note text={t("peers.remote.filesNotAllowed", { name })} />
+  }
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {files && git ? (
-        <div className="flex gap-1 border-b px-3 py-1.5">
-          {(["files", "git"] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setView(key)}
-              className={cn("rounded-md px-2 py-1 text-xs", current === key ? "bg-secondary font-medium" : "text-muted-foreground hover:bg-accent")}
-            >
-              {t(`peers.git.view_${key}`)}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {current === "files" ? (
-        <RemoteFiles embedded sessionId={sessionId} peerName={name} onClose={() => {}} />
-      ) : (
-        <RemoteGitView peerId={peer!.peerId} directories={directories} canCommit />
-      )}
-    </div>
+    <WorkspaceBackendProvider value={{ peerId: peer!.peerId, sessionId: remoteIdOf(sessionId) }}>
+      <FoldersTab
+        folders={directories}
+        onFoldersChange={(next) => {
+          if (!next[0]) return
+          void request({ type: "sessions:set-directory", sessionId: remoteIdOf(sessionId), directory: next[0], extraDirectories: next.slice(1) })
+        }}
+      />
+    </WorkspaceBackendProvider>
   )
 }
 

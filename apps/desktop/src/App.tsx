@@ -26,7 +26,7 @@ import { RemoteCreateRoutineDialog } from "@/src/components/routines/remote-crea
 import { PairRequestCards } from "@/src/components/peers/pair-request-cards"
 import { usePeersStore } from "@/src/stores/peers-store"
 import { useActiveChat } from "@/src/hooks/use-active-chat"
-import { RemoteChatHeaderExtras } from "@/src/components/peers/remote-chat-header-extras"
+import { RemoteChatHeaderExtras, RemoteChatWorkspace } from "@/src/components/peers/remote-chat-header-extras"
 import { MissingFoldersBanner } from "@/src/components/missing-folders-banner"
 import { MemoriesView } from "@/src/components/memories/memories-view"
 import { UsageRangeControls } from "@/src/components/usage/usage-range"
@@ -472,6 +472,13 @@ function Layout() {
                   }
                   // The Memories page has no project or branch in the header (that is
                   // the conversation's context): it only says WHICH memories are showing.
+                  titleExtra={
+                    remoteEnv && view === "chat" && chatSession ? (
+                      <RemoteChatWorkspace peerId={peersEnv} session={chatSession} editable />
+                    ) : peeking && peekedSession && peekPeerId ? (
+                      <RemoteChatWorkspace peerId={peekPeerId} session={peekedSession} editable={false} />
+                    ) : undefined
+                  }
                   extra={
                     routineScreen && openRoutine ? (
                       <RoutineHeaderActions routine={openRoutine} />

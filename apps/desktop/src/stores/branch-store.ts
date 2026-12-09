@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import { invokeWorkspace } from "@/src/lib/workspace-invoker"
 
 interface BranchData {
   branches: string[]
@@ -34,6 +35,8 @@ interface BranchState {
   refreshInfo: (repoPath: string) => Promise<void>
   pullChanges: (repoPath: string) => Promise<SyncResult>
   pushChanges: (repoPath: string) => Promise<SyncResult>
+  /** Forgets what was read (the folders panel moved to another machine). */
+  reset: () => void
 }
 
 export const useBranchStore = create<BranchState>((set, get) => ({
@@ -43,10 +46,12 @@ export const useBranchStore = create<BranchState>((set, get) => ({
   infoByDir: {},
   syncBusyDir: null,
 
+  reset: () => set({ byDir: {}, infoByDir: {}, loading: false, checkoutLoading: null, syncBusyDir: null }),
+
   fetchBranches: async (repoPath) => {
     set({ loading: true })
     try {
-      const result = await window.ipcRenderer.invoke("git:branches", repoPath) as
+      const result = await invokeWorkspace("git:branches", repoPath) as
         { ok: true; branches: string[]; current: string } | { ok: false; error: string }
       if (result.ok) {
         set((state) => ({
@@ -60,7 +65,7 @@ export const useBranchStore = create<BranchState>((set, get) => ({
 
   checkoutBranch: async (repoPath, branch) => {
     set({ checkoutLoading: branch })
-    const result = await window.ipcRenderer.invoke("git:checkout", repoPath, branch) as
+    const result = await invokeWorkspace("git:checkout", repoPath, branch) as
       { ok: true } | { ok: false; error: string }
     if (result.ok) {
       await get().fetchBranches(repoPath)
@@ -71,7 +76,7 @@ export const useBranchStore = create<BranchState>((set, get) => ({
 
   createBranch: async (repoPath, branch) => {
     set({ checkoutLoading: branch })
-    const result = await window.ipcRenderer.invoke("git:createBranch", repoPath, branch) as
+    const result = await invokeWorkspace("git:createBranch", repoPath, branch) as
       { ok: true } | { ok: false; error: string }
     if (result.ok) {
       await get().fetchBranches(repoPath)
@@ -81,7 +86,7 @@ export const useBranchStore = create<BranchState>((set, get) => ({
   },
 
   commitChanges: async (repoPath, message) => {
-    const result = await window.ipcRenderer.invoke("git:commitAll", repoPath, message) as
+    const result = await invokeWorkspace("git:commitAll", repoPath, message) as
       { ok: true } | { ok: false; error: string }
     if (result.ok) {
       await get().fetchBranches(repoPath)
@@ -90,7 +95,7 @@ export const useBranchStore = create<BranchState>((set, get) => ({
   },
 
   refreshInfo: async (repoPath) => {
-    const result = await window.ipcRenderer.invoke("git:branchInfo", repoPath) as
+    const result = await invokeWorkspace("git:branchInfo", repoPath) as
       { ok: true; info: BranchSyncInfo } | { ok: false; error: string }
     if (result.ok) {
       set((state) => ({
@@ -102,7 +107,7 @@ export const useBranchStore = create<BranchState>((set, get) => ({
   pullChanges: async (repoPath) => {
     set({ syncBusyDir: repoPath })
     try {
-      const result = await window.ipcRenderer.invoke("git:pull", repoPath) as SyncResult
+      const result = await invokeWorkspace("git:pull", repoPath) as SyncResult
       if (result.ok) {
         await Promise.all([get().fetchBranches(repoPath), get().refreshInfo(repoPath)])
       }
@@ -115,7 +120,7 @@ export const useBranchStore = create<BranchState>((set, get) => ({
   pushChanges: async (repoPath) => {
     set({ syncBusyDir: repoPath })
     try {
-      const result = await window.ipcRenderer.invoke("git:push", repoPath) as SyncResult
+      const result = await invokeWorkspace("git:push", repoPath) as SyncResult
       if (result.ok) {
         await Promise.all([get().fetchBranches(repoPath), get().refreshInfo(repoPath)])
       }

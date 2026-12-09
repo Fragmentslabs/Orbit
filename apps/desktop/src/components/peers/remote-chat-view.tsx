@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { FolderOpen, Lock, WifiOff } from "lucide-react"
+import { Lock, WifiOff } from "lucide-react"
 import type { SessionInfo } from "@shared/chat"
 import { showsPersonaOnWelcome } from "@shared/appearance"
 import { parseRemoteSessionId, remoteSessionId } from "@shared/peers"
 import { pickWelcomeTitle } from "@shared/welcome-title"
-import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useWorkspaceMode } from "@/lib/workspace-context"
 import { Persona } from "@/src/components/ai/persona"
@@ -17,8 +16,8 @@ import { useAppearanceStore } from "@/src/stores/appearance-store"
 import { useAppSettings } from "@/src/stores/app-settings"
 import { isRemoteRunning, useActiveRemoteSession, usePeersStore } from "@/src/stores/peers-store"
 import { RevertBar } from "@/src/components/revert-bar"
-import { RemoteFiles } from "./remote-files"
 import { FolderSelector } from "@/src/components/folder-selector"
+import { takePendingRemoteProfile } from "@/src/lib/start-remote-creation"
 import { rememberRemoteFolder } from "@/src/lib/remote-recent-folders"
 import { RemoteComposer, type RemoteSubmit } from "./remote-composer"
 import { RemoteMessageList } from "./remote-message-list"
@@ -67,13 +66,11 @@ function RemoteChatBody({ env, sessionId: pinned, startScreen }: { env: string; 
   const replyAsk = usePeersStore((s) => s.replyAsk)
   const loadMessages = usePeersStore((s) => s.loadMessages)
   const send = usePeersStore((s) => s.send)
-  const [filesOpen, setFilesOpen] = useState(false)
 
   const name = peer?.name ?? ""
   const busy = isRemoteRunning(status)
   const canSend = (!!peer?.grants.control || !!peer?.grants.send) && !!peer?.online
   const canControl = !!peer?.grants.control && !!peer?.online
-  const canFiles = !!peer?.grants.files && !!peer?.online
   const mode = session?.mode === "code" ? "code" : "chat"
 
   useEffect(() => {
@@ -85,10 +82,6 @@ function RemoteChatBody({ env, sessionId: pinned, startScreen }: { env: string; 
     if (sessionId && peer?.online) void loadMessages(sessionId, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peer?.online])
-
-  useEffect(() => {
-    setFilesOpen(false)
-  }, [sessionId])
 
   if (env === "local") return null
 
@@ -106,23 +99,11 @@ function RemoteChatBody({ env, sessionId: pinned, startScreen }: { env: string; 
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 gap-3">
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {canFiles ? (
-            <Button
-              variant={filesOpen ? "secondary" : "ghost"}
-              size="sm"
-              className="absolute right-2 top-0 z-10 h-7 gap-1.5 text-xs"
-              onClick={() => setFilesOpen((v) => !v)}
-            >
-              <FolderOpen className="size-3.5" />
-              {t("peers.remote.files")}
-            </Button>
-          ) : null}
           <RemoteMessageList sessionId={sessionId} mode={mode} startScreen={startScreen} />
         </div>
-        {filesOpen && canFiles ? <RemoteFiles sessionId={sessionId} peerName={name} onClose={() => setFilesOpen(false)} /> : null}
       </div>
 
-      <div className="mx-auto w-full max-w-3xl pt-2">
+      <div className="mx-auto w-full max-w-2xl">
         {!peer?.online ? (
           <div className="mb-1.5 flex items-center gap-2 text-xs text-destructive">
             <WifiOff className="size-3.5" />
@@ -201,8 +182,9 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
       .sort((a, b) => b.updatedAt - a.updatedAt)[0]
     return last?.directory
   })
-  const [chosenFolder, setChosenFolder] = useState<string | undefined>(undefined)
-  const directory = chosenFolder ?? suggested
+  const [chosenFolders, setChosenFolders] = useState<string[] | undefined>(undefined)
+  const folders = chosenFolders ?? (suggested ? [suggested] : [])
+  const directory = folders[0]
   const control = usePeersStore((s) => s.snapshot?.peers.find((p) => p.peerId === peerId)?.grants.control === true)
 
   const title = t(pickWelcomeTitle({ mode, userName }), { name: userName ?? "" })
@@ -212,7 +194,8 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
     setError(null)
     setStarting(true)
     try {
-      const created = await peersApi.request<SessionInfo>(peerId, { type: "sessions:create", mode })
+      const profile = takePendingRemoteProfile()
+      const created = await peersApi.request<SessionInfo>(peerId, { type: "sessions:create", mode, ...(profile ? { profile } : {}) })
       if (!created?.id) throw new Error("create_failed")
       if (homeFolderId) {
         await peersApi.request(peerId, { type: "sessions:move-folder", sessionId: created.id, folderId: homeFolderId }).catch(() => {})
@@ -223,8 +206,11 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
       openSession(id)
       // The choices made on this screen (model, modes, permission) become the new chat's own.
       await commitDraft(created.id)
-      if (mode === "code" && directory) rememberRemoteFolder(peerId, directory)
-      await send(id, text, { ...extras, ...(mode === "code" && directory ? { directory } : {}) })
+      if (mode === "code") for (const folder of folders) rememberRemoteFolder(peerId, folder)
+      await send(id, text, {
+        ...extras,
+        ...(mode === "code" && directory ? { directory, ...(folders.length > 1 ? { extraDirectories: folders.slice(1) } : {}) } : {}),
+      })
     } catch (err) {
       setError((err as Error).message)
       throw err
@@ -248,7 +234,7 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
           </div>
         </div>
       </div>
-      <div className="mx-auto w-full max-w-3xl pt-2">
+      <div className="mx-auto w-full max-w-2xl">
         {!online ? (
           <div className="mb-1.5 flex items-center gap-2 text-xs text-destructive">
             <WifiOff className="size-3.5" />
@@ -258,7 +244,7 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
         {canSend && mode === "code" && control ? (
           // The same trigger as the new code chat at home; its click opens the picker over THAT machine's folders.
           <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center gap-2 px-3 py-1.5">
-            <FolderSelector folders={directory ? [directory] : []} onFoldersChange={(next) => setChosenFolder(next[0])} single pulse={!directory} />
+            <FolderSelector folders={folders} onFoldersChange={setChosenFolders} pulse={!directory} />
           </div>
         ) : null}
         {canSend ? (

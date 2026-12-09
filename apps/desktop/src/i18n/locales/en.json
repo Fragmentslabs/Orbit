@@ -4956,6 +4956,7 @@
       "providersTitle": "Providers on {{name}}",
       "providersHint": "What is connected on that computer and can be used in its chats. To connect or remove one, open providers there.",
       "providersEmpty": "No provider connected on {{name}}.",
+      "unread": "Finished and not read yet",
       "peekHint": "A chat of {{name}}: it runs there, you are only looking at it from here",
       "newRoutine": "New routine on {{name}}"
     },

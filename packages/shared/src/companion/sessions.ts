@@ -44,6 +44,26 @@ export interface GetRunningSessionsRequest {
   type: 'sessions:running'
 }
 
+/**
+ * Chats finished with something the person has not read yet, on THIS desktop. The unread
+ * state lives in its renderer; a paired desktop reads it here and follows `unread:change`.
+ */
+export interface GetUnreadSessionsRequest {
+  type: 'sessions:unread'
+}
+
+/** The chat was seen on another desktop: this one clears its own unread mark too. */
+export interface MarkSessionReadRequest {
+  type: 'sessions:mark-read'
+  sessionId: string
+}
+
+/** The set of unread chats changed (whole list, like `queue:change`). */
+export interface UnreadChangeEvent {
+  type: 'unread:change'
+  ids: string[]
+}
+
 export interface GetMessagesRequest {
   type: 'messages:get'
   sessionId: string
@@ -142,6 +162,8 @@ export interface SetSessionDirectoryRequest {
   type: 'sessions:set-directory'
   sessionId: string
   directory: string
+  /** The attached folders, replaced as a whole when given (absent = they stay as they are). */
+  extraDirectories?: string[]
 }
 
 export interface RevertSessionRequest {

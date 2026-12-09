@@ -73,6 +73,7 @@ describe('desktop permissions', () => {
     'orchestration:approve',
     'models:select',
     'queue:op',
+    'ws:git',
     'something:new',
   ]
 
@@ -87,6 +88,9 @@ describe('desktop permissions', () => {
       expect(desktopMayRequest(type, full), type).toBe(true)
     }
     expect(desktopMayRequest('fs:read', full)).toBe(false)
+    // The folders panel's file reads follow the files grant, like the plain file browser.
+    expect(desktopMayRequest('ws:fs', full)).toBe(false)
+    expect(desktopMayRequest('ws:fs', { ...full, files: true })).toBe(true)
     expect(desktopMayRequest('fs:read', { ...full, files: true })).toBe(true)
   })
 

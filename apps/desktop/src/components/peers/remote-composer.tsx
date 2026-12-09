@@ -128,7 +128,8 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
 
   return (
     <PromptInputProvider>
-      {sessionId ? <DraftInputBridge sessionId={sessionId} /> : null}
+      {/* The new-chat screen has no session yet: its draft is the shared "draft" (a piece template from the panel). */}
+      <DraftInputBridge sessionId={sessionId} />
       <SlashPalette commands={canControl ? commands : []} className="mx-auto w-full max-w-2xl">
         <div ref={composerRef} className="mx-auto w-full max-w-2xl pb-4 @container">
           {canControl && sessionId ? (
@@ -169,6 +170,10 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                 ) : (
                   <span className="truncate px-1 text-[11px] text-muted-foreground">{note}</span>
                 )}
+                {/* Where the local code composer keeps it: right after the "+". */}
+                {canControl && kind === "code" ? (
+                  <PermissionModePicker value={state.permission} onValueChange={remote.setPermission} />
+                ) : null}
               </div>
               <div className="flex items-center gap-1">
                 {canControl && info?.variants && info.variants.length > 0 ? (
@@ -187,9 +192,6 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                     onValueChange={(m) => m && remote.selectModel(m)}
                     rotationSource={{ rotations: remote.rotations, selectedId: remote.rotationId, onSelect: remote.selectRotation }}
                   />
-                ) : null}
-                {canControl && kind === "code" ? (
-                  <PermissionModePicker value={state.permission} onValueChange={remote.setPermission} />
                 ) : null}
                 <SendButtonGroup
                   busy={busy}

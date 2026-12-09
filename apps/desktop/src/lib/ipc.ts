@@ -479,6 +479,18 @@ export const messageQueueApi = {
   },
 }
 
+/** Unread chats shared with the paired desktops: the renderer pushes the ids and applies
+ *  the "seen on the other machine" marks that come back. */
+export const unreadApi = {
+  sync: (ids: string[]) => {
+    window.ipcRenderer?.send("companion:unread", ids)
+  },
+  onMarkRead: (listener: (sessionId: string) => void) => {
+    const wrapper = window.ipcRenderer.on("companion:mark-read", (data) => listener((data as { sessionId: string }).sessionId))
+    return () => window.ipcRenderer.off("companion:mark-read", wrapper)
+  },
+}
+
 /** Modes per chat: same path as sessionModelsApi. The renderer pushes the whole
  *  map (mode-overrides + simple + brain) and listens to the toggles made in the
  *  companions (WS 'modes:select'). */

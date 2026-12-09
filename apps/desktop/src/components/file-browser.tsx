@@ -19,6 +19,7 @@
  * content).
  */
 
+import { useRemoteWorkspace, useWorkspaceInvoke } from "@/src/lib/workspace-backend";
 import {
   Fragment,
   useCallback,
@@ -560,6 +561,11 @@ function FolderQuickSwitch({
   );
 }
 
+/** The index without the search field, for a paired desktop's folders (its text scan is local-only). */
+function WithoutSearch({ className, children }: { className?: string; children?: React.ReactNode } & Record<string, unknown>) {
+  return <div className={cn("flex min-w-0 flex-col", className)}>{children}</div>;
+}
+
 export function FileBrowser({
   folders,
   onFoldersChange,
@@ -574,6 +580,10 @@ export function FileBrowser({
   onOpenOccurrence,
   onReplaced,
 }: FileBrowserProps) {
+  const wsInvoke = useWorkspaceInvoke();
+  // The folders of a paired desktop: the search and the GitHub publishing only know this computer's disk.
+  const remote = useRemoteWorkspace() !== null;
+  const Search = remote ? WithoutSearch : WorkspaceSearch;
   const { t } = useTranslation();
   /**
    * The history is the third tab, and the log is only fetched when it is in view
@@ -669,8 +679,7 @@ export function FileBrowser({
     const seq = (loadSeqRef.current.get(dirPath) ?? 0) + 1;
     loadSeqRef.current.set(dirPath, seq);
     loadingRef.current.add(dirPath);
-    const result = (await window.ipcRenderer.invoke(
-      "fs:readdir",
+    const result = (await wsInvoke("fs:readdir",
       dirPath,
     )) as ReaddirResult;
     // Old response: there is already a newer read of this directory on the way.
@@ -681,7 +690,7 @@ export function FileBrowser({
         entryIsDirRef.current.set(e.path, e.isDirectory);
       setDirCache((prev) => ({ ...prev, [dirPath]: result.entries }));
     }
-  }, []);
+  }, [wsInvoke]);
 
   /**
    * Re-reads the whole tree in view: the roots and every open folder.
@@ -717,8 +726,7 @@ export function FileBrowser({
   const loadGitStatus = useCallback(async () => {
     const map: Record<string, GitStatusEntry> = {};
     for (const target of repoSections) {
-      const result = (await window.ipcRenderer.invoke(
-        "git:status",
+      const result = (await wsInvoke("git:status",
         target.path,
       )) as GitStatusResult;
       if (!result.ok) continue;
@@ -727,15 +735,14 @@ export function FileBrowser({
       }
     }
     setGitStatus(map);
-  }, [repoSections]);
+  }, [repoSections, wsInvoke]);
 
   // Lines per file, for the "+N -N" of the changes list. A numstat failure
   // is not a screen error: without the numbers the list is still useful.
   const loadNumstat = useCallback(async () => {
     const map: Record<string, LineStat> = {};
     for (const target of repoSections) {
-      const result = (await window.ipcRenderer.invoke(
-        "git:workingNumstat",
+      const result = (await wsInvoke("git:workingNumstat",
         target.path,
       )) as GitNumstatResult;
       if (!result.ok) continue;
@@ -744,7 +751,7 @@ export function FileBrowser({
       }
     }
     setNumstat(map);
-  }, [repoSections]);
+  }, [repoSections, wsInvoke]);
 
   // Reloads the indicators on mount, on folder/branch switch, on returning to the
   // lists (pull/push/disk may have changed the working tree) or asking for a refresh.
@@ -1085,12 +1092,12 @@ export function FileBrowser({
     }
     // With no remote it is not a user error, it is a missing step: the modal offers
     // to create the repository instead of only informing that it cannot be sent.
-    if (result.kind === "noRemote") {
+    if (result.kind === "noRemote" && !remote) {
       setCreateRepoOpen(true);
       return;
     }
     setSyncStatus({ kind: "error", text: syncErrorMessage(result) });
-  }, [repo, syncBusyDir, pushChanges, syncErrorMessage, t]);
+  }, [repo, syncBusyDir, pushChanges, syncErrorMessage, t, remote]);
 
   useEffect(() => {
     if (!commitsOpen || !repo) return;
@@ -1102,7 +1109,7 @@ export function FileBrowser({
     setCommitsLoadingMore(false);
     commitsLoadingMoreRef.current = false;
     void refreshInfo(repo);
-    window.ipcRenderer.invoke("git:log", repo).then((result) => {
+    wsInvoke("git:log", repo).then((result) => {
       if (cancelled) return;
       const r = result as GitLogResult;
       setCommitsLoading(false);
@@ -1118,7 +1125,7 @@ export function FileBrowser({
     return () => {
       cancelled = true;
     };
-  }, [commitsOpen, repo, commitsReload, refreshInfo]);
+  }, [commitsOpen, repo, commitsReload, refreshInfo, wsInvoke]);
 
   const loadMoreCommits = useCallback(() => {
     if (!repo || !commits || commitsLoading || commitsHasMore === false) return;
@@ -1128,8 +1135,7 @@ export function FileBrowser({
     commitsLoadingMoreRef.current = true;
     const epoch = commitsEpochRef.current;
     setCommitsLoadingMore(true);
-    void window.ipcRenderer
-      .invoke("git:log", repo, commits.length)
+    void wsInvoke("git:log", repo, commits.length)
       .then((result) => {
         if (epoch !== commitsEpochRef.current) return;
         const r = result as GitLogResult;
@@ -1142,7 +1148,7 @@ export function FileBrowser({
         commitsLoadingMoreRef.current = false;
         setCommitsLoadingMore(false);
       });
-  }, [repo, commits, commitsLoading, commitsHasMore]);
+  }, [repo, commits, commitsLoading, commitsHasMore, wsInvoke]);
 
   // Sentinel at the end of the list: when the ScrollArea viewport approaches the
   // end (300px rootMargin), it loads the next page -> continuous scroll.
@@ -1628,7 +1634,7 @@ export function FileBrowser({
             {/* The search is the top of the index, and the tree is its state without
                 a query: typing swaps the tree for the results, erasing goes back.
                 A single field — name and content —, with no syntax to memorize. */}
-            <WorkspaceSearch
+            <Search
               className="min-h-0 flex-1 pt-1"
               openFile={selectedPath ?? null}
               roots={folders}
@@ -1669,7 +1675,7 @@ export function FileBrowser({
                   ))}
                 </FileTree>
               </ScrollArea>
-            </WorkspaceSearch>
+            </Search>
           </TabsContent>
         </Tabs>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useWorkspaceInvoke } from "@/src/lib/workspace-backend";
 import type { GitRepoEntry, GitReposResult } from "@/src/lib/folders";
 
 /**
@@ -16,6 +17,7 @@ import type { GitRepoEntry, GitReposResult } from "@/src/lib/folders";
  * same and the cost is one directory scan.
  */
 export function useGitRepos(folders: string[]): GitRepoEntry[] {
+  const wsInvoke = useWorkspaceInvoke();
   const [repos, setRepos] = useState<GitRepoEntry[]>([]);
 
   useEffect(() => {
@@ -24,8 +26,7 @@ export function useGitRepos(folders: string[]): GitRepoEntry[] {
       return;
     }
     let cancelled = false;
-    void window.ipcRenderer
-      .invoke("git:repos", folders)
+    void wsInvoke("git:repos", folders)
       .then((result) => {
         if (cancelled) return;
         const r = result as GitReposResult;
@@ -34,7 +35,7 @@ export function useGitRepos(folders: string[]): GitRepoEntry[] {
     return () => {
       cancelled = true;
     };
-  }, [folders]);
+  }, [folders, wsInvoke]);
 
   return repos;
 }

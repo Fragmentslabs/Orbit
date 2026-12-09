@@ -1903,6 +1903,8 @@ function RemoteSessionRow({ peerId, session, button: ButtonComponent, buttonClas
   const activeId = usePeersStore((s) => s.activeByPeer[peerId] ?? null)
   const status = usePeersStore((s) => s.statuses[session.id])
   const waiting = usePeersStore((s) => !!s.snapshot?.running.find((r) => r.sessionId === session.id)?.waiting)
+  // News nobody read on either machine: the same mark the other desktop shows (shared read state).
+  const unread = usePeersStore((s) => (s.unreadByPeer[peerId] ?? EMPTY_LIST).includes(session.id))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [movingToFolder, setMovingToFolder] = useState(false)
@@ -1964,6 +1966,9 @@ function RemoteSessionRow({ peerId, session, button: ButtonComponent, buttonClas
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               {running && !waiting && <Loader2 className="size-3 shrink-0 animate-spin text-primary" />}
               {waiting && <span className="size-2 shrink-0 rounded-full bg-primary" title={t("sidebar.awaitingInput")} />}
+              {unread && !running && !waiting && activeId !== session.id && (
+                <span className="size-2 shrink-0 rounded-full bg-amber-400" title={t("peers.remote.unread")} />
+              )}
               {trailing}
             </div>
           </div>

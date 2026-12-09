@@ -15,6 +15,7 @@ import { setArchivedState } from '@shared/archive'
 import { forkId } from '../ids'
 import { mediaBaseUrl, rewriteMessages } from '../media-urls'
 import { runningSessionIds } from '../running'
+import { getUnread } from '../broadcast'
 import { validCreateProfile } from './agents'
 import type { DomainHandler } from './types'
 
@@ -68,7 +69,7 @@ export const handleSessionsDomain: DomainHandler = async ({ client, ws, requestI
 
     case 'sessions:set-directory': {
       // Same effect as the desktop's worktree selector: the chat's main folder changes
-      // (the extra ones stay) and the next turn already runs there. Refused while it runs.
+      // (the extra ones stay, unless the request replaces them) and the next turn already runs there. Refused while it runs.
       const session = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
       if (!session) {
         sendResponse(ws, requestId, false, undefined, tNow('companion.server.sessionNotFound'))
@@ -84,6 +85,14 @@ export const handleSessionsDomain: DomainHandler = async ({ client, ws, requestI
         break
       }
       session.directory = req.directory
+      if (Array.isArray(req.extraDirectories)) {
+        const extras: string[] = []
+        for (const dir of req.extraDirectories.slice(0, 8)) {
+          if (typeof dir !== 'string' || dir === req.directory || extras.includes(dir)) continue
+          if ((await fsStat(dir).catch(() => null))?.isDirectory()) extras.push(dir)
+        }
+        session.extraDirectories = extras
+      }
       session.updatedAt = Date.now()
       await writeJson(StorageKeys.session(session.id), session)
       deps.broadcastSessionEvent({ type: 'session', sessionId: session.id, session })
@@ -118,6 +127,20 @@ export const handleSessionsDomain: DomainHandler = async ({ client, ws, requestI
       // so only it knows what is still running. Without this the phone that
       // connects in the middle of the execution shows the conversation stalled.
       sendResponse(ws, requestId, true, [...runningSessionIds()])
+      break
+    }
+
+    case 'sessions:unread': {
+      sendResponse(ws, requestId, true, [...getUnread()])
+      break
+    }
+
+    case 'sessions:mark-read': {
+      // The mark lives in the renderer; clearing it there pushes the new list back to everyone.
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send('companion:mark-read', { sessionId: req.sessionId })
+      }
+      sendResponse(ws, requestId, true)
       break
     }
 
