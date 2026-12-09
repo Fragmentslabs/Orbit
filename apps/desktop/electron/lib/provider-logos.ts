@@ -15,6 +15,8 @@ const FETCH_TIMEOUT_MS = 8_000
 /** Same shape as a catalog provider id; nothing else becomes a file name or part of a URL. */
 const SAFE_LOGO_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/i
 
+const SVG_SHAPE = /<svg[\s>][\s\S]*<\/svg>/i
+
 const memory = new Map<string, string>()
 const inflight = new Map<string, Promise<string | null>>()
 
@@ -32,7 +34,7 @@ async function download(id: string): Promise<string | null> {
     if (!res.ok) return null
     const svg = await res.text()
     // A captive portal or an error page answers 200 with HTML: only an SVG is kept.
-    if (!/<svg[\s>]/i.test(svg)) return null
+    if (!SVG_SHAPE.test(svg)) return null
     await fs.mkdir(logosDir(), { recursive: true })
     await fs.writeFile(logoPath(id), svg, 'utf8')
     return svg
@@ -58,6 +60,8 @@ export async function providerLogoSvg(id: string): Promise<string | null> {
     } catch {
       /* not downloaded yet */
     }
+    // A damaged copy on disk (an interrupted write, an error page) is not served: it is downloaded again.
+    if (disk && !SVG_SHAPE.test(disk)) disk = null
     if (disk) {
       memory.set(id, disk)
       if (stale) void download(id).then((fresh) => fresh && memory.set(id, fresh))

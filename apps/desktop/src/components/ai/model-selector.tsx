@@ -198,16 +198,22 @@ export const ModelSelectorLogo = ({ provider, className, ...props }: ModelSelect
   return <CachedLogo {...props} provider={runtimeLogo ?? provider} className={className} />
 }
 
-/** The logo served from the app's own disk cache; it keeps its box while the file is read. */
+/**
+ * The logo served from the app's own disk cache; it keeps its box while the file is read. A logo
+ * that cannot be drawn (a truncated or invalid SVG) leaves the empty box instead of a broken image.
+ */
 function CachedLogo({ provider, className, ...props }: ModelSelectorLogoProps) {
   const src = useProviderLogoSrc(provider)
-  if (!src) return <span aria-hidden="true" className={cn("inline-block size-3 shrink-0", className)} />
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  if (!src || failedSrc === src) return <span aria-hidden="true" className={cn("inline-block size-3 shrink-0", className)} />
   return (
     <img
       {...props}
-      alt={`${provider} logo`}
+      alt=""
+      aria-hidden="true"
       className={cn("size-3 dark:invert", className)}
       height={12}
+      onError={() => setFailedSrc(src)}
       src={src}
       width={12}
     />
