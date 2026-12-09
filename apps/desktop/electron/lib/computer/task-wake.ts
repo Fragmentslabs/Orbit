@@ -58,8 +58,12 @@ export async function wakeAfterTask(task: BackgroundTask, opener: SendMessageInp
     if (getRunningSessionIds().includes(task.sessionId)) return
     const win = BrowserWindow.getAllWindows()[0]
     if (!win) return
+    const text = taskWakeText(task)
+    // A realtime call speaks it through its own agent turn, once the line is quiet.
+    const { announceToCall } = await import('../voice-call/ipc')
+    if (announceToCall(task.sessionId, text)) return
     const { dispatchSend } = await import('../send-dispatch')
-    await dispatchSend(win, wakeInput(opener, taskWakeText(task)))
+    await dispatchSend(win, wakeInput(opener, text))
   } catch (err) {
     console.error('[computer_task] waking the conversation failed:', err)
   }

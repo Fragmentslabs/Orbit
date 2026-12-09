@@ -52,6 +52,11 @@ function getService(): CallService {
   return service
 }
 
+/** Speaks `note` in the realtime call of this conversation, if there is one (see CallService.announce). */
+export function announceToCall(sessionId: string, note: string): boolean {
+  return service?.announce(sessionId, note) ?? false
+}
+
 /** Realtime voice call channels (`voicecall:*`, see protocol.ts). */
 export function registerVoiceCallIpc(): void {
   // The phone's calls run the same engine as the desktop's: this is what lets a paired phone see

@@ -20,6 +20,9 @@ class FakeSession implements CallSession {
   interrupt() {
     this.interrupts++
   }
+  announce() {
+    return false
+  }
   async hangUp() {
     this.hangUps++
   }

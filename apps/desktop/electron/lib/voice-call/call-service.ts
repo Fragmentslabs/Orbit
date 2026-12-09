@@ -115,6 +115,15 @@ export class CallService {
     return this.active !== null
   }
 
+  /**
+   * Has the agent of the call in `sessionId` speak a note (a computer task finished). False when no
+   * call is running in that conversation, so the caller sends it as a normal turn instead.
+   */
+  announce(sessionId: string, note: string): boolean {
+    const call = this.active
+    return call !== null && call.sessionId === sessionId && call.session.announce(note)
+  }
+
   private owned(hostId: number): ActiveCall | null {
     return this.active && this.active.host.id === hostId ? this.active : null
   }

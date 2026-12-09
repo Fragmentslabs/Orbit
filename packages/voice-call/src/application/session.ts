@@ -39,6 +39,12 @@ export interface CallSession {
   pushAudio(chunk: PcmChunk): void
   /** The person pressed "interrupt": cuts the agent's voice and hands them the turn. */
   interrupt(): void
+  /**
+   * Has the agent speak about something the person did not just ask (a task they started has
+   * finished). `note` is for the agent, not words of the person. It runs as soon as the line is quiet:
+   * never over the person's speech or the agent's own answer. Returns false when the call is over.
+   */
+  announce(note: string): boolean
   /** Ends the call and releases everything. Safe to call twice. */
   hangUp(): Promise<void>
   subscribe(listener: (event: CallEvent) => void): Unsubscribe

@@ -45,6 +45,14 @@ describe('OrbitChatAgentAdapter', () => {
     })
   })
 
+  it('marks a turn nobody spoke as a computer report, and a spoken one as plain', async () => {
+    const { gateway, agent } = build(replyTurn)
+    for await (const _ of agent.ask({ text: 'the task finished', origin: 'system', signal: new AbortController().signal })) void _
+    await run(agent, 'and the weather?')
+    expect(gateway.sent[0]).toMatchObject({ text: 'the task finished', messageOrigin: 'computer' })
+    expect(gateway.sent[1].messageOrigin).toBeUndefined()
+  })
+
   it('carries the options of the panel that started the call (the overlay\'s web and computer modes)', async () => {
     const gateway = new FakeChatGateway(replyTurn)
     const agent = new OrbitChatAgentAdapter({

@@ -62,7 +62,7 @@ export class AnswerRun {
     let doneText: string | null = null
     let failure: unknown = null
     try {
-      const request = { text: this.turn.text, language: this.ctx.config.language, signal: this.abort.signal }
+      const request = { text: this.turn.text, language: this.ctx.config.language, origin: this.turn.origin ?? 'person', signal: this.abort.signal }
       for await (const event of this.ctx.ports.agent.ask(request)) {
         if (this.cancelled) return
         if (event.type === 'text-delta') {

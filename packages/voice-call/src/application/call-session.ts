@@ -34,6 +34,8 @@ class CallSessionImpl implements CallSession {
   private turnCounter = 0
   private agentFailures = 0
   private ended = false
+  /** Notes for the agent waiting for a quiet line (see `announce`). */
+  private readonly announcements: string[] = []
 
   constructor(
     private readonly ports: CallPorts,
@@ -107,6 +109,24 @@ class CallSessionImpl implements CallSession {
   async hangUp(): Promise<void> {
     if (this.ended) return
     await this.shutdown()
+  }
+
+  announce(note: string): boolean {
+    if (this.ended || this.currentPhase === 'idle' || !note.trim()) return false
+    this.announcements.push(note)
+    this.runAnnouncement()
+    return true
+  }
+
+  /** Starts the oldest waiting announcement, if the line is quiet. */
+  private runAnnouncement(): void {
+    if (this.ended || this.currentPhase !== 'listening' || this.answer || this.turns.engaged || this.speechActive) return
+    const note = this.announcements.shift()
+    if (note === undefined) return
+    const now = this.ctx.callTimeMs()
+    this.setPhase('thinking')
+    // No `turn-committed`: that event shows what the person said, and they said nothing.
+    this.startAnswer({ id: this.ctx.nextId(), text: note, startedAtMs: now, endedAtMs: now, fragments: 0, origin: 'system' })
   }
 
   // --- speech routing -------------------------------------------------------------------
@@ -199,7 +219,10 @@ class CallSessionImpl implements CallSession {
     if (previous === phase || (previous === 'ended' && phase !== 'ended')) return
     this.currentPhase = phase
     this.ctx.emit({ type: 'phase-changed', phase, previous })
-    if (phase === 'listening') this.pickUpSpeechInProgress()
+    if (phase === 'listening') {
+      this.pickUpSpeechInProgress()
+      this.runAnnouncement()
+    }
   }
 
   /** The agent is done and the person may already be talking: that speech starts the next turn. */

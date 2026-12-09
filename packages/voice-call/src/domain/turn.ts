@@ -8,4 +8,9 @@ export interface UserTurn {
   readonly endedAtMs: number
   /** How many separate speech segments were merged into this turn (1 = no merge). */
   readonly fragments: number
+  /**
+   * Who started the turn. Absent or "person": they said it. "system": the call itself asks the agent
+   * to speak (a task they started finished); `text` then is a note for the agent, not their words.
+   */
+  readonly origin?: 'person' | 'system'
 }

@@ -142,6 +142,8 @@ function buildInput(sessionId: string, request: AgentRequest, context: AgentSess
     modelId: context.modelId,
     mode: context.mode,
     options: { ...context.options, voiceCall: true },
+    // Nobody spoke: the text is the report of work the person started, not words they typed.
+    ...(request.origin === 'system' ? { messageOrigin: 'computer' as const } : {}),
     ...(context.visionModel ? { visionModel: context.visionModel } : {}),
     ...(context.directory ? { directory: context.directory } : {}),
     ...(context.extraDirectories ? { extraDirectories: context.extraDirectories } : {}),

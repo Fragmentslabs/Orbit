@@ -16,6 +16,7 @@ export type AgentStep =
 export interface AgentRecord {
   readonly text: string
   readonly language?: string
+  readonly origin?: 'person' | 'system'
   aborted: boolean
 }
 
@@ -35,7 +36,7 @@ export class FakeAgent implements AgentPort {
   }
 
   ask(request: AgentRequest): AsyncIterable<AgentEvent> {
-    const record: AgentRecord = { text: request.text, language: request.language, aborted: false }
+    const record: AgentRecord = { text: request.text, language: request.language, origin: request.origin, aborted: false }
     this.requests.push(record)
     request.signal.addEventListener('abort', () => (record.aborted = true), { once: true })
     return this.play(this.scripts.shift() ?? [{ delta: 'Ok.' }], request.signal)

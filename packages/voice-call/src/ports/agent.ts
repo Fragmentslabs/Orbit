@@ -12,6 +12,8 @@ export interface AgentRequest {
   /** What the person said, as a live transcription (it may contain recognition errors). */
   readonly text: string
   readonly language?: string
+  /** "system" when nobody spoke: `text` is a note the agent turns into something to say. Default "person". */
+  readonly origin?: 'person' | 'system'
   /** Aborts the run. The agent must stop work and end the iterator. */
   readonly signal: AbortSignal
 }

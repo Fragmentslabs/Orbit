@@ -15,6 +15,8 @@ class FakeSession implements CallSession {
   pushAudio() { this.pushed++ }
   interrupt() { this.interrupts++ }
   async hangUp() { this.hangUps++ }
+  announced: string[] = []
+  announce(note: string) { this.announced.push(note); return true }
   subscribe(listener: (event: CallEvent) => void) { this.listener = listener; return () => {} }
 }
 
@@ -46,6 +48,15 @@ describe('CallService', () => {
     expect(await t.service.start(a.host, { sessionId: 's' })).toEqual({ ok: true })
     const second = await t.service.start(t.makeHost(2).host, { sessionId: 's2' })
     expect(second).toMatchObject({ ok: false, code: 'call-active' })
+  })
+
+  it('announces a note only in the call of that conversation', async () => {
+    const t = setup()
+    expect(t.service.announce('s', 'task done')).toBe(false)
+    await t.service.start(t.makeHost(1).host, { sessionId: 's' })
+    expect(t.service.announce('other', 'task done')).toBe(false)
+    expect(t.service.announce('s', 'task done')).toBe(true)
+    expect(t.sessions[0].announced).toEqual(['task done'])
   })
 
   it('refuses when the chat session is running', async () => {
