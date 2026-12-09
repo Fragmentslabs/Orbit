@@ -15,6 +15,7 @@ import { OverlayModelChip, OverlayModelList } from "@/src/components/overlay/ove
 import { CallCaption, useVoiceCallControl } from "@/src/components/voice-call"
 import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { assistantView } from "@/src/lib/overlay-answer"
+import { overlayThreadIsFresh } from "@/src/lib/overlay-session"
 import { chatApi, overlayApi } from "@/src/lib/ipc"
 import { sessionReasoningFor } from "@/src/stores/session-reasoning"
 import { readVisionModel, useProviderStore } from "@/src/stores/provider-store"
@@ -96,7 +97,10 @@ export function OverlayApp() {
     await initRef.current
     const state = useSessionStore.getState()
     const stored = localStorage.getItem(SESSION_KEY)
-    const existing = stored ? state.sessions.find((session) => session.id === stored) : undefined
+    const found = stored ? state.sessions.find((session) => session.id === stored) : undefined
+    // The thread goes on only while it is fresh: a long pause opens a new conversation, so an old screen
+    // or an old subject does not follow every question from then on (and turns do not keep growing).
+    const existing = found && overlayThreadIsFresh(found.updatedAt, Date.now()) ? found : undefined
     if (existing) {
       // Conversation history: without this the reopening of the panel would show only the
       // new turn, and the "and now translate this" would lose the thread.
@@ -104,7 +108,7 @@ export function OverlayApp() {
       return existing.id
     }
     const created = await state.createSession("chat", {
-      title: t("overlay.sessionTitle"),
+      title: `${t("overlay.sessionTitle")} · ${new Date().toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`,
       setActive: false,
     })
     await state.ensureMessages(created.id)
