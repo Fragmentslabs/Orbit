@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { formatDesignQuoteText } from "@shared/chat"
-import { DESIGN_SOURCE, boardForHref, stepOrder, hexToRgb, hsvToHex, isTextPath, orderAfterMove, parseRuntimeMessage, rgbToHex, rgbToHsv, samePath, splitDeclarations, toHex, withDeclaration } from "./design-protocol"
+import { DESIGN_SOURCE, autoLayoutOf, boardForHref, stepOrder, hexToRgb, hsvToHex, isTextPath, orderAfterMove, parseRuntimeMessage, rgbToHex, rgbToHsv, samePath, splitDeclarations, toHex, withDeclaration } from "./design-protocol"
 
 describe("boardForHref", () => {
   const files = ["Tela1.html", "Pricing.html", "sub/Detail.html"]
@@ -312,5 +312,42 @@ describe("stepOrder", () => {
     expect(text).toContain("the whole canvas")
     expect(text).toContain("make them all dark")
     expect(text).not.toContain("artboard ,")
+  })
+})
+
+describe("autoLayoutOf", () => {
+  it("two texts side by side: a row with the measured gap, centered", () => {
+    const out = autoLayoutOf([
+      { x: 0, y: 10, w: 100, h: 20 },
+      { x: 124, y: 14, w: 60, h: 12 },
+    ])
+    expect(out.direction).toBe("row")
+    expect(out.gap).toBe(24)
+    expect(out.style).toBe("display: flex; flex-direction: row; align-items: center; gap: 24px")
+  })
+
+  it("stacked texts: a column, the gap is the vertical distance", () => {
+    const out = autoLayoutOf([
+      { x: 0, y: 0, w: 100, h: 20 },
+      { x: 0, y: 28, w: 80, h: 16 },
+    ])
+    expect(out.direction).toBe("column")
+    expect(out.gap).toBe(8)
+  })
+
+  it("does not depend on the order of the rects, averages three, and never goes negative", () => {
+    expect(
+      autoLayoutOf([
+        { x: 120, y: 0, w: 40, h: 10 },
+        { x: 0, y: 0, w: 40, h: 10 },
+        { x: 60, y: 0, w: 40, h: 10 },
+      ]).gap,
+    ).toBe(20)
+    const overlapping = autoLayoutOf([
+      { x: 0, y: 0, w: 50, h: 10 },
+      { x: 40, y: 0, w: 50, h: 10 },
+    ])
+    expect(overlapping.gap).toBe(0)
+    expect(overlapping.style).toBe("display: flex; flex-direction: row; align-items: center")
   })
 })

@@ -548,6 +548,33 @@ export interface WrapPlan {
 }
 
 /**
+ * The auto layout (flex) that reproduces how the selected elements sit on the canvas: the
+ * direction (side by side is a row, stacked is a column), the GAP (the empty space between
+ * consecutive elements along that direction — the average one when there are more than two,
+ * never negative) and the cross-axis alignment, always the center. Pure.
+ */
+export function autoLayoutOf(rects: DesignRect[]): { direction: "row" | "column"; gap: number; style: string } {
+  let direction: "row" | "column" = "row"
+  let gap = 0
+  if (rects.length >= 2) {
+    const centersX = rects.map((r) => r.x + r.w / 2)
+    const centersY = rects.map((r) => r.y + r.h / 2)
+    const spreadX = Math.max(...centersX) - Math.min(...centersX)
+    const spreadY = Math.max(...centersY) - Math.min(...centersY)
+    direction = spreadX >= spreadY ? "row" : "column"
+    const along = rects
+      .map((r) => (direction === "row" ? { start: r.x, end: r.x + r.w } : { start: r.y, end: r.y + r.h }))
+      .sort((a, b) => a.start - b.start)
+    let total = 0
+    for (let i = 1; i < along.length; i++) total += Math.max(0, along[i].start - along[i - 1].end)
+    gap = Math.round(total / (along.length - 1))
+  }
+  const parts = ["display: flex", `flex-direction: ${direction}`, "align-items: center"]
+  if (gap > 0) parts.push(`gap: ${gap}px`)
+  return { direction, gap, style: parts.join("; ") }
+}
+
+/**
  * Plans the "wrap": the selected elements become children of a new div,
  * which enters in the place of the first of them. It only works among siblings (the group of the
  * multiple selection always is).

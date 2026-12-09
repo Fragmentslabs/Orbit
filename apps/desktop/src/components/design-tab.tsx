@@ -85,6 +85,7 @@ import {
   removeNodes,
   reorderChildren,
   rootPaths,
+  autoLayoutOf,
   samePath,
   setInlineStyle,
   setTextNode,
@@ -1321,18 +1322,9 @@ function DesignEditor({
       // The primary one always enters (it is the one that is selected).
       if (paths.length && !paths.some((p) => samePath(p, sel.path!))) paths.push(sel.path!)
       if (paths.length < 2) return
-      // The flex direction: side by side (centers spread horizontally) is
-      // a row; stacked (spread vertically) is a column.
+      // Auto layout: direction and gap read from where the elements are, centered on the cross axis.
       const rects = [selRect, ...groupRects].filter((r): r is DesignRect => Boolean(r))
-      let direction = "row"
-      if (rects.length >= 2) {
-        const centersX = rects.map((r) => r.x + r.w / 2)
-        const centersY = rects.map((r) => r.y + r.h / 2)
-        const spreadX = Math.max(...centersX) - Math.min(...centersX)
-        const spreadY = Math.max(...centersY) - Math.min(...centersY)
-        direction = spreadX >= spreadY ? "row" : "column"
-      }
-      const style = mode === "block" ? "display: block" : `display: flex; flex-direction: ${direction}`
+      const style = mode === "block" ? "display: block" : autoLayoutOf(rects).style
       const planRef = { current: null as WrapPlan | null }
       void mutateSourceHtml(
         sel.file,
