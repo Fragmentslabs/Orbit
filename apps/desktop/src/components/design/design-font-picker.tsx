@@ -163,9 +163,11 @@ export function FontPicker({
           />
         </div>
 
-        <div className="max-h-64 overflow-y-auto overscroll-contain py-1">
+        {/* No padding on top: a sticky group label sticks INSIDE the padding, and the strip it
+            left uncovered showed the rows scrolling by behind the label. */}
+        <div className="max-h-64 overflow-y-auto overscroll-contain pb-1">
           {typed && !exact && (
-            <button type="button" onClick={() => apply(typed)} className={ROW}>
+            <button type="button" onClick={() => apply(typed)} className={cn(ROW, "mt-1")}>
               <span className="w-3 shrink-0 text-center text-[9px] text-primary">↵</span>
               
                 <Truncate>
