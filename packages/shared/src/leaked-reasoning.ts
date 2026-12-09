@@ -59,14 +59,32 @@ function isEnglish(language: string | undefined): boolean {
 }
 
 /**
+ * The text cut into pieces that, glued back, give exactly the text. `SEGMENTS` alone does not: a
+ * period in the middle of a word ("biography.com", "3.5") is not a sentence end, so the beginning
+ * of that sentence matches nothing and `match` silently drops it. Here whatever sits before a
+ * match is folded into it (it is the start of the same sentence) and a leftover tail is kept.
+ */
+function segments(text: string): string[] {
+  const parts: string[] = []
+  let from = 0
+  for (const match of text.matchAll(SEGMENTS)) {
+    const end = (match.index ?? 0) + match[0].length
+    parts.push(text.slice(from, end))
+    from = end
+  }
+  if (from < text.length) parts.push(text.slice(from))
+  return parts
+}
+
+/**
  * The text without the English reasoning sentences. Idempotent and safe to
  * call on every streaming delta: a sentence only changes class while it is still
  * being written.
  */
 export function stripLeakedReasoning(text: string, language: string | undefined): string {
   if (isEnglish(language) || !text) return text
-  const parts = text.match(SEGMENTS)
-  if (!parts) return text
+  const parts = segments(text)
+  if (parts.length === 0) return text
   const kept = parts.filter((part) => part.trim() === '' || !isEnglishSentence(part))
   return kept.length === parts.length ? text : kept.join('').replace(/^\s+/, '').replace(/\n{3,}/g, '\n\n')
 }
