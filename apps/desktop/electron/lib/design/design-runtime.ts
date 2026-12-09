@@ -1262,6 +1262,16 @@ export const DESIGN_RUNTIME = `(() => {
   }
 
   window.addEventListener('pointermove', (e) => {
+    // A move with NO button down while a gesture is open: the release happened where this page
+    // could not hear it (over something of the panel). Left alone, the half-made gesture would
+    // follow the pointer around until the next click — an item that is faded and "stuck" to it, or
+    // a drag that starts by just passing over an element. The release is applied now.
+    if (e.pointerType === 'mouse' && e.buttons === 0 && (drag || boardDrag || pendingDown)) {
+      pendingDown = null
+      endBoardDrag(e)
+      if (drag) endDrag(drag.moved, e)
+      return
+    }
     if (boardDrag) {
       boardDrag.moved = true
       post({ type: 'boardDrag', phase: 'move', sx: e.screenX, sy: e.screenY, x: e.clientX, y: e.clientY, mod: e.metaKey || e.ctrlKey })

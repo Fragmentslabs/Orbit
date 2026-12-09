@@ -495,6 +495,13 @@ function DesignEditor({
   const crossRef = useRef<CrossDrag | null>(null)
   const freeDragRef = useRef<FreeDrag | null>(null)
   const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  /**
+   * Elements are being dragged inside an artboard. The resize strips the panel draws over the
+   * iframes (around the selected element and along each frame's edge) stop catching the pointer
+   * meanwhile: a pointer that touches one is no longer over the artboard, so the artboard never
+   * hears the move — or the release, and the drag ends where it started.
+   */
+  const [elementDrag, setElementDrag] = useState(false)
   /** The frame a drag is about to drop into (outlined on the canvas). */
   const [dropOver, setDropOver] = useState<string | null>(null)
   /** A loose piece is being dragged: the iframes stand aside so the panel sees the pointer. */
@@ -1891,6 +1898,7 @@ function DesignEditor({
       if (!c) return
       crossRef.current = null
       trackers.current.cross?.()
+      setElementDrag(false)
       setGhost(null)
       setDropOver(null)
       if (c.over) post(c.over, { type: "dropAt", active: false })
@@ -1916,9 +1924,20 @@ function DesignEditor({
   const beginCross = useCallback(
     (file: string, paths: ElementPath[], rects: DesignRect[], grab: { x: number; y: number }) => {
       crossRef.current = { file, paths, rects, grab, outside: false, point: null, over: null, target: null }
+      setElementDrag(true)
       track(
         "cross",
-        (e) => crossMove(canvasPoint(e.clientX, e.clientY), e.metaKey || e.ctrlKey),
+        (e) => {
+          const point = canvasPoint(e.clientX, e.clientY)
+          // Still over the artboard the drag came from (the pointer only touched something of the
+          // panel that sits above it): nothing is "outside" yet, the artboard keeps the drag.
+          const c = crossRef.current
+          if (c && !c.outside) {
+            const origin = boardsRef.current.find((b) => b.file === c.file)
+            if (origin && point.x >= origin.x && point.x <= origin.x + origin.w && point.y >= origin.y && point.y <= origin.y + origin.h) return
+          }
+          crossMove(point, e.metaKey || e.ctrlKey)
+        },
         (e, canceled) => void crossFinish(!canceled, canvasPoint(e.clientX, e.clientY), e.metaKey || e.ctrlKey),
       )
     },
@@ -2127,6 +2146,14 @@ function DesignEditor({
           // The answers go to THIS document (it may not be the one on screen yet).
           const reply = (message: Record<string, unknown>) =>
             (event.source as Window | null)?.postMessage({ source: DESIGN_SOURCE, ...message }, "*")
+          // A drag that was open in the document that just went away will never be closed by it.
+          if (crossRef.current?.file === file) {
+            crossRef.current = null
+            trackers.current.cross?.()
+            setElementDrag(false)
+            setGhost(null)
+            setDropOver(null)
+          }
           treeRequests.current.delete(file)
           // The old tree stays until the new document sends its own (right below, when the Layers are
           // in view): clearing it here made the Layers list collapse and refill on every reload.
@@ -3389,7 +3416,7 @@ function DesignEditor({
                       {handles.map((hd) => (
                         <div
                           key={hd}
-                          className={cn("pointer-events-auto absolute", isCorner(hd) && "rounded-[1px] border-primary bg-background")}
+                          className={cn("absolute", elementDrag ? "pointer-events-none" : "pointer-events-auto", isCorner(hd) && "rounded-[1px] border-primary bg-background")}
                           style={handleStyle(hd, elementRect.w, elementRect.h, isCorner(hd))}
                           onPointerDown={(e) => {
                             if (!selection?.path) return
@@ -3436,7 +3463,7 @@ function DesignEditor({
                         return (
                           <div
                             key={hd}
-                            className={cn("pointer-events-auto absolute", visible && "rounded-[1px] border-primary bg-background")}
+                            className={cn("absolute", elementDrag ? "pointer-events-none" : "pointer-events-auto", visible && "rounded-[1px] border-primary bg-background")}
                             style={handleStyle(hd, board.w, board.h, visible)}
                             onPointerDown={(e) => {
                               if (e.button !== 0) return
