@@ -3,7 +3,7 @@ import type { MediaEntry, MediaUsage } from '@shared/media'
 import { isPeerId, normalizeGrants, type KnownPeer, type PeerGrants, type PeerRunningItem } from '@shared/peers'
 import { readJson } from '../storage'
 import type { PeerIdentity } from './identity'
-import { forgetPeerAssets, rememberRemoteId } from './remote-index'
+import { forgetPeerAssets, indexRemoteIds, rememberRemoteId } from './remote-index'
 import { peerFetch } from './peer-http'
 import { forgetPeerLists } from './peer-list-cache'
 import { PeerConnection } from './peer-connection'
@@ -102,6 +102,9 @@ export async function peerMediaList(peerId: string): Promise<MediaEntry[]> {
     for (const id of [entry.id, entry.thumb, entry.thumbDark, entry.motionId, entry.designId, entry.slidesId]) {
       if (typeof id === 'string' && id) rememberRemoteId(id, peerId)
     }
+    // The player's own id (`orbit-video://vid_…`) differs from the gallery's (`vdo_…`): without it
+    // the video scheme handler would not know which desktop to ask.
+    if (entry.videoUrl) indexRemoteIds(peerId, entry.videoUrl)
     return { ...entry, path: '' }
   })
 }

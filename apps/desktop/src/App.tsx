@@ -183,9 +183,13 @@ function Layout() {
       // The bucket is the ACTIVE chat's — it is where the panel is pointed now.
       const peers = usePeersStore.getState()
       const remoteBucket = peers.env !== "local" ? (peers.activeByPeer[peers.env] ?? undefined) : undefined
+      // On another desktop with no chat open the visible panel is the orphan bucket: falling back to
+      // the (hidden) local chat would put the tab where nobody sees it.
+      const fallbackBucket =
+        peers.env !== "local" ? remoteBucket : (useSessionStore.getState().activeIds[modeRef.current] ?? undefined)
       const resolved =
         (event.type === "motion" || event.type === "design" || event.type === "slides") && !event.sessionId
-          ? { ...event, sessionId: remoteBucket ?? useSessionStore.getState().activeIds[modeRef.current] ?? undefined }
+          ? { ...event, sessionId: fallbackBucket }
           : event
       store.applyEvent(retargetToVisibleChat(resolved, modeRef.current))
       if (event.type === "ensure") {

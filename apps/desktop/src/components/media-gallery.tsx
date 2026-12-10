@@ -305,7 +305,14 @@ export function MediaGallery() {
             // The absolute URL the peer returns points at its TLS port and cannot be
             // loaded by the renderer; the scheme handler fetches it with the pinned
             // certificate instead.
-            videoUrl: mediaKind(entry) === "video" ? `${VIDEO_SCHEME}://${entry.id}` : entry.videoUrl,
+            // The player's registry is keyed by the id inside the record's own `orbit-video://vid_…`
+            // address, not by the gallery id (`vdo_…`), which that scheme does not know.
+            videoUrl:
+              mediaKind(entry) === "video"
+                ? entry.videoUrl?.startsWith(`${VIDEO_SCHEME}://`)
+                  ? entry.videoUrl
+                  : `${VIDEO_SCHEME}://${entry.id}`
+                : entry.videoUrl,
           })),
         )
         setUsage(disk)

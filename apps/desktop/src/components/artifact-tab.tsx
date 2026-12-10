@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { ArtifactFrame, ArtifactToolbar, IconAction } from "@/src/components/ai/artifact-part"
-import { artifactApi, mediaApi } from "@/src/lib/ipc"
+import { artifactApi, mediaApi, peersApi } from "@/src/lib/ipc"
+import { getActivePeer } from "@/src/lib/env-source"
 import { useSessionStore } from "@/src/stores/session-store"
 import { usePanelStore } from "@/src/stores/panel-store"
 import { useWorkspace } from "@/lib/workspace-context"
@@ -49,6 +50,8 @@ export function ArtifactTab({ artifactId, title }: { artifactId?: string; title:
   const { setMode } = useWorkspace()
   const [entry, setEntry] = useState<MediaEntry | null>(null)
   const [missing, setMissing] = useState(false)
+  /** The paired desktop that owns the piece, or null when it is on this computer. */
+  const [ownerPeer, setOwnerPeer] = useState<string | null>(null)
   const [reloads, setReloads] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -58,10 +61,19 @@ export function ArtifactTab({ artifactId, title }: { artifactId?: string; title:
     let cancelled = false
     // Artifact and document use the same tab: both are served as HTML
     // through orbit-artifact://.
-    void mediaApi.list({ kind: ["artifact", "document"] }).then((entries) => {
+    void (async () => {
+      const local = (await mediaApi.list({ kind: ["artifact", "document"] })).find((e) => e.id === artifactId)
+      if (local) return { found: local, owner: null }
+      // Not on this computer: a piece of the desktop on screen is in THAT machine's registry
+      // (its file is served here by the scheme handler, which asks the same peer).
+      const peer = getActivePeer()
+      if (!peer) return { found: null, owner: null }
+      const remote = (await peersApi.media(peer).catch(() => [])).find((e) => e.id === artifactId)
+      return { found: remote ?? null, owner: remote ? peer : null }
+    })().then(({ found, owner }) => {
       if (cancelled) return
-      const found = entries.find((e) => e.id === artifactId) ?? null
       setEntry(found)
+      setOwnerPeer(owner)
       setMissing(!found)
     })
     return () => {
@@ -110,10 +122,12 @@ export function ArtifactTab({ artifactId, title }: { artifactId?: string; title:
 
   const onDelete = useCallback(async () => {
     if (!artifactId) return
-    await mediaApi.remove([artifactId])
+    // Deletion runs on the machine that owns the file (refused there without `control`).
+    if (ownerPeer) await peersApi.deleteMedia(ownerPeer, artifactId).catch(() => false)
+    else await mediaApi.remove([artifactId])
     setConfirmDelete(false)
     usePanelStore.getState().closeArtifactTabs([artifactId])
-  }, [artifactId])
+  }, [artifactId, ownerPeer])
 
   if (!artifactId || missing) {
     return (
