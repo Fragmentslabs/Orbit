@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { KeyRound, Monitor } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { MacPermissionLines, PermissionLine, computerPermissionsOk, useComputerStatus } from "@/src/components/computer-permissions"
+import { LinuxIssuesNotice, MacPermissionLines, PermissionLine, computerPermissionsOk, useComputerStatus } from "@/src/components/computer-permissions"
 import { SettingNotice } from "@/src/components/settings-row"
 import { useSettingsUi } from "@/src/stores/settings-ui"
 import { completeComputerSetup, useComputerSetup } from "@/src/stores/computer-setup"
@@ -36,16 +36,16 @@ export function ComputerSetupDialog() {
 
         {unavailable ? (
           <SettingNotice tone="warning">{t(`computerSettings.unavailable.${status.reason ?? "platform"}`)}</SettingNotice>
-        ) : windowApi.platform === "win32" ? (
+        ) : windowApi.platform === "win32" || windowApi.platform === "linux" ? (
           <>
             <PermissionLine
               icon={KeyRound}
               label={t("computerSettings.permissions.accessibility")}
-              description={status?.accessibility ? t("computerSettings.windows.ready") : t("computerSettings.windows.down", { reason: status?.notes?.[0] ?? "" })}
+              description={status?.accessibility ? t(`computerSettings.${windowApi.platform}.ready`) : t(`computerSettings.${windowApi.platform}.down`, { reason: windowApi.platform === "linux" ? "" : (status?.notes?.[0] ?? "") })}
               granted={Boolean(status?.accessibility)}
               onOpen={refresh}
             />
-            <SettingNotice>{t("computerSettings.windows.elevated")}</SettingNotice>
+            {windowApi.platform === "linux" ? <LinuxIssuesNotice status={status} refresh={refresh} /> : <SettingNotice>{t("computerSettings.windows.elevated")}</SettingNotice>}
           </>
         ) : (
           <MacPermissionLines status={status} refresh={refresh} withDescriptions />

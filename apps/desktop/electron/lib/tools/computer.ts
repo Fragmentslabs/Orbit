@@ -83,7 +83,7 @@ const ENHANCE_WAIT_MS = 450
  * physical pixels — and Electron's `screen` speaks DIP, which here would only get in the way.
  */
 function scaleFor(frame: [number, number, number, number]): number {
-  if (process.platform === 'win32') return 1
+  if (process.platform !== 'darwin') return 1
   try {
     return screen.getDisplayMatching({ x: frame[0], y: frame[1], width: frame[2], height: frame[3] }).scaleFactor || 1
   } catch {
@@ -130,9 +130,16 @@ const WINDOWS_HINTS: Record<string, string> = {
     'Windows has no permission to grant here: the UI Automation host could not start (e.g. PowerShell in Constrained Language Mode or blocked by policy). Call cu_permissions and tell the user what it says.',
 }
 
+/** On Linux axDenied means AT-SPI is not usable from the host (missing python3-gi bindings or no accessibility bus). */
+const LINUX_HINTS: Record<string, string> = {
+  axDenied:
+    'Linux has no permission to grant here: the AT-SPI host could not start (python3-gi / gir1.2-atspi-2.0 missing, or no accessibility bus). Call cu_permissions and tell the user exactly what it says.',
+  screenDenied: 'The screenshot needs an X11 session with the Gdk bindings. The accessibility tree still works without it; tell the user what cu_permissions reports.',
+}
+
 function errorText(err: unknown): string {
   if (err instanceof ComputerError) {
-    const hint = (process.platform === 'win32' ? WINDOWS_HINTS[err.code] : undefined) ?? ERROR_HINTS[err.code]
+    const hint = (process.platform === 'win32' ? WINDOWS_HINTS[err.code] : process.platform === 'linux' ? LINUX_HINTS[err.code] : undefined) ?? ERROR_HINTS[err.code]
     return `Error (${err.code}): ${err.message}${hint ? `\n${hint}` : ''}`
   }
   return `Error: ${err instanceof Error ? err.message : String(err)}`
@@ -744,7 +751,9 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
 
     cu_permissions: tool({
       description:
-        process.platform === 'win32'
+        process.platform === 'linux'
+          ? 'Shows whether computer use can run on this Linux machine (Linux has no permission prompt; this reports what limits it, e.g. missing AT-SPI bindings, xdotool, or a Wayland session).'
+          : process.platform === 'win32'
           ? 'Shows whether computer use can run on this Windows machine (Windows has no permission prompt; this reports what limits it, e.g. PowerShell policy or apps running as administrator).'
           : 'Shows whether Orbit has the macOS permissions computer use needs (Accessibility for the tree and input; Screen Recording for screenshots). With request: true, asks for Accessibility and opens the Screen Recording pane for the user.',
       inputSchema: z.object({
@@ -752,6 +761,13 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
       }),
       execute: async ({ request }) => {
         const status = await computerStatus()
+        if (process.platform === 'linux') {
+          return [
+            `AT-SPI host: ${status.accessibility ? 'ready' : 'NOT available'}`,
+            ...(status.notes ?? []),
+            'Linux asks for no permission. Wayland-only sessions keep the accessibility tree but lose screenshots and the global pointer/keyboard; privileged prompts (polkit, lock screen) cannot be controlled from Orbit.',
+          ].join('\n')
+        }
         if (process.platform === 'win32') {
           return [
             `UI Automation host: ${status.accessibility ? 'ready' : 'NOT available'}`,

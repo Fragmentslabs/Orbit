@@ -120,7 +120,7 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
   const messageMouse = mode === 'pid' && driver.capabilities().messageMouse
   const keys = (input: string) => parseKeys(input, driver.platform)
   // The "go to the end of the line" shortcut is Cmd on the Mac and Ctrl on Windows.
-  const modKey = driver.platform === 'win32' ? 'ctrl' : 'cmd'
+  const modKey = driver.platform === 'darwin' ? 'cmd' : 'ctrl'
 
   const handle = req.element !== undefined ? registry.element(record, req.element) : null
   const pointAt = (h: ElementHandle | null, x?: number, y?: number): [number, number] => {

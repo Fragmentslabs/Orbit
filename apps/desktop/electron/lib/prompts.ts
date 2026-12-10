@@ -414,8 +414,19 @@ const COMPUTER_INSTRUCTION_WIN = COMPUTER_INSTRUCTION_MAC
   .replace(/- If a tool says a permission is missing[^\n]*/, '- Windows has no permission to grant. If a tool says the UI Automation host is not available, call cu_permissions and tell the user exactly what it reports; do not retry in a loop. Apps running as administrator, the UAC prompt and the lock screen cannot be controlled from Orbit: hand those steps to the user.')
   .replace('(e.g. "shift+cmd+left")', '(e.g. "shift+ctrl+left")')
 
+// Linux: Windows-like keys (ctrl), no permission to ask for, AT-SPI as the only directed path.
+const COMPUTER_INSTRUCTION_LINUX = COMPUTER_INSTRUCTION_MAC
+  .replace("(macOS)", "(Linux)")
+  .replace('Each new app (and each new site in a browser) asks the user for approval.', 'Each new app asks the user for approval. In a browser the approval is per site only when the observation shows a "URL:" line; without it, approving the browser lets you act in EVERY tab, so tell the user before you switch to another site and never open banking, e-mail or other sensitive sites unless asked.')
+  .replace(
+    /- Keyboard: [^\n]*/,
+    '- Keyboard: "type" writes text into the target element (an element index, or the focused one) through accessibility and works in the background. "key" sends shortcuts like "ctrl+s" (the Super key is "super") but needs the global pointer on Linux: it brings the app to the front and presses for real. Prefer set_value / select_text / invoke, which work in the background.',
+  )
+  .replace(/- If a tool says a permission is missing[^\n]*/, '- Linux has no permission to grant. If a tool says the AT-SPI host is not available, call cu_permissions and tell the user exactly what it reports (missing packages, Wayland session); do not retry in a loop. Polkit prompts and the lock screen cannot be controlled from Orbit: hand those steps to the user.')
+  .replace('(e.g. "shift+cmd+left")', '(e.g. "shift+ctrl+left")')
+
 export function computerInstruction(platform: NodeJS.Platform = process.platform): string {
-  return platform === 'win32' ? COMPUTER_INSTRUCTION_WIN : COMPUTER_INSTRUCTION_MAC
+  return platform === 'win32' ? COMPUTER_INSTRUCTION_WIN : platform === 'linux' ? COMPUTER_INSTRUCTION_LINUX : COMPUTER_INSTRUCTION_MAC
 }
 
 // Without the tools, the agent improvised screen control through osascript + System

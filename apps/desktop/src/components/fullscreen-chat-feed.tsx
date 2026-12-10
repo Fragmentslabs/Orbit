@@ -61,7 +61,7 @@ export function FullscreenChatFeed({
         handleLeave()
         onHoverChange?.(false)
       }}
-      className="pointer-events-auto absolute left-0 top-1/2 z-10 flex -translate-y-1/2 items-center"
+      data-cu-panel className="pointer-events-auto absolute left-0 top-1/2 z-10 flex -translate-y-1/2 items-center"
     >
       <div
         className={cn(

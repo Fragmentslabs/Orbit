@@ -68,8 +68,10 @@ export interface KeyCombo {
 
 /** "cmd+shift+t", "return", "ctrl+a ctrl+c" (a space separates a sequence). */
 export function parseKeys(input: string, platform: NodeJS.Platform = process.platform): KeyCombo[] {
-  const codes = platform === 'win32' ? WIN_KEY_CODES : KEY_CODES
-  const modifiers = platform === 'win32' ? WIN_MODIFIERS : MODIFIERS
+  // Linux reuses the Windows codes and flags: the host translates them to X11 key names.
+  const vk = platform === 'win32' || platform === 'linux'
+  const codes = vk ? WIN_KEY_CODES : KEY_CODES
+  const modifiers = vk ? WIN_MODIFIERS : MODIFIERS
   const chords = input.trim().split(/\s+/).filter(Boolean)
   if (!chords.length) throw new ComputerError('badRequest', 'Empty key.')
   return chords.map((chord) => {

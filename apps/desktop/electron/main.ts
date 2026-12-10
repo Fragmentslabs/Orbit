@@ -154,6 +154,7 @@ import {
   setComputerStopHandler,
   stopComputer,
   testComputer,
+  installLinuxDependencies,
 } from './lib/computer'
 import { cancelTasksOf } from './lib/computer/background-task'
 import { savePlanFile, deletePlanFile, readPlanFile } from './lib/plan-file'
@@ -2837,6 +2838,7 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle('computer:status', () => computerStatus())
   ipcMain.handle('computer:test', () => testComputer())
+  ipcMain.handle('computer:install-linux', () => installLinuxDependencies())
   ipcMain.handle('computer:activity', () => getComputerActivity())
   ipcMain.handle('computer:shot', (_event, sessionId: string) => shotView(sessionId))
   ipcMain.handle('computer:focus-app', (_event, sessionId: string) => focusShotApp(sessionId))

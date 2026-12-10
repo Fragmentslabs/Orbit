@@ -4685,9 +4685,32 @@
       "down": "O host de Automação da Interface não subiu: {{reason}}",
       "elevated": "Apps abertos como administrador não podem ser controlados pelo Orbit; o UAC e a tela de bloqueio também não."
     },
+    "linux": {
+      "title": "Linux",
+      "description": "O Linux não pede permissão. O Orbit lê e age nos apps pelo AT-SPI (acessibilidade), com um host Python que fica aberto em segundo plano, e usa o xdotool para o ponteiro global.",
+      "issues": {
+        "atspi": "Instale python3-gi e gir1.2-atspi-2.0 (Debian/Ubuntu: sudo apt install python3-gi gir1.2-atspi-2.0 at-spi2-core).",
+        "bus": "O barramento de acessibilidade não responde: confira se o at-spi2-core está rodando nesta sessão.",
+        "wayland": "Sessão Wayland: só a árvore de acessibilidade funciona. Capturas de tela e o ponteiro/teclado globais exigem uma sessão X11 (Xorg).",
+        "display": "Sem display X11 (DISPLAY não definido): capturas de tela e ponteiro/teclado globais indisponíveis.",
+        "xdotool": "Instale o xdotool para o ponteiro e o teclado globais (sudo apt install xdotool).",
+        "xprop": "Instale o xprop para listar janelas (sudo apt install x11-utils).",
+        "gdk": "Instale o gir1.2-gdk-3.0 para capturas de tela (sudo apt install gir1.2-gdk-3.0)."
+      },
+      "ready": "Pronto: o host AT-SPI está funcionando.",
+      "down": "O host AT-SPI não subiu.",
+      "install": "Instalar",
+      "installing": "Instalando…",
+      "installResult": {
+        "unsupported": "A instalação automática precisa de apt e pkexec; use o comando acima.",
+        "nothing": "Nada a instalar.",
+        "cancelled": "Cancelado.",
+        "failed": "A instalação falhou; rode o comando em um terminal."
+      }
+    },
     "unavailable": {
       "but": "Indisponível na versão da Mac App Store: o sandbox da loja bloqueia acessibilidade e envio de eventos. Use a versão do site.",
-      "platform": "Por enquanto, disponível só no macOS e no Windows."
+      "platform": "Por enquanto, disponível só no macOS, no Windows e no Linux."
     },
     "model": {
       "title": "Modelo do agente de computador",

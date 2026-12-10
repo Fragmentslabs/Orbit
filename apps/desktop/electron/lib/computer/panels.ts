@@ -33,7 +33,8 @@ export function setupComputerPanels(next: PanelsLoader): void {
   ipcMain.on('computer-panels:interactive', (event, over: boolean) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return
     interactive = over
-    win.setIgnoreMouseEvents(!over, { forward: true })
+    // Linux has no `forward` (the hover would never arrive): there the shape does the job.
+    if (process.platform !== 'linux') win.setIgnoreMouseEvents(!over, { forward: true })
     // Left the panel: if Orbit gained focus meanwhile, now it hides.
     if (!over) refresh()
   })
@@ -46,6 +47,12 @@ export function setupComputerPanels(next: PanelsLoader): void {
     win.setFocusable(wants)
     if (wants) win.focus()
     else win.blur()
+  })
+  // Linux: the window only exists where the panels are. The renderer measures them and sends
+  // the rectangles; everything else lets the click through to the app underneath.
+  ipcMain.on('computer-panels:shape', (event, rects: { x: number; y: number; width: number; height: number }[]) => {
+    if (process.platform !== 'linux' || !win || win.isDestroyed() || event.sender !== win.webContents) return
+    win.setShape(Array.isArray(rects) ? rects.map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) })) : [])
   })
   // Focus between Orbit windows: the blur arrives before the focus of the next one, so
   // the decision waits a moment to avoid a flash when switching windows.
@@ -72,14 +79,15 @@ export function setComputerPanelsSession(next: string | null): void {
 }
 
 function refresh(): void {
+  const current = sessionId
   // With the mouse over a panel, it does not go away: if the click still activates
   // Orbit, the panel cannot disappear under the cursor.
-  if (sessionId && interactive && win && !win.isDestroyed() && win.isVisible()) return
-  if (!sessionId || orbitFocused() || !loader) {
+  if (current && interactive && win && !win.isDestroyed() && win.isVisible()) return
+  if (!current || orbitFocused() || !loader) {
     hide()
     return
   }
-  show(sessionId)
+  show(current)
 }
 
 function show(id: string): void {
@@ -111,7 +119,8 @@ function show(id: string): void {
   // Below the "Orbit is controlling" band (screen-saver), above the apps.
   win.setAlwaysOnTop(true, 'floating')
   floatAboveFullScreen(win)
-  win.setIgnoreMouseEvents(true, { forward: true })
+  if (process.platform === 'linux') win.setShape([])
+  else win.setIgnoreMouseEvents(true, { forward: true })
   win.once('ready-to-show', () => {
     if (win && !win.isDestroyed() && sessionId) win.showInactive()
   })

@@ -3,6 +3,7 @@ import { floatAboveFullScreen } from '../float-above-fullscreen'
 import { computerStopShortcut, type ComputerActivity, type ComputerEvent } from '@shared/computer'
 import { getAppSettings } from '../app-settings'
 import { tNow } from '../i18n'
+import { reply as answerAsk } from '../ask-broker'
 import { disposeComputerPanels, setComputerPanelsSession } from './panels'
 import { finishOrphanRecording, disposeRecordings } from './recording'
 import { forgetShots } from './shots'
@@ -29,7 +30,7 @@ const IDLE_MS = 5 * 60_000
  * system does not let it be registered) and Win+. is the emoji panel, so the shortcut
  * does not collide with any system one.
  */
-export const PANIC_SHORTCUTS = process.platform === 'win32' ? ['Control+Shift+.'] : ['CommandOrControl+Shift+.', 'CommandOrControl+Shift+Escape']
+export const PANIC_SHORTCUTS = process.platform !== 'darwin' ? ['Control+Shift+.'] : ['CommandOrControl+Shift+.', 'CommandOrControl+Shift+Escape']
 
 interface Live {
   activity: ComputerActivity
@@ -102,6 +103,26 @@ export function markOverlaySession(sessionId: string): void {
   overlaySessions.add(sessionId)
 }
 
+/** The user is watching this conversation act (band on screen / shortcut panel): no native banners for it. */
+export function isComputerWatched(sessionId: string): boolean {
+  return live.has(sessionId) || overlaySessions.has(sessionId)
+}
+
+/** Permission request shown in the band, under the "controlling" line. */
+interface BandAsk {
+  requestId: string
+  title: string
+  critical: boolean
+  alwaysAsk: boolean
+}
+let bandAsk: BandAsk | null = null
+
+export function setComputerBandAsk(next: BandAsk | null): void {
+  bandAsk = next
+  if (live.size === 0 && !bandAsk) hideOverlay()
+  else showOverlay()
+}
+
 /**
  * One conversation controls at a time. Two acting together — the chat on one task and
  * the shortcut on another — clicked on top of each other, and each read the other's
@@ -170,7 +191,8 @@ export function endActivity(sessionId: string): void {
   if (current) broadcast({ type: 'idle', sessionId })
   if (live.size === 0) {
     releaseShortcut()
-    hideOverlay()
+    if (bandAsk) showOverlay()
+    else hideOverlay()
     setComputerPanelsSession(null)
   } else {
     showOverlay()
@@ -215,8 +237,11 @@ const STOP_URL = 'orbit-computer://stop'
 /** Breathing room around the band so the yellow ring and the shadow fit in the window. */
 const OVERLAY_PAD_X = 12
 const OVERLAY_HEIGHT = 52
+/** Extra height of the permission row under the band */
+const OVERLAY_ASK_HEIGHT = 44
+const ASK_URL = 'orbit-computer://ask/'
 
-function overlayHtml(text: string, stop: string, shortcut: string): string {
+function overlayHtml(text: string | null, stop: string, shortcut: string, ask: (BandAsk & { allow: string; chat: string; deny: string }) | null): string {
   const esc = (value: string) => value.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c] ?? c)
   // Orbit primary yellow (--primary of the dark theme). The body fills the
   // whole window: at content height, its overflow:hidden cut the
@@ -231,9 +256,26 @@ background:rgba(16,16,20,.86);color:#fff;box-shadow:0 0 0 2px oklch(0.795 0.184 
 .stop{display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border-radius:999px;background:oklch(0.852 0.199 91.936);color:oklch(0.421 0.095 57.708);text-decoration:none;cursor:pointer}
 .stop:hover{background:oklch(0.795 0.184 86.047)}
 .sq{width:7px;height:7px;border-radius:1.5px;background:currentColor}
+.wrap{display:flex;flex-direction:column;align-items:center;gap:6px}
+.ask{width:max-content;max-width:96vw;display:flex;gap:8px;align-items:center;padding:4px 4px 4px 14px;border-radius:999px;background:rgba(16,16,20,.92);color:#fff;box-shadow:0 0 0 2px oklch(0.795 0.184 86.047),0 4px 12px rgba(0,0,0,.3)}
+.ask.crit{box-shadow:0 0 0 2px #ef4444,0 4px 12px rgba(0,0,0,.3)}
+.ask .q{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.ask a{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;text-decoration:none;cursor:pointer;color:#fff;background:rgba(255,255,255,.14)}
+.ask a:hover{background:rgba(255,255,255,.26)}
+.ask a.yes{background:oklch(0.852 0.199 91.936);color:oklch(0.421 0.095 57.708)}
+.ask a.yes:hover{background:oklch(0.795 0.184 86.047)}
 kbd{font:600 10px -apple-system,system-ui,sans-serif;opacity:.7}
-</style></head><body><div class="bar"><span class="dot"></span><span>${esc(text)}</span>
-<a class="stop" href="${STOP_URL}" draggable="false"><span class="sq"></span>${esc(stop)}<kbd>${esc(shortcut)}</kbd></a></div></body></html>`
+</style></head><body><div class="wrap">${
+    text === null
+      ? ''
+      : `<div class="bar"><span class="dot"></span><span>${esc(text)}</span>
+<a class="stop" href="${STOP_URL}" draggable="false"><span class="sq"></span>${esc(stop)}<kbd>${esc(shortcut)}</kbd></a></div>`
+  }${
+    ask
+      ? `<div class="ask${ask.critical ? ' crit' : ''}"><span class="q" title="${esc(ask.title)}">${esc(ask.title)}</span>
+<a href="${ASK_URL}deny" draggable="false">${esc(ask.deny)}</a>${ask.alwaysAsk ? '' : `<a href="${ASK_URL}always_chat" draggable="false">${esc(ask.chat)}</a>`}<a class="yes" href="${ASK_URL}allow" draggable="false">${esc(ask.allow)}</a></div>`
+      : ''
+  }</div></body></html>`
 }
 
 /**
@@ -246,8 +288,10 @@ kbd{font:600 10px -apple-system,system-ui,sans-serif;opacity:.7}
 function showOverlay(): void {
   const apps = [...new Set([...live.values()].map((l) => l.activity.app))].join(', ')
   // In the global pointer the agent uses the REAL mouse: the band warns the person
-  // not to fight for the cursor (the mix showed up in the recording).
-  const text = tNow(getAppSettings().computer.pointer === 'global' ? 'computer.overlayGlobal' : 'computer.overlay', { apps })
+  // not to fight for the cursor (the mix showed up in the recording). Before the first action
+  // there is only the permission row.
+  const text = live.size === 0 ? null : tNow(getAppSettings().computer.pointer === 'global' ? 'computer.overlayGlobal' : 'computer.overlay', { apps })
+  if (text === null && !bandAsk) return
   if (!overlay || overlay.isDestroyed()) {
     const area = screen.getPrimaryDisplay().workArea
     const width = Math.min(720, area.width)
@@ -255,7 +299,7 @@ function showOverlay(): void {
       x: Math.round(area.x + (area.width - width) / 2),
       y: area.y,
       width,
-      height: OVERLAY_HEIGHT,
+      height: overlayHeight(),
       ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
       frame: false,
       transparent: true,
@@ -274,6 +318,10 @@ function showOverlay(): void {
     overlay.webContents.on('will-navigate', (event, url) => {
       event.preventDefault()
       if (url.startsWith(STOP_URL)) stopComputer()
+      else if (url.startsWith(ASK_URL) && bandAsk) {
+        const value = url.slice(ASK_URL.length)
+        if (value === 'allow' || value === 'always_chat' || value === 'deny') answerAsk(bandAsk.requestId, value)
+      }
     })
     overlay.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     overlay.on('closed', () => {
@@ -282,11 +330,12 @@ function showOverlay(): void {
     })
   }
   // Reloading on every action would make the band blink: only when the text changes.
-  if (text === overlayText) return
-  overlayText = text
+  const key = `${text}|${bandAsk?.requestId ?? ''}`
+  if (key === overlayText) return
+  overlayText = key
   const target = overlay
   void target
-    .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(overlayHtml(text, tNow('computer.overlayStop'), computerStopShortcut(process.platform)))}`)
+    .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(overlayHtml(text, tNow('computer.overlayStop'), computerStopShortcut(process.platform), bandAsk ? { ...bandAsk, allow: tNow('computer.askAllow'), chat: tNow('computer.askChat'), deny: tNow('computer.askDeny') } : null))}`)
     .then(() => fitOverlay(target))
     .then(() => {
       if (!target.isDestroyed() && !target.isVisible()) target.showInactive()
@@ -298,12 +347,16 @@ function showOverlay(): void {
 async function fitOverlay(target: BrowserWindow): Promise<void> {
   if (target.isDestroyed()) return
   const width = (await target.webContents
-    .executeJavaScript('Math.ceil(document.querySelector(".bar").getBoundingClientRect().width)')
+    .executeJavaScript('Math.ceil(Math.max(...[...document.querySelectorAll(".bar,.ask")].map((e) => e.getBoundingClientRect().width)))')
     .catch(() => null)) as number | null
   if (!width || target.isDestroyed()) return
   const area = screen.getPrimaryDisplay().workArea
   const w = Math.min(area.width, width + OVERLAY_PAD_X * 2)
-  target.setBounds({ x: Math.round(area.x + (area.width - w) / 2), y: area.y, width: w, height: OVERLAY_HEIGHT })
+  target.setBounds({ x: Math.round(area.x + (area.width - w) / 2), y: area.y, width: w, height: overlayHeight() })
+}
+
+function overlayHeight(): number {
+  return (live.size === 0 ? 0 : OVERLAY_HEIGHT) + (bandAsk ? OVERLAY_ASK_HEIGHT : 0) || OVERLAY_HEIGHT
 }
 
 function hideOverlay(): void {

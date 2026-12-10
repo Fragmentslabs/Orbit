@@ -4659,9 +4659,32 @@
       "down": "The UI Automation host did not start: {{reason}}",
       "elevated": "Apps running as administrator cannot be controlled by Orbit; neither can the UAC prompt or the lock screen."
     },
+    "linux": {
+      "title": "Linux",
+      "description": "Linux asks for no permission. Orbit reads and acts on apps through AT-SPI (accessibility) with a Python host that stays open in the background, and uses xdotool for the global pointer.",
+      "issues": {
+        "atspi": "Install python3-gi and gir1.2-atspi-2.0 (Debian/Ubuntu: sudo apt install python3-gi gir1.2-atspi-2.0 at-spi2-core).",
+        "bus": "The accessibility bus is not reachable: check that at-spi2-core is running in this session.",
+        "wayland": "Wayland session: only the accessibility tree works. Screenshots and the global pointer/keyboard need an X11 (Xorg) session.",
+        "display": "No X11 display (DISPLAY is not set): screenshots and the global pointer/keyboard are unavailable.",
+        "xdotool": "Install xdotool for the global pointer and keyboard (sudo apt install xdotool).",
+        "xprop": "Install xprop to list windows (sudo apt install x11-utils).",
+        "gdk": "Install gir1.2-gdk-3.0 for screenshots (sudo apt install gir1.2-gdk-3.0)."
+      },
+      "ready": "Ready: the AT-SPI host is working.",
+      "down": "The AT-SPI host did not start.",
+      "install": "Install",
+      "installing": "Installing…",
+      "installResult": {
+        "unsupported": "Automatic install needs apt and pkexec; use the command above.",
+        "nothing": "Nothing to install.",
+        "cancelled": "Cancelled.",
+        "failed": "The install failed; run the command in a terminal."
+      }
+    },
     "unavailable": {
       "but": "Unavailable in the Mac App Store version: the store sandbox blocks accessibility and event posting. Use the version from the website.",
-      "platform": "For now, available on macOS and Windows only."
+      "platform": "For now, available on macOS, Windows and Linux only."
     },
     "model": {
       "title": "Computer agent model",

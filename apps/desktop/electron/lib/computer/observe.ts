@@ -172,7 +172,7 @@ export async function observe(
   const lines: string[] = []
   lines.push(`App: ${app.name} (${app.bundleId ?? 'no bundle id'}, pid ${app.pid})${app.active ? '' : ' — in the background'}`)
   lines.push(
-    `Window ${win.id}: ${title ? `"${title}"` : '(untitled)'} — ${Math.round(win.frame[2])}×${Math.round(win.frame[3])} ${driver.platform === 'win32' ? 'px' : 'pt'} at (${Math.round(win.frame[0])}, ${Math.round(win.frame[1])})`,
+    `Window ${win.id}: ${title ? `"${title}"` : '(untitled)'} — ${Math.round(win.frame[2])}×${Math.round(win.frame[3])} ${driver.platform === 'darwin' ? 'pt' : 'px'} at (${Math.round(win.frame[0])}, ${Math.round(win.frame[1])})`,
   )
   lines.push(
     image

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { PersonStanding, ScanEye, type LucideIcon } from "lucide-react"
-import type { ComputerStatus } from "@shared/computer"
+import type { ComputerInstallResult, ComputerStatus } from "@shared/computer"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -112,5 +112,33 @@ export function MacPermissionLines({
         status?.dev && <SettingNotice>{t("computerSettings.permissions.dev")}</SettingNotice>
       )}
     </>
+  )
+}
+
+/** Linux: what is missing (translated) and, when apt can fix it, the install button (the system asks for the password). */
+export function LinuxIssuesNotice({ status, refresh }: { status: ComputerStatus | null; refresh: () => void }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<"idle" | "busy" | ComputerInstallResult["reason"]>("idle")
+  const issues = status?.issues ?? []
+  if (!issues.length) return null
+  const installable = issues.some((code) => ["atspi", "bus", "xdotool", "xprop", "gdk"].includes(code))
+  const install = async () => {
+    setState("busy")
+    const result = await computerApi.installLinux().catch(() => ({ ok: false, reason: "failed" as const }))
+    setState(result.ok ? "idle" : result.reason)
+    refresh()
+  }
+  return (
+    <SettingNotice tone="warning">
+      <span className="block">{issues.map((code) => t(`computerSettings.linux.issues.${code}`)).join(" ")}</span>
+      {installable && (
+        <span className="mt-2 flex items-center gap-2">
+          <Button size="sm" variant="outline" disabled={state === "busy"} onClick={() => void install()}>
+            {state === "busy" ? t("computerSettings.linux.installing") : t("computerSettings.linux.install")}
+          </Button>
+          {state !== "idle" && state !== "busy" && state !== null && <span className="text-[11px]">{t(`computerSettings.linux.installResult.${state}`)}</span>}
+        </span>
+      )}
+    </SettingNotice>
   )
 }

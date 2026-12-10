@@ -59,6 +59,32 @@ const DENIED_WIN_PACKAGES = [
   'agilebits.1password',
 ]
 
+/**
+ * Linux: lowercase WM_CLASS / executable of password vaults and the privileged system
+ * prompts (polkit agent, keyring, settings). Matched against the bundle id and the exe.
+ */
+const DENIED_LINUX_IDS = new Set([
+  '1password',
+  'bitwarden',
+  'keepassxc',
+  'keepass2',
+  'enpass',
+  'nordpass',
+  'seahorse',
+  'org.gnome.seahorse.application',
+  'gnome-keyring-prompt',
+  'gcr-prompter',
+  'polkit-gnome-authentication-agent-1',
+  'polkit-kde-authentication-agent-1',
+  'lxqt-policykit-agent',
+  'gnome-control-center',
+  'org.gnome.settings',
+  'systemsettings',
+  'kcmshell5',
+  'kcmshell6',
+  'gnome-initial-setup',
+])
+
 /** Names the model may send instead of the bundle id. */
 const DENIED_NAMES = [
   /1password/i,
@@ -72,6 +98,11 @@ const DENIED_NAMES = [
   /ajustes do sistema/i,
   /prefer[eê]ncias do sistema/i,
   /keepass/i,
+  /seahorse/i,
+  /passwords and keys/i,
+  /senhas e chaves/i,
+  /authentication required/i,
+  /autentica[cç][aã]o necess[aá]ria/i,
   /windows security/i,
   /seguran[cç]a do windows/i,
   /windows defender/i,
@@ -109,6 +140,18 @@ export const BROWSER_BUNDLES = new Set([
   'firefox.exe',
   'arc.exe',
   'chromium.exe',
+  // Linux: lowercase WM_CLASS (the lookup lowercases the id).
+  'firefox',
+  'navigator',
+  'brave-browser',
+  'google-chrome',
+  'chromium',
+  'chromium-browser',
+  'microsoft-edge',
+  'vivaldi-stable',
+  'opera',
+  'librewolf',
+  'zen',
 ])
 
 /** Is the id a browser's? (on Windows the exe arrives in any case) */
@@ -133,6 +176,7 @@ export const CHROMIUM_BROWSERS = new Set([
 
 function deniedWindowsId(id: string): boolean {
   const lower = id.trim().toLowerCase()
+  if (DENIED_LINUX_IDS.has(lower)) return true
   if (DENIED_WIN_EXES.has(lower) || DENIED_WIN_EXES.has(`${lower}.exe`)) return true
   return DENIED_WIN_PACKAGES.some((prefix) => lower.startsWith(prefix))
 }

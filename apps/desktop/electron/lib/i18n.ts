@@ -454,6 +454,18 @@ export const MESSAGES = {
     'pt-BR': 'Orbit está usando o seu mouse em {{apps}} — não mexa',
     en: 'Orbit is using your mouse in {{apps}} — hands off',
   },
+  'computer.askAllow': {
+    'pt-BR': 'Permitir',
+    en: 'Allow',
+  },
+  'computer.askChat': {
+    'pt-BR': 'Neste chat',
+    en: 'This chat',
+  },
+  'computer.askDeny': {
+    'pt-BR': 'Negar',
+    en: 'Deny',
+  },
   'computer.overlayStop': {
     'pt-BR': 'Parar',
     en: 'Stop',

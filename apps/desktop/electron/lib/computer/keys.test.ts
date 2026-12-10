@@ -7,28 +7,28 @@ const CTRL = 0x40000
 
 describe('parseKeys', () => {
   it('shortcut with modifiers', () => {
-    expect(parseKeys('cmd+shift+t')).toEqual([{ code: 17, flags: CMD | SHIFT }])
-    expect(parseKeys('Cmd+S')).toEqual([{ code: 1, flags: CMD }])
+    expect(parseKeys('cmd+shift+t', 'darwin')).toEqual([{ code: 17, flags: CMD | SHIFT }])
+    expect(parseKeys('Cmd+S', 'darwin')).toEqual([{ code: 1, flags: CMD }])
   })
 
   it('named keys and synonyms', () => {
-    expect(parseKeys('return')).toEqual([{ code: 36, flags: 0 }])
-    expect(parseKeys('ArrowDown')).toEqual([{ code: 125, flags: 0 }])
-    expect(parseKeys('esc')).toEqual([{ code: 53, flags: 0 }])
+    expect(parseKeys('return', 'darwin')).toEqual([{ code: 36, flags: 0 }])
+    expect(parseKeys('ArrowDown', 'darwin')).toEqual([{ code: 125, flags: 0 }])
+    expect(parseKeys('esc', 'darwin')).toEqual([{ code: 53, flags: 0 }])
   })
 
   it('a space separates a sequence', () => {
-    expect(parseKeys('ctrl+a ctrl+c')).toEqual([
+    expect(parseKeys('ctrl+a ctrl+c', 'darwin')).toEqual([
       { code: 0, flags: CTRL },
       { code: 8, flags: CTRL },
     ])
   })
 
   it('refuses what is not a key — text goes through type', () => {
-    expect(() => parseKeys('olá')).toThrow(/Unknown key/)
-    expect(() => parseKeys('cmd+shift')).toThrow(/only modifiers/)
-    expect(() => parseKeys('a+b')).toThrow(/more than one/)
-    expect(() => parseKeys('  ')).toThrow(/Empty/)
+    expect(() => parseKeys('olá', 'darwin')).toThrow(/Unknown key/)
+    expect(() => parseKeys('cmd+shift', 'darwin')).toThrow(/only modifiers/)
+    expect(() => parseKeys('a+b', 'darwin')).toThrow(/more than one/)
+    expect(() => parseKeys('  ', 'darwin')).toThrow(/Empty/)
   })
 })
 
@@ -49,5 +49,12 @@ describe('parseKeys no Windows', () => {
 
   it('macOS keeps its own codes', () => {
     expect(parseKeys('cmd+s', 'darwin')).toEqual([{ code: 1, flags: 0x100000 }])
+  })
+})
+
+describe('parseKeys on linux', () => {
+  it('uses the virtual-key codes and maps cmd to ctrl', () => {
+    expect(parseKeys('cmd+s', 'linux')).toEqual(parseKeys('ctrl+s', 'win32'))
+    expect(parseKeys('super+return', 'linux')).toEqual([{ code: 0x0d, flags: 8 }])
   })
 })

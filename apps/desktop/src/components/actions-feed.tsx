@@ -85,7 +85,7 @@ export function ActionsFeed({
         handleLeave()
         onHoverChange?.(false)
       }}
-      className="pointer-events-auto absolute right-0 top-1/2 z-30 flex -translate-y-1/2 items-center"
+      data-cu-panel className="pointer-events-auto absolute right-0 top-1/2 z-30 flex -translate-y-1/2 items-center"
     >
       <div
         className={cn(

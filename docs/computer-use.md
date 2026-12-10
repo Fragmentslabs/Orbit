@@ -6,7 +6,7 @@ scroll, drag). All in TypeScript inside `electron/lib`, with no compiled binary,
 native addon or external MCP. The only piece outside TS is the JXA bridge,
 a script that macOS itself runs.
 
-v1 is **macOS only** and stays **off in the Mac App Store**, because the store's
+v1 was **macOS only** (Windows: [computer-use-windows.md](computer-use-windows.md); Linux: [computer-use-linux.md](computer-use-linux.md)) and stays **off in the Mac App Store**, because the store's
 sandbox blocks accessibility and event injection. Windows and Linux will have their own
 plans (see "Outside v1").
 

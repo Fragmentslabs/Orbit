@@ -29,7 +29,7 @@ import { normalizeAppSettings, type AppSettings } from "@shared/app-settings"
 import { AGENT_SHARE_CHANNELS, type AgentExportResult, type AgentImportConfirmResult, type AgentImportPreviewResult } from "@shared/agent-share"
 import { AGENT_CHANNELS, type AgentDefinition, type AgentGenerationResult, type AgentInput, type AgentsSnapshot, type BuiltinOverride } from "@shared/agents"
 import { ARTIFACT_CHATS_CHANNELS, type ArtifactChats, type ArtifactChatsEvent, type ArtifactRef } from "@shared/artifacts"
-import type { ComputerActivity, ComputerEvent, ComputerShot, ComputerStatus, ComputerTestResult } from "@shared/computer"
+import type { ComputerActivity, ComputerEvent, ComputerInstallResult, ComputerShot, ComputerStatus, ComputerTestResult } from "@shared/computer"
 import type { AppPreferences, ChatModeKey, MessageQueueOp, MessageQueueSnapshot, ModelReasoningPref, ReasoningPrefsMap, SessionModeOverrides, SessionPrefsSnapshot, SessionStateResponse, WorkerConfigSnapshot } from "@shared/companion"
 import type { CreateWorktreeResult, WorktreeList, ValidateWorktreesFolder } from "@shared/worktrees"
 import type { McpConfig, McpGenerationResult, McpServerStatus } from "@shared/mcp"
@@ -219,6 +219,8 @@ export const appSettingsApi = {
 export const computerApi = {
   status: () => window.ipcRenderer.invoke("computer:status") as Promise<ComputerStatus>,
   test: () => window.ipcRenderer.invoke("computer:test") as Promise<ComputerTestResult>,
+  /** Linux: installs the missing packages with apt through pkexec (the system asks for the password) */
+  installLinux: () => window.ipcRenderer.invoke("computer:install-linux") as Promise<ComputerInstallResult>,
   /** Last screenshot of the conversation with the marker of the last action (main memory only) */
   shot: (sessionId: string) => window.ipcRenderer.invoke("computer:shot", sessionId) as Promise<ComputerShot | null>,
   /** Brings the thumbnail's app to the front (the chip popover's button) */

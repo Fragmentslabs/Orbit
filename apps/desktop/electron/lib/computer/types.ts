@@ -155,7 +155,7 @@ export interface ComputerDriver {
   readonly platform: NodeJS.Platform
   capabilities(): Capabilities
   /** `notes`: what else limits the control on this machine (Windows: CLM, integrity) */
-  perms(signal?: AbortSignal): Promise<{ accessibility: boolean; notes?: string[] }>
+  perms(signal?: AbortSignal): Promise<{ accessibility: boolean; notes?: string[]; issues?: string[] }>
   /** Asks for Screen Recording through CGRequestScreenCaptureAccess (system dialog) */
   requestScreen(): Promise<{ before: boolean; granted: boolean }>
   apps(signal?: AbortSignal): Promise<AppsSnapshot>

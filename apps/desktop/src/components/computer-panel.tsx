@@ -9,7 +9,7 @@ import { ModelField } from "@/src/components/model-field"
 import { SettingNotice, SettingRow, SettingSegment, SettingSelect, SettingSwitch, SettingsPage, SettingsSection } from "@/src/components/settings-row"
 import { computerApi, windowApi } from "@/src/lib/ipc"
 import { useAppSettings } from "@/src/stores/app-settings"
-import { MacPermissionLines, PermissionBadge, useComputerStatus } from "@/src/components/computer-permissions"
+import { LinuxIssuesNotice, MacPermissionLines, PermissionBadge, useComputerStatus } from "@/src/components/computer-permissions"
 import { Truncate } from "@/components/ui/truncated-text"
 
 /** Preferences → Computer: the general switch, the pointer and the macOS permissions (on Windows, the state of the UI Automation host). */
@@ -82,16 +82,16 @@ export function ComputerPanel() {
           />
         </SettingsSection>
 
-        {windowApi.platform === "win32" ? (
-          <SettingsSection title={t("computerSettings.windows.title")} description={t("computerSettings.windows.description")}>
+        {windowApi.platform === "win32" || windowApi.platform === "linux" ? (
+          <SettingsSection title={t(`computerSettings.${windowApi.platform}.title`)} description={t(`computerSettings.${windowApi.platform}.description`)}>
             <SettingRow
               icon={KeyRound}
               title={t("computerSettings.permissions.accessibility")}
-              description={status?.accessibility ? t("computerSettings.windows.ready") : t("computerSettings.windows.down", { reason: status?.notes?.[0] ?? "" })}
+              description={status?.accessibility ? t(`computerSettings.${windowApi.platform}.ready`) : t(`computerSettings.${windowApi.platform}.down`, { reason: windowApi.platform === "linux" ? "" : (status?.notes?.[0] ?? "") })}
             >
               <PermissionBadge granted={Boolean(status?.accessibility)} />
             </SettingRow>
-            <SettingNotice>{t("computerSettings.windows.elevated")}</SettingNotice>
+            {windowApi.platform === "linux" ? <LinuxIssuesNotice status={status} refresh={refresh} /> : <SettingNotice>{t("computerSettings.windows.elevated")}</SettingNotice>}
           </SettingsSection>
         ) : (
           <SettingsSection title={t("computerSettings.permissions.title")} description={t("computerSettings.permissions.description")}>

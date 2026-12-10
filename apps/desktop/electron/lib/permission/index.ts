@@ -8,6 +8,8 @@ import { approvalCount, forgetApprovals, noteApproval, SUGGEST_AFTER } from './l
 import { assess, isForbidden } from './rules'
 import { checkTrust, addTrust } from './trust-rules'
 
+const isComputerTool = (name: string) => name.startsWith('cu_') || name === 'computer_task'
+
 export const denialReasons = new Map<string, string>()
 
 export function takeDenialReason(toolCallId: string): string | undefined {
@@ -87,6 +89,15 @@ export function createToolApproval(
     const isWorker = !!parentSessionId
     const target = isWorker ? parentSessionId! : sessionId
 
+    // Computer Use acts on OTHER apps: the request also appears in the "controlling" band at the
+    // top of the screen, so the user answers without going back to Orbit.
+    const onScreen = isComputerTool(toolCall.toolName) && !isWorker
+    if (onScreen) {
+      void import('../computer/session').then((m) =>
+        m.setComputerBandAsk({ requestId, title: assessment.claim.title, critical: assessment.claim.critical === true, alwaysAsk: assessment.alwaysAsk === true }),
+      )
+    }
+
     try {
       const reply = await dispatchAsk<PermissionDecision>(
         target,
@@ -164,6 +175,7 @@ export function createToolApproval(
       denialReasons.set(toolCall.toolCallId, 'Permission request canceled.')
       return { type: 'denied' as const, reason: 'The permission request was canceled.' }
     } finally {
+      if (onScreen) void import('../computer/session').then((m) => m.setComputerBandAsk(null))
       broadcastChatEvent({ type: 'ask:done', sessionId: target, requestId })
     }
   }

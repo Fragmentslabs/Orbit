@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { app, desktopCapturer, shell, systemPreferences } from 'electron'
-import type { ComputerStatus, ComputerTestResult } from '@shared/computer'
+import type { ComputerInstallResult, ComputerStatus, ComputerTestResult } from '@shared/computer'
+import { createLinuxDriver, disposeLinuxHost } from './drivers/linux'
 import { createMacosDriver } from './drivers/macos'
 import { createWindowsDriver, disposeWindowsHost } from './drivers/windows'
 import { computerRegistry } from './registry'
@@ -10,8 +11,8 @@ import { shotView } from './shots'
 import { ComputerError, type ComputerDriver } from './types'
 
 /**
- * Facade of Computer Use. There is a driver for macOS and one for Windows (see
- * docs/computer-use-windows.md) and it is turned off in the Mac App Store: the sandbox
+ * Facade of Computer Use. There is a driver for macOS, one for Windows and one for Linux
+ * (see docs/computer-use-windows.md and docs/computer-use-linux.md) and it is turned off in the Mac App Store: the sandbox
  * there blocks accessibility and event injection, and announcing a tool that does not
  * work is worse than not having it.
  */
@@ -22,7 +23,7 @@ let driver: ComputerDriver | null = null
 
 export function computerSupport(): { available: boolean; reason: ComputerStatus['reason'] } {
   if (process.mas) return { available: false, reason: 'mas' }
-  if (process.platform !== 'darwin' && process.platform !== 'win32') return { available: false, reason: 'platform' }
+  if (process.platform !== 'darwin' && process.platform !== 'win32' && process.platform !== 'linux') return { available: false, reason: 'platform' }
   return { available: true, reason: null }
 }
 
@@ -33,7 +34,7 @@ export function isComputerAvailable(): boolean {
 export function getComputerDriver(): ComputerDriver {
   if (!driver) {
     if (!isComputerAvailable()) throw new ComputerError('unavailable', 'Computer use is not available on this platform.')
-    driver = process.platform === 'win32' ? createWindowsDriver() : createMacosDriver()
+    driver = process.platform === 'win32' ? createWindowsDriver() : process.platform === 'linux' ? createLinuxDriver() : createMacosDriver()
     const d = driver
     setComputerRestoreHandler((pids) => d.restore(pids))
   }
@@ -80,14 +81,15 @@ export async function computerStatus(): Promise<ComputerStatus> {
     responsible: null,
   }
   if (!support.available) return base
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' || process.platform === 'linux') {
     // Without TCC: "accessibility" says whether the UI Automation host starts, and the notes
-    // say what else limits it (restricted PowerShell, Orbit without administrator).
+    // say what else limits it (Windows: restricted PowerShell; Linux: missing AT-SPI bindings, Wayland).
     base.screen = 'granted'
     try {
       const perms = await getComputerDriver().perms()
       base.accessibility = perms.accessibility
       base.notes = perms.notes
+      base.issues = perms.issues
     } catch (err) {
       base.accessibility = false
       base.notes = [err instanceof Error ? err.message : String(err)]
@@ -111,8 +113,8 @@ export async function computerStatus(): Promise<ComputerStatus> {
 /** Asks for the Accessibility permission (macOS opens its own dialog). */
 export function requestAccessibility(): boolean {
   if (!isComputerAvailable()) return false
-  // Windows has no permission to ask for (UIA does not ask for authorization).
-  if (process.platform === 'win32') return true
+  // Windows (UIA) and Linux (AT-SPI) have no permission to ask for.
+  if (process.platform !== 'darwin') return true
   return systemPreferences.isTrustedAccessibilityClient(true)
 }
 
@@ -148,7 +150,7 @@ export async function testComputer(): Promise<ComputerTestResult> {
     const perms = await d.perms()
     if (!perms.accessibility) {
       // On Windows the reason is in the host notes (restricted PowerShell etc.).
-      return { ok: false, ms: Date.now() - started, message: (process.platform === 'win32' && perms.notes?.[0]) || 'axDenied' }
+      return { ok: false, ms: Date.now() - started, message: (process.platform !== 'darwin' && perms.notes?.[0]) || 'axDenied' }
     }
     const snapshot = await d.apps()
     const front = snapshot.apps.find((a) => a.active && a.pid !== process.pid) ?? snapshot.apps.find((a) => a.pid !== process.pid)
@@ -180,9 +182,43 @@ export async function focusShotApp(sessionId: string): Promise<boolean> {
   }
 }
 
+/** Fixed allowlist: the issue code decides the packages, no text from the host or the user reaches the command. */
+const APT_PACKAGES: Record<string, string[]> = {
+  atspi: ['python3-gi', 'gir1.2-atspi-2.0', 'at-spi2-core'],
+  bus: ['at-spi2-core'],
+  xdotool: ['xdotool'],
+  xprop: ['x11-utils'],
+  gdk: ['python3-gi', 'gir1.2-gdk-3.0'],
+}
+
+/**
+ * Linux, on the user's click: installs what the status says is missing with
+ * `pkexec apt-get install` — the system asks for the password in its own dialog, Orbit never
+ * sees it. Only apt (Debian/Ubuntu and derivatives); other distros keep the manual command.
+ */
+export async function installLinuxDependencies(): Promise<ComputerInstallResult> {
+  if (process.platform !== 'linux') return { ok: false, reason: 'unsupported' }
+  const [apt, pkexec] = await Promise.all([run('which', ['apt-get']).catch(() => null), run('which', ['pkexec']).catch(() => null)])
+  if (!apt || !pkexec) return { ok: false, reason: 'unsupported' }
+  const perms = await getComputerDriver().perms().catch(() => null)
+  const packages = [...new Set((perms?.issues ?? []).flatMap((code) => APT_PACKAGES[code] ?? []))]
+  if (!packages.length) return { ok: false, reason: 'nothing' }
+  try {
+    await run('pkexec', ['apt-get', 'install', '-y', ...packages], { timeout: 10 * 60_000 })
+  } catch (err) {
+    // pkexec exits with 126 (dismissed) or 127 (not authorized) when the dialog is cancelled.
+    const code = (err as { code?: number }).code
+    return { ok: false, reason: code === 126 || code === 127 ? 'cancelled' : 'failed' }
+  }
+  // The host imported its modules at start: a new one picks the packages up.
+  disposeLinuxHost()
+  return { ok: true, reason: null }
+}
+
 export async function disposeComputerUse(): Promise<void> {
   await disposeComputerSessions()
   disposeWindowsHost()
+  disposeLinuxHost()
 }
 
 export { ComputerError } from './types'

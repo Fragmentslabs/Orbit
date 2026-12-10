@@ -34,6 +34,33 @@ function useInteractive() {
   }, [])
 }
 
+/**
+ * Linux: tells the main process where the panels are (the window is clipped to them, since
+ * click-through with hover forwarding does not exist there). Re-measured on every frame the
+ * layout changes: the panels animate open on hover.
+ */
+function useShapeReporter() {
+  useEffect(() => {
+    if (!window.ipcRenderer || !navigator.userAgent.includes("Linux")) return
+    let last = ""
+    let frame = 0
+    const tick = () => {
+      const rects = [...document.querySelectorAll("[data-cu-panel]")].map((el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, width: r.width, height: r.height }
+      })
+      const key = JSON.stringify(rects)
+      if (key !== last) {
+        last = key
+        window.ipcRenderer.send("computer-panels:shape", rects)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+}
+
 export function ComputerPanels({ initialSessionId }: { initialSessionId: string | null }) {
   const { t } = useTranslation()
   const [sessionId, setSessionId] = useState(initialSessionId)
@@ -41,6 +68,7 @@ export function ComputerPanels({ initialSessionId }: { initialSessionId: string 
   const [chatPinned, setChatPinned] = useState(false)
   const [actionsPinned, setActionsPinned] = useState(false)
   const setInteractive = useInteractive()
+  useShapeReporter()
   const app = activity?.sessionId === sessionId ? activity.app : null
 
   // Passive mirror of the chat events + the session the main process indicates.
@@ -169,3 +197,4 @@ function PanelReply({ sessionId }: { sessionId: string }) {
     </div>
   )
 }
+

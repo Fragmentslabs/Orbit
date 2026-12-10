@@ -6,6 +6,8 @@ import { readJson } from './storage'
 import { customSoundAvailable, playSound } from './sound'
 import { notifyCompanionMessage } from './companion-server'
 import { t, type MainMessageKey } from './i18n'
+import { isComputerWatched } from './computer/session'
+import { getOverlayWindow } from './overlay/window'
 
 /**
  * Native desktop notifications.
@@ -64,6 +66,20 @@ async function sessionTitle(sessionId: string): Promise<string> {
   return session?.title?.trim() || sessionId.slice(0, 8)
 }
 
+/**
+ * The person is already looking at it: the shortcut panel is on screen, the conversation is in
+ * a voice call, or it is controlling the computer (the band is on screen, and its permission
+ * is answered there). A banner would only repeat what they see.
+ */
+async function isBeingWatched(sessionId?: string): Promise<boolean> {
+  const overlay = getOverlayWindow()
+  if (overlay && !overlay.isDestroyed() && overlay.isVisible()) return true
+  if (!sessionId) return false
+  if (isComputerWatched(sessionId)) return true
+  const { activeCallSessionId } = await import('./voice-call/ipc')
+  return activeCallSessionId() === sessionId
+}
+
 interface NotificationBase {
   title: string
   body: string
@@ -73,6 +89,7 @@ interface NotificationBase {
 async function show(kind: keyof NotificationPrefs, n: NotificationBase): Promise<void> {
   if (!Notification.isSupported()) return
   if (appVisible()) return
+  if (await isBeingWatched(n.sessionId)) return
   const prefs = await getNotificationPrefs()
   if (!prefs[kind]) return
 

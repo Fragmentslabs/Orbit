@@ -3,14 +3,14 @@
  * (chip in the header, Preferences panel).
  */
 
-/** Platforms with a Computer Use driver (macOS and Windows; see docs/computer-use-windows.md). */
+/** Platforms with a Computer Use driver (macOS, Windows and Linux; see docs/computer-use-windows.md). */
 export function isComputerPlatform(platform: string): boolean {
-  return platform === "darwin" || platform === "win32"
+  return platform === "darwin" || platform === "win32" || platform === "linux"
 }
 
 /** The global shortcut that stops the control on the spot, as it appears in the bar and in the Preferences. */
 export function computerStopShortcut(platform: string): string {
-  return platform === "win32" ? "Ctrl+Shift+." : "⌘⇧."
+  return platform === "darwin" ? "⌘⇧." : "Ctrl+Shift+."
 }
 
 /** A chat session that is controlling (or has just controlled) an app. */
@@ -63,6 +63,14 @@ export interface ComputerStatus {
   responsible: string | null
   /** What else limits the control on this machine (Windows: restricted PowerShell, integrity) */
   notes?: string[]
+  /** Linux: codes of what is missing (atspi, bus, wayland, display, xdotool, xprop, gdk) — the UI translates them */
+  issues?: string[]
+}
+
+/** Result of "Install" on Linux: `reason` is a code the UI translates. */
+export interface ComputerInstallResult {
+  ok: boolean
+  reason: "unsupported" | "nothing" | "cancelled" | "failed" | null
 }
 
 /** Result of the "Test" button (a real call to the bridge). */
