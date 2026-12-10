@@ -34,6 +34,7 @@ import type { AppPreferences, ChatModeKey, MessageQueueOp, MessageQueueSnapshot,
 import type { CreateWorktreeResult, WorktreeList, ValidateWorktreesFolder } from "@shared/worktrees"
 import type { McpConfig, McpGenerationResult, McpServerStatus } from "@shared/mcp"
 import type { PeerGrants, PeersEvent, PeersSnapshot, RemoteFileContent, RemoteFileTree, RemoteSendExtras } from "@shared/peers"
+import type { DesignPresence } from "@shared/design-remote"
 import type { DocumentDownload, MaterialView, MediaEntry, MediaFilter, MediaUsage, MotionBundle } from "@shared/media"
 import type {
   Delivery,
@@ -1134,6 +1135,13 @@ export const designApi = {
   onChanged: (listener: (payload: { id: string; files?: string[] }) => void) => {
     const wrapper = window.ipcRenderer.on("design:changed", (payload) => listener(payload as { id: string; files?: string[] }))
     return () => window.ipcRenderer.off("design:changed", wrapper)
+  },
+  /** Tells the other desktops which artboards of this canvas are selected here (none = left). */
+  setPresence: (id: string, files: string[]) => window.ipcRenderer.invoke("design:setPresence", { id, files }) as Promise<void>,
+  /** Another desktop selected (or let go of) artboards of a canvas that is open here. */
+  onPresence: (listener: (presence: DesignPresence) => void) => {
+    const wrapper = window.ipcRenderer.on("design:presence", (payload) => listener(payload as DesignPresence))
+    return () => window.ipcRenderer.off("design:presence", wrapper)
   },
   /** The source of an artboard, as it is on disk (without the editor's bridge). */
   readBoard: (id: string, file: string) => window.ipcRenderer.invoke("design:readBoard", { id, file }) as Promise<string>,

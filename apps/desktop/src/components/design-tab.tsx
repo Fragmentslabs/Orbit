@@ -101,6 +101,9 @@ import {
   type PasteContext,
   type WrapPlan,
 } from "@/src/components/design/design-protocol"
+import { getActivePeer } from "@/src/lib/env-source"
+import { DESIGN_CONFLICT_CODE, DESIGN_PRESENCE_HEARTBEAT_MS } from "@shared/design-remote"
+import { presenceColor, useDesignPresence } from "@/src/stores/design-presence-store"
 import { designApi, overlayApi } from "@/src/lib/ipc"
 import { usePanelStore } from "@/src/stores/panel-store"
 import { TabHeader } from "@/src/components/tab-header"
@@ -265,6 +268,11 @@ const INSPECTOR_MAX_RATIO = 0.7
 /** How long the disk change notice is ignored after a write of
  *  OURS that is already applied live — reloading there would only blink the screen. */
 const QUIET_MS = 1500
+/** The same, for a canvas of another desktop: the notice comes back through the network. */
+const REMOTE_QUIET_MS = 4000
+/** While an undo/redo is writing, the notices of its own writes must not reload the canvas half way. */
+const HISTORY_QUIET_MS = 8000
+const quietMs = () => (getActivePeer() ? REMOTE_QUIET_MS : QUIET_MS)
 const GRID_LINES_KEY = "orbit.design.gridLines"
 const GUIDE_COLOR = "#ff3b7f"
 /** How close (screen px) an edge has to be to another frame's edge to snap to it. */
@@ -483,6 +491,8 @@ function DesignEditor({
   }, [fullscreen])
   const [wide, setWide] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  /** A write was refused because the artboard changed under us (someone else, or the agent). */
+  const [conflict, setConflict] = useState(false)
   const [drag, setDrag] = useState<Drag | null>(null)
   const dragRef = useRef(drag)
   dragRef.current = drag
@@ -898,7 +908,28 @@ function DesignEditor({
    *  erase the other. A step that touches several files waits for all of them. */
   const chainAll = useCallback((files: string[], task: () => Promise<void>) => {
     const previous = Promise.all(files.map((file) => (writeChains.current.get(file) ?? Promise.resolve()).catch(() => {})))
-    const next = previous.then(task).catch((err: unknown) => setSaveError(err instanceof Error ? err.message : String(err)))
+    const next = previous.then(task).catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : String(err)
+      if (!message.includes(DESIGN_CONFLICT_CODE)) {
+        setSaveError(message)
+        return
+      }
+      // The artboard is not what this edit started from: nothing was written. What the screen shows
+      // (the bridge had applied the change live) is dropped by reloading it from the file, and the
+      // history is dropped too — its steps were made against a version that is gone, and undoing
+      // one would erase the other person's work.
+      setConflict(true)
+      setSaveError(null)
+      undoStack.current = []
+      redoStack.current = []
+      setHistoryVersion((n) => n + 1)
+      setFileVersions((prev) => {
+        const bumped = { ...prev }
+        for (const file of files) bumped[file] = (bumped[file] ?? 0) + 1
+        return bumped
+      })
+      setCodeVersion((n) => n + 1)
+    })
     for (const file of files) writeChains.current.set(file, next)
     return next
   }, [])
@@ -950,7 +981,7 @@ function DesignEditor({
             entry.boards![board.file] = { before: { board: looseMeta(board), index: boardsRef.current.indexOf(board) }, after: null }
           }
           pushHistory(entry)
-          quietUntil.current = Date.now() + QUIET_MS
+          quietUntil.current = Date.now() + quietMs()
           for (const board of list) {
             await designApi.removeBoard(designId, board.file)
             putBoardLocal(board.file, null)
@@ -979,14 +1010,14 @@ function DesignEditor({
           // A loose piece is its content: when the last element goes, the piece goes with it.
           const meta: BoardMeta = { board: looseMeta(board), index: boardsRef.current.indexOf(board) }
           pushHistory({ files: { [file]: { before, after: null } }, boards: { [file]: { before: meta, after: null } } })
-          quietUntil.current = Date.now() + QUIET_MS
+          quietUntil.current = Date.now() + quietMs()
           await designApi.removeBoard(designId, file)
           putBoardLocal(file, null)
           setCodeVersion((n) => n + 1)
           return
         }
         pushUndo(file, before, after)
-        if (quiet) quietUntil.current = Date.now() + QUIET_MS
+        if (quiet) quietUntil.current = Date.now() + quietMs()
         await designApi.writeBoard(designId, file, after)
         setSaveError(null)
         setCodeVersion((n) => n + 1)
@@ -1094,7 +1125,7 @@ function DesignEditor({
     (file: string, patch: Partial<Pick<DesignBoardView, "title" | "x" | "y" | "w" | "h">>) => {
       if (!designId) return
       setOverrides((prev) => ({ ...prev, [file]: { ...prev[file], ...patch } }))
-      quietUntil.current = Date.now() + QUIET_MS
+      quietUntil.current = Date.now() + quietMs()
       designApi
         .updateBoard(designId, file, patch)
         .then(() => {
@@ -1148,6 +1179,8 @@ function DesignEditor({
   const applyEntry = useCallback(
     async (entry: HistoryEntry, direction: "undo" | "redo") => {
       if (!designId) return
+      /** The artboards whose source was rewritten: the screen has to show their new content. */
+      const rewritten: string[] = []
       for (const [file, change] of Object.entries(entry.files)) {
         const html = direction === "undo" ? change.before : change.after
         const meta = entry.boards?.[file]
@@ -1160,6 +1193,7 @@ function DesignEditor({
           putBoardLocal(file, board)
         } else if (html !== null) {
           await designApi.writeBoard(designId, file, html)
+          rewritten.push(file)
         }
       }
       for (const [file, change] of Object.entries(entry.layouts ?? {})) {
@@ -1167,6 +1201,18 @@ function DesignEditor({
         await designApi.updateBoard(designId, file, patch)
         const board = boardsRef.current.find((b) => b.file === file)
         if (board) putBoardLocal(file, { board: { ...looseMeta(board), ...patch }, index: boardsRef.current.indexOf(board) })
+      }
+      // The screen catches up to the files ONCE, here, after every write has landed — not once per
+      // disk notice. The notices of a step arrive one per write; with the files on another desktop
+      // they are spread over round trips, and each one re-read the canvas halfway through the step,
+      // so the screen went back and forth (the blink). The new content mounts beside the old one
+      // and takes its place when loaded, as for any reload.
+      if (rewritten.length > 0) {
+        setFileVersions((prev) => {
+          const next = { ...prev }
+          for (const file of rewritten) next[file] = (next[file] ?? 0) + 1
+          return next
+        })
       }
       setSaveError(null)
       setCodeVersion((n) => n + 1)
@@ -1183,10 +1229,17 @@ function DesignEditor({
       if (!entry) return
       to.push(entry)
       setHistoryVersion((n) => n + 1)
-      // The quiet window exists for edits that are ALREADY on screen. An undo is the opposite — the
-      // screen has to catch up to the file — so a recent edit must not swallow its reload.
-      quietUntil.current = 0
-      void chainAll([...Object.keys(entry.files), ...Object.keys(entry.layouts ?? {})], () => applyEntry(entry, direction))
+      // An undo is the opposite of an edit already on screen: the screen has to catch up to the file.
+      // It does so itself, once, when the step has been written (see applyEntry), so the notices of
+      // the step's own writes are ignored — while it writes, and for a moment after it ends.
+      quietUntil.current = Date.now() + HISTORY_QUIET_MS
+      void chainAll([...Object.keys(entry.files), ...Object.keys(entry.layouts ?? {})], async () => {
+        try {
+          await applyEntry(entry, direction)
+        } finally {
+          quietUntil.current = Date.now() + quietMs()
+        }
+      })
     },
     [applyEntry, chainAll, designId],
   )
@@ -2433,6 +2486,42 @@ function DesignEditor({
     })
   }, [designId, load])
 
+  // ---------------------------------------------------------------- presence
+  // Who else has artboards of this canvas selected. Each machine announces its own selection (and
+  // repeats it while it holds one), and forgets those whose heartbeat stopped.
+  const presenceByMachine = useDesignPresence((s) => (designId ? s.byDesign[designId] : undefined))
+  const applyPresence = useDesignPresence((s) => s.apply)
+  const prunePresence = useDesignPresence((s) => s.prune)
+  useEffect(() => {
+    if (!designId) return
+    const off = designApi.onPresence((presence) => {
+      if (presence.id === designId) applyPresence(presence)
+    })
+    const timer = window.setInterval(() => prunePresence(), 5000)
+    return () => {
+      off()
+      window.clearInterval(timer)
+    }
+  }, [designId, applyPresence, prunePresence])
+  const presenceKey = selection
+    ? [...new Set([selection.file, ...(selection.path === null ? extraBoards : [])])].sort().join("\n")
+    : ""
+  useEffect(() => {
+    if (!designId) return
+    const files = presenceKey ? presenceKey.split("\n") : []
+    const announce = () => void designApi.setPresence(designId, files).catch(() => {})
+    announce()
+    if (files.length === 0) return
+    const timer = window.setInterval(announce, DESIGN_PRESENCE_HEARTBEAT_MS)
+    return () => window.clearInterval(timer)
+  }, [designId, presenceKey])
+  // Leaving the canvas (or the tab) lets go of every artboard at once.
+  useEffect(() => {
+    if (!designId) return
+    return () => void designApi.setPresence(designId, []).catch(() => {})
+  }, [designId])
+  const presenceList = useMemo(() => Object.entries(presenceByMachine ?? {}).map(([from, entry]) => ({ from, ...entry })), [presenceByMachine])
+
   // ------------------------------------------------------------------ drags
   const toCanvas = useCallback((dx: number, dy: number) => ({ dx: dx / viewRef.current.zoom, dy: dy / viewRef.current.zoom }), [])
 
@@ -3158,6 +3247,15 @@ function DesignEditor({
           </button>
         </div>
       )}
+      {conflict && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-600 dark:text-amber-400">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 break-words">{t("design.conflict")}</span>
+          <button type="button" aria-label={t("common.close")} onClick={() => setConflict(false)}>
+            <X className="size-3" />
+          </button>
+        </div>
+      )}
       {saveError && (
         <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-destructive/10 px-3 py-1.5 text-[11px] text-destructive">
           <AlertTriangle className="size-3.5 shrink-0" />
@@ -3390,6 +3488,37 @@ function DesignEditor({
                       />
                     ))}
                   </div>
+
+                  {/* Other machines on this artboard: a coloured ring and a tag under it, same scale as the canvas. */}
+                  {presenceList.some((p) => p.files.includes(board.file)) && (
+                    <>
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          boxShadow: `0 0 0 ${3 / zoom}px ${presenceColor(presenceList.find((p) => p.files.includes(board.file))!.name)}`,
+                        }}
+                      />
+                      <div
+                        className="pointer-events-none absolute left-0 flex flex-wrap justify-end"
+                        style={{ top: "100%", marginTop: 6 / zoom, width: board.w, gap: 4 / zoom, fontSize: 11 / zoom, lineHeight: 1.2 }}
+                      >
+                        {presenceList
+                          .filter((p) => p.files.includes(board.file))
+                          .map((p) => {
+                            const together = selection?.file === board.file || selectedFrames.includes(board.file)
+                            return (
+                              <span
+                                key={p.from}
+                                className="whitespace-nowrap rounded-full font-medium text-black"
+                                style={{ background: together ? "hsl(38 95% 55%)" : presenceColor(p.name), padding: `${2 / zoom}px ${8 / zoom}px` }}
+                              >
+                                {t(together ? "design.presence.sameBoard" : "design.presence.here", { name: p.name })}
+                              </span>
+                            )
+                          })}
+                      </div>
+                    </>
+                  )}
 
                   {/* Outlines: drawn HERE, over the iframe — nothing enters the
                       DOM of the artboard (the path of the elements cannot change). */}

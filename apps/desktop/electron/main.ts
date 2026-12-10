@@ -34,6 +34,7 @@ import { reopenMotion } from './lib/video/motion-open'
 import {
   addDesignBoard,
   designIdForName,
+  designContentHash,
   designImageSize,
   onDesignChanged,
   designIdForPath,
@@ -62,6 +63,7 @@ import {
   openRemotePiece,
   registerPeersIpc,
   remoteArtifactRead,
+  announceDesignPresence,
   remoteDesignBoard,
   remoteDesignWrite,
   remoteDocument,
@@ -1795,15 +1797,33 @@ app.whenReady().then(async () => {
   const remoteDesign = async (id: string) => isRemotePiece(id) && !(await getDesign(id))
   // What this computer tells the other one when the canvas moves, so a tab open there reloads too.
   onDesignChanged((change) => forwardDesignChanged(change))
-  ipcMain.handle('design:readBoard', async (_event, input: { id: string; file: string }) =>
-    (await remoteDesign(input.id)) ? remoteDesignBoard(input.id, input.file) : readDesignBoard(input.id, input.file),
-  )
+  // The version of each artboard this app last read or wrote: every edit is a read-modify-write of the
+  // whole file, and the write carries it, so that an artboard someone else changed in between is a
+  // conflict (the writer reads it again) and not a silent overwrite. Nothing is checked for a file
+  // this app has not read yet.
+  const seenVersion = new Map<string, string>()
+  const versionKey = (id: string, file: string) => `${id}\n${file}`
+  ipcMain.handle('design:readBoard', async (_event, input: { id: string; file: string }) => {
+    const html = (await remoteDesign(input.id)) ? await remoteDesignBoard(input.id, input.file) : await readDesignBoard(input.id, input.file)
+    seenVersion.set(versionKey(input.id, input.file), designContentHash(html))
+    return html
+  })
   ipcMain.handle('design:writeBoard', async (_event, input: { id: string; file: string; html: string }) => {
+    const key = versionKey(input.id, input.file)
+    const baseHash = seenVersion.get(key)
     if (await remoteDesign(input.id)) {
-      await remoteDesignWrite(input.id, { type: 'design:write-board', id: input.id, file: input.file, html: input.html })
-      return
+      await remoteDesignWrite(input.id, { type: 'design:write-board', id: input.id, file: input.file, html: input.html, ...(baseHash ? { baseHash } : {}) })
+    } else {
+      await writeDesignBoard(input.id, input.file, input.html, baseHash)
     }
-    return writeDesignBoard(input.id, input.file, input.html)
+    // What is on disk now is what we wrote.
+    seenVersion.set(key, designContentHash(input.html))
+  })
+  // The artboards this window has selected, for whoever else has the canvas open.
+  ipcMain.handle('design:setPresence', async (_event, input: { id: string; files: string[] }) => {
+    if (typeof input?.id !== 'string' || !Array.isArray(input.files)) return
+    const files = input.files.filter((f): f is string => typeof f === 'string').slice(0, 50)
+    await announceDesignPresence(input.id, files, !(await remoteDesign(input.id)))
   })
   ipcMain.handle(
     'design:updateBoard',

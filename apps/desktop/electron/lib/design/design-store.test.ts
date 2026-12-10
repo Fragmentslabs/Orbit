@@ -30,6 +30,8 @@ vi.mock('electron', async () => {
 
 const {
   addDesignBoard,
+  DESIGN_CONFLICT,
+  designContentHash,
   designIdFor,
   designIdForName,
   designIdForPath,
@@ -364,5 +366,49 @@ describe('saveDesignAsset (a picture pasted on the canvas)', () => {
     expect(second).toBe('assets/my-photo-2.png')
     await expect(saveDesignAsset(id, 'x.png', new Uint8Array(0))).rejects.toThrow()
     await unregisterDesign(id)
+  })
+})
+
+describe('writeDesignBoard with the version the writer last read', () => {
+  async function canvasWith(html: string, name: string) {
+    const folder = path.join(tempRoot, 'sess1', name)
+    await mkdir(folder, { recursive: true })
+    await writeFile(
+      path.join(folder, 'canvas.json'),
+      JSON.stringify({ v: 1, boards: { 'Main.html': { x: 0, y: 0, w: 800, h: 600 } }, order: ['Main.html'] }),
+      'utf8',
+    )
+    await writeFile(path.join(folder, 'Main.html'), html, 'utf8')
+    return { folder, ...(await registerDesign(folder, { sessionId: 'sess1' })) }
+  }
+
+  it('writes when the file is still the one that was read', async () => {
+    const { id } = await canvasWith('<p>a</p>', 'version-ok')
+    const read = await readDesignBoard(id, 'Main.html')
+    await writeDesignBoard(id, 'Main.html', '<p>b</p>', designContentHash(read))
+    expect(await readDesignBoard(id, 'Main.html')).toBe('<p>b</p>')
+  })
+
+  it('refuses to write over a file someone else changed, and leaves it alone', async () => {
+    const { id, folder } = await canvasWith('<p>a</p>', 'version-conflict')
+    const read = await readDesignBoard(id, 'Main.html')
+    // The other machine (or the agent) writes while this editor still holds the old text.
+    await writeFile(path.join(folder, 'Main.html'), '<p>theirs</p>', 'utf8')
+    await expect(writeDesignBoard(id, 'Main.html', '<p>mine</p>', designContentHash(read))).rejects.toThrow(DESIGN_CONFLICT)
+    expect(await readDesignBoard(id, 'Main.html')).toBe('<p>theirs</p>')
+  })
+
+  it('does not check a writer that has read nothing, nor a file that is gone', async () => {
+    const { id, folder } = await canvasWith('<p>a</p>', 'version-none')
+    await writeDesignBoard(id, 'Main.html', '<p>no check</p>')
+    expect(await readDesignBoard(id, 'Main.html')).toBe('<p>no check</p>')
+    await rm(path.join(folder, 'Main.html'))
+    await writeDesignBoard(id, 'Main.html', '<p>back</p>', designContentHash('<p>old</p>'))
+    expect(await readDesignBoard(id, 'Main.html')).toBe('<p>back</p>')
+  })
+
+  it('hashes the text, so the same text is always the same version', () => {
+    expect(designContentHash('<p>x</p>')).toBe(designContentHash('<p>x</p>'))
+    expect(designContentHash('<p>x</p>')).not.toBe(designContentHash('<p>y</p>'))
   })
 })

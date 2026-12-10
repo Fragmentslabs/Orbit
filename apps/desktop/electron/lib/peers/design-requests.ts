@@ -3,9 +3,11 @@ import {
   DESIGN_REMOTE_MAX_HTML,
   type DesignBoardPatch,
   type DesignNewBoard,
+  type DesignPresence,
 } from '@shared/design-remote'
 import {
   addDesignBoard,
+  getDesign,
   designImageSize,
   ensureDesignWatched,
   removeDesignBoard,
@@ -13,6 +15,7 @@ import {
   updateDesignBoard,
   writeDesignBoard,
 } from '../design/design-store'
+import { relayDesignPresence } from './design-presence'
 
 /**
  * A paired desktop EDITS a design canvas of this machine: the same writes the design tab
@@ -69,6 +72,17 @@ export function cleanAssetData(raw: unknown): Buffer {
   return bytes
 }
 
+/** Who is on the canvas, as a peer says it: bounded and free of control characters. */
+export function cleanPresence(req: Req): DesignPresence {
+  const files = Array.isArray(req.files)
+    ? req.files.filter((f): f is string => typeof f === 'string' && f.length > 0 && f.length <= 500).slice(0, 50)
+    : []
+  // eslint-disable-next-line no-control-regex
+  const name = need(req.name, 200).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40)
+  if (!name) throw new Error('invalid')
+  return { id: need(req.id, 200), from: need(req.from, 80), name, files }
+}
+
 export async function handleDesignRequest(req: Req): Promise<unknown> {
   const id = need(req.id, 200)
   // The agent may change the canvas while this peer is looking at it, and a canvas registered
@@ -77,7 +91,8 @@ export async function handleDesignRequest(req: Req): Promise<unknown> {
   await ensureDesignWatched(id)
   switch (req.type) {
     case 'design:write-board':
-      await writeDesignBoard(id, need(req.file, 500), html(req.html))
+      // `baseHash`: the version the editor last read — a different one on disk is a conflict, not a write.
+      await writeDesignBoard(id, need(req.file, 500), html(req.html), str(req.baseHash, 64))
       return null
     case 'design:update-board':
       await updateDesignBoard(id, need(req.file, 500), cleanBoardPatch(req.patch))
@@ -94,6 +109,11 @@ export async function handleDesignRequest(req: Req): Promise<unknown> {
       const data = cleanAssetData(req.data)
       const src = await saveDesignAsset(id, str(req.name, 200) ?? 'image.png', data)
       return { src, ...(designImageSize(data) ?? { width: 0, height: 0 }) }
+    }
+    case 'design:presence': {
+      if (!(await getDesign(id))) throw new Error('not_found')
+      relayDesignPresence(cleanPresence(req))
+      return null
     }
     default:
       throw new Error('invalid')

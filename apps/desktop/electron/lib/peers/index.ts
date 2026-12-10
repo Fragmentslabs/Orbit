@@ -21,6 +21,8 @@ import { dataDir, readJson, writeJson } from '../storage'
 import { getLocalIp, listGrantedDevices, revokeDevice } from '../companion-server'
 import { panelDesignPreview, panelMotionPreview, panelSlidesPreview } from '../panel-browser'
 import { DESIGN_CHANGED_CHANNEL } from '../design/design-store'
+import { showDesignPresence } from './design-presence'
+import { forwardDesignPresence } from '../companion-server'
 import { MOTION_CHANGED_CHANNEL, MOTION_PROGRESS_CHANNEL } from '../video/motion-store'
 import type { DesignRequest } from '@shared/design-remote'
 import type {
@@ -100,6 +102,10 @@ function send(event: PeersEvent): void {
   }
   // A canvas of the other machine changed: the open tab reloads through the same channel a local
   // change uses. Only for an id that machine owns — a peer cannot name one of ours.
+  // Someone else on a canvas of that machine: shown here unless it is us coming back around.
+  if (event.type === 'designPresence' && event.from !== identity?.peerId && peerForAsset(event.id) === event.peerId) {
+    showDesignPresence({ id: event.id, from: event.from, name: event.name || event.peerId, files: event.files })
+  }
   if (event.type === 'motionRenderDone' && peerForAsset(event.id) === event.peerId) {
     const wait = renderWaits.get(event.id)
     if (wait?.peerId === event.peerId) wait.settle({ id: event.id, ok: event.ok, response: event.response, error: event.error })
@@ -488,6 +494,26 @@ export async function remoteMotionExport(id: string, saveAs: string): Promise<{ 
   const out = await peerRequest<MotionRemoteExportResponse>(peerId, { type: 'piece:export', id } satisfies MotionRemoteRequest)
   await downloadTransfer(peerId, out.zip, saveAs)
   return { files: out.files }
+}
+
+/**
+ * Tells the others which artboards of a canvas this computer has selected (none = it left).
+ *
+ * A canvas of ours goes to every paired desktop; a canvas of a paired desktop goes to its owner, who
+ * shows it and tells the rest. Presence is best effort: a peer that cannot receive it (no `control`,
+ * offline) simply does not, and it never blocks editing.
+ */
+export async function announceDesignPresence(id: string, files: string[], ownedHere: boolean): Promise<void> {
+  const from = identity?.peerId
+  if (!from) return
+  const presence = { id, from, name: selfName(), files }
+  if (ownedHere) {
+    forwardDesignPresence(presence)
+    return
+  }
+  const peerId = peerForAsset(id)
+  if (!peerId || !peerGrants(peerId).control) return
+  await peerRequest(peerId, { type: 'design:presence', ...presence } satisfies DesignRequest).catch(() => {})
 }
 
 export async function remoteDesignBoard(id: string, file: string): Promise<string> {

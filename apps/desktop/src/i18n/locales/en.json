@@ -4050,6 +4050,11 @@
     "agentWorking": "The agent is working…",
     "resizeInspector": "Drag to resize the panel; double-click restores the default size",
     "saveFailed": "Could not save: {{error}}",
+    "conflict": "This artboard was changed on another computer while you were editing it, so your change was not saved. It was reloaded: redo the change on top of the new version.",
+    "presence": {
+      "here": "{{name}} is here",
+      "sameBoard": "{{name}} is on this artboard too"
+    },
     "inspector": {
       "properties": "Properties",
       "layers": "Layers",

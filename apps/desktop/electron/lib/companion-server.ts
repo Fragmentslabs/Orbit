@@ -366,6 +366,7 @@ export {
   forwardRoutineEvent,
   forwardMemoryEvent,
   forwardDesignChanged,
+  forwardDesignPresence,
   forwardMotionChanged,
   forwardMotionProgress,
   forwardMotionRenderDone,

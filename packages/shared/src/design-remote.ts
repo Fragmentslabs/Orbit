@@ -24,12 +24,15 @@ export interface DesignNewBoard extends DesignBoardPatch {
 }
 
 export type DesignRequest =
-  | { type: "design:write-board"; id: string; file: string; html: string }
+  /** `baseHash`: the version of the file the editor last read; a different one on disk is a conflict. */
+  | { type: "design:write-board"; id: string; file: string; html: string; baseHash?: string }
   | { type: "design:update-board"; id: string; file: string; patch: DesignBoardPatch }
   | { type: "design:add-board"; id: string; file: string; html: string; board: DesignNewBoard; index?: number }
   | { type: "design:remove-board"; id: string; file: string }
   /** `data` is base64: the peers channel carries JSON. */
   | { type: "design:save-asset"; id: string; name: string; data: string }
+  /** Which artboards this machine has selected on that canvas (none = left it): heartbeat while selected. */
+  | { type: "design:presence"; id: string; from: string; name: string; files: string[] }
 
 export const DESIGN_REQUEST_TYPES: ReadonlySet<string> = new Set<DesignRequest["type"]>([
   "design:write-board",
@@ -37,6 +40,7 @@ export const DESIGN_REQUEST_TYPES: ReadonlySet<string> = new Set<DesignRequest["
   "design:add-board",
   "design:remove-board",
   "design:save-asset",
+  "design:presence",
 ])
 
 export function isDesignRequestType(type: string): boolean {
@@ -57,3 +61,22 @@ export interface DesignChangedEvent {
 export const DESIGN_REMOTE_MAX_ASSET_BYTES = 1_400_000
 /** An artboard's source, in characters. */
 export const DESIGN_REMOTE_MAX_HTML = 1_500_000
+
+/** Who else has artboards of a canvas selected, as the renderer shows it. */
+export interface DesignPresence {
+  id: string
+  /** The machine (its peer id): one entry per machine, replaced by each heartbeat. */
+  from: string
+  /** What to call it on screen (the computer's name). */
+  name: string
+  /** The artboards it has selected; empty = it left the canvas. */
+  files: string[]
+}
+
+/** A presence is forgotten when its heartbeat stops this long. */
+export const DESIGN_PRESENCE_TTL_MS = 25_000
+/** How often a machine repeats its selection while it holds one. */
+export const DESIGN_PRESENCE_HEARTBEAT_MS = 10_000
+
+/** The error a write throws when the artboard changed under the writer (see DesignRequest.baseHash). */
+export const DESIGN_CONFLICT_CODE = "design_conflict"

@@ -328,12 +328,33 @@ async function boardTarget(id: string, file: string): Promise<{ folder: string; 
   return { folder: entry.folder, target }
 }
 
-/** Rewrites the source of an artboard. */
-export async function writeDesignBoard(id: string, file: string, html: string): Promise<void> {
+/** What a write throws when the artboard changed since the writer read it (see `baseHash`). */
+export const DESIGN_CONFLICT = 'design_conflict'
+
+/** The version of an artboard's source: what a writer remembers of the file it read. */
+export function designContentHash(source: string): string {
+  return createHash('sha1').update(source, 'utf8').digest('hex')
+}
+
+/**
+ * Rewrites the source of an artboard.
+ *
+ * `baseHash` is the version the writer last READ (designContentHash of that text). Every edit is a
+ * read-modify-write of the whole file, so two people on the same artboard would silently erase each
+ * other: when the file is not the one the writer saw, nothing is written and the write throws
+ * `design_conflict`, for the writer to read it again. Checked under the same lock as the write.
+ */
+export async function writeDesignBoard(id: string, file: string, html: string, baseHash?: string): Promise<void> {
   const { folder, target } = await boardTarget(id, file)
   // Same lock/atomic write as the design tools: the PERSON's edit in the canvas
   // and a design_edit from the agent on the same artboard do not interleave.
-  await withAssetLock(`design:${folder}`, () => writeFileAtomic(target, html))
+  await withAssetLock(`design:${folder}`, async () => {
+    if (baseHash) {
+      const current = await fsp.readFile(target, 'utf8').catch(() => null)
+      if (current !== null && designContentHash(current) !== baseHash) throw new Error(DESIGN_CONFLICT)
+    }
+    await writeFileAtomic(target, html)
+  })
 }
 
 /** Reads the source of an artboard (without the bridge). */

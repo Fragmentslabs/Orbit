@@ -131,6 +131,15 @@ export function forwardDesignChanged(change: { id: string; files?: string[] }): 
   }
 }
 
+/** Which artboards a machine has selected on a design canvas, for the desktops that may have it open. */
+export function forwardDesignPresence(presence: { id: string; from: string; name: string; files: string[] }): void {
+  for (const client of clients) {
+    if (!client.authenticated || !receivesMemoryEvents(client)) continue
+    if (client.ws.readyState !== WebSocket.OPEN) continue
+    client.ws.send(wrap({ type: 'design:presence', ...presence } as unknown as CompanionEvent))
+  }
+}
+
 /** A motion composition changed on this machine's disk, for the desktops with a tab open on it. */
 export function forwardMotionChanged(change: { id: string }): void {
   for (const client of clients) {

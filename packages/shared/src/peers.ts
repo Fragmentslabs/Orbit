@@ -239,6 +239,8 @@ export type PeersEvent =
   | { type: 'memory'; peerId: string; event: MemoryEvent }
   /** A design canvas of the other machine changed on its disk (an edit from either side, or the agent). */
   | { type: 'design'; peerId: string; id: string; files?: string[] }
+  /** A machine on a design canvas changed which artboards it has selected (`from` = that machine, not the peer that relayed it). */
+  | { type: 'designPresence'; peerId: string; id: string; from: string; name: string; files: string[] }
   /** A motion composition of the other machine changed on its disk, or a render it runs for us advanced. */
   | { type: 'motion'; peerId: string; id: string }
   | { type: 'motionProgress'; peerId: string; id: string; frame: number; total: number }

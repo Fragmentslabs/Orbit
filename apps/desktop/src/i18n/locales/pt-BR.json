@@ -4076,6 +4076,11 @@
     "agentWorking": "O agente está trabalhando…",
     "resizeInspector": "Arraste para redimensionar o painel; duplo clique volta ao tamanho padrão",
     "saveFailed": "Não foi possível salvar: {{error}}",
+    "conflict": "Esta prancha foi alterada em outro computador enquanto você editava, então sua alteração não foi salva. Ela foi recarregada: refaça a alteração sobre a nova versão.",
+    "presence": {
+      "here": "{{name}} está aqui",
+      "sameBoard": "{{name}} também está nesta prancha"
+    },
     "inspector": {
       "properties": "Propriedades",
       "layers": "Camadas",
