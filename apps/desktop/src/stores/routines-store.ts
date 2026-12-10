@@ -91,7 +91,17 @@ function seeded(): string[] {
  * The record of what has been seeded is by id and lives in localStorage:
  * whoever deletes a preset does not see it come back on the next boot.
  */
-async function seedDefaultRoutines(): Promise<void> {
+let seeding: Promise<void> | null = null
+
+/** One seeding at a time: switching environment reloads the store while a seeding may be in flight. */
+function seedDefaultRoutines(): Promise<void> {
+  seeding ??= seedPresets().finally(() => {
+    seeding = null
+  })
+  return seeding
+}
+
+async function seedPresets(): Promise<void> {
   const done = new Set(seeded().map((id) => LEGACY_DEFAULT_ROUTINE_IDS[id] ?? id))
   const pending = DEFAULT_ROUTINES.filter((r) => !done.has(r.id))
   if (pending.length === 0) return
@@ -112,12 +122,13 @@ async function seedDefaultRoutines(): Promise<void> {
         active: false,
       })
       done.add(preset.id)
+      // Recorded as soon as it exists, so nothing that reads the record later creates it again.
+      localStorage.setItem(SEEDED_KEY, JSON.stringify([...done]))
     } catch (err) {
       // A failed seeding can never take the routines screen down.
       console.error("[routines] preset could not be created:", preset.id, err)
     }
   }
-  localStorage.setItem(SEEDED_KEY, JSON.stringify([...done]))
 }
 
 export const useRoutinesStore = create<RoutinesState>((set, get) => ({

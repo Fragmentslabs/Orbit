@@ -3,6 +3,7 @@ import type { RoutineEvent } from "@shared/routines"
 import { getActivePeer, namespaced, setActivePeer } from "@/src/lib/env-source"
 import { peersApi } from "@/src/lib/ipc"
 import { refreshRemoteProviders } from "@/src/hooks/use-env-providers"
+import { useAnalyticsStore } from "@/src/stores/analytics-store"
 import { useMemoryStore } from "@/src/stores/memory-store"
 import { usePeersStore } from "@/src/stores/peers-store"
 import { useSkillsStore } from "@/src/stores/skills-store"
@@ -36,6 +37,7 @@ function resetWorkStores(): void {
     detailsTab: "runs",
   })
   useMemoryStore.getState().reset()
+  useAnalyticsStore.getState().reset()
   resetToolsStore()
   usePipelineStore.setState({
     projects: [],

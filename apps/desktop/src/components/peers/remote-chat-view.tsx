@@ -19,6 +19,7 @@ import { RevertBar } from "@/src/components/revert-bar"
 import { FolderSelector } from "@/src/components/folder-selector"
 import { takePendingRemoteProfile } from "@/src/lib/start-remote-creation"
 import { rememberRemoteFolder } from "@/src/lib/remote-recent-folders"
+import { isRoutineSession } from "@/src/lib/last-chat"
 import { RemoteChatCards } from "./remote-chat-cards"
 import { RemoteComposer, type RemoteSubmit } from "./remote-composer"
 import { RemoteMessageList } from "./remote-message-list"
@@ -181,7 +182,8 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
     const folder = homeFolderId ? s.foldersByPeer[peerId]?.find((f) => f.id === homeFolderId) : undefined
     if (folder?.workspace?.[0]) return folder.workspace[0]
     const last = [...(s.sessionsByPeer[peerId] ?? [])]
-      .filter((x) => x.mode === "code" && !x.archived && !x.parentId && !!x.directory)
+      // A routine run works in the routine's own folder; routines are reached from their screen only.
+      .filter((x) => x.mode === "code" && !x.archived && !x.parentId && !isRoutineSession(x) && !!x.directory)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0]
     return last?.directory
   })
