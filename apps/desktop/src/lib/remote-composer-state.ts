@@ -106,11 +106,16 @@ export interface RemoteComposerState {
   thinking: { enabled: boolean; variantId: string | undefined }
   /** MCP servers of the chat; null/absent = all of that machine's. */
   tools?: string[] | null
+  /** Per-turn switches the composer holds itself (the local one keeps them in component state too). */
+  orchestra?: boolean
+  loop?: boolean
 }
 
 /** The options of a turn, the same fields the phone's `messages:send` carries. */
 export function buildRemoteOptions(state: RemoteComposerState): SendMessageOptions {
   const { kind, modes, permission, thinking, tools } = state
+  // In the orchestra the reviewer is the conductor: the loop does not apply, and the workers are its own.
+  const orchestra = kind === "code" && state.orchestra === true
   return {
     research: modes.search,
     browser: modes.search,
@@ -118,7 +123,8 @@ export function buildRemoteOptions(state: RemoteComposerState): SendMessageOptio
     brain: modes.brain,
     reasoning: { enabled: thinking.enabled, variantId: thinking.variantId },
     ...(tools ? { toolsServers: tools } : {}),
-    ...(kind === "code" ? { plan: modes.plan, subagents: modes.subagents, permissionMode: permission } : {}),
+    ...(kind === "code" ? { plan: modes.plan, subagents: modes.subagents && !orchestra, permissionMode: permission } : {}),
+    ...(orchestra ? { orchestrate: {} } : kind === "code" && state.loop ? { loop: true } : {}),
   }
 }
 
@@ -126,9 +132,9 @@ export function buildRemoteOptions(state: RemoteComposerState): SendMessageOptio
 export function buildRemoteSend(
   state: RemoteComposerState,
   sync: RemoteSync,
-  extras: { files?: FilePart[]; directory?: string },
+  extras: { files?: FilePart[]; directory?: string; loopMaxIterations?: number },
 ): RemoteSendExtras {
-  const usesWorkers = state.kind === "code" && state.modes.subagents
+  const usesWorkers = state.kind === "code" && (state.modes.subagents || state.orchestra === true)
   const { workerModel, workerReasoning, visionModel } = sync.workerConfig
   return {
     ...(state.model ? { providerId: state.model.providerId, modelId: state.model.modelId } : {}),
@@ -137,6 +143,7 @@ export function buildRemoteSend(
     ...(usesWorkers && workerModel ? { workerModel: { ...workerModel, reasoning: workerReasoning ?? undefined } } : {}),
     ...(state.modes.vision && visionModel ? { visionModel: { ...visionModel } } : {}),
     ...(extras.directory ? { directory: extras.directory } : {}),
+    ...(state.kind === "code" && state.loop && !state.orchestra && extras.loopMaxIterations ? { loopConfig: { maxIterations: extras.loopMaxIterations } } : {}),
   }
 }
 

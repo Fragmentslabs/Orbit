@@ -75,6 +75,8 @@ interface PeersState {
   clearPeek: () => void
   /** The chat was seen here: the mark goes away on this machine and on the one that owns the chat. */
   markRead: (sessionId: string) => void
+  /** Hides the "continue in a new chat" offer for the summaries it was made for. */
+  dismissCompactionSuggestion: (sessionId: string) => void
   /** Folder (of the active desktop) where the next new chat is born — the "+" of a folder row. */
   homeFolderId: string | null
   /** The "new routine" form of the desktop on screen (opened from the Routines page). */
@@ -127,6 +129,11 @@ export const usePeersStore = create<PeersState>((set, get) => ({
     void get().loadMessages(sessionId)
     get().markRead(sessionId)
   },
+  dismissCompactionSuggestion: (sessionId) =>
+    set((s) => {
+      const current = s.compactionSuggestion[sessionId]
+      return !current || current.dismissed ? {} : { compactionSuggestion: { ...s.compactionSuggestion, [sessionId]: { ...current, dismissed: true } } }
+    }),
   markRead: (sessionId) => {
     const parsed = parseRemoteSessionId(sessionId)
     if (!parsed) return

@@ -9,7 +9,8 @@ import { cleanDirectories } from './send-folders'
  * other machine accepts) and by the receiver (which does not trust the sender).
  *
  * Options that only this machine's own surfaces set never cross: `profile`, `computer`,
- * `overlay`, `voiceCall`, `planReview`, `orchestrate` and the retry/bookkeeping flags.
+ * `overlay`, `voiceCall`, `planReview` and the retry/bookkeeping flags. `orchestrate` crosses as a bare
+ * switch: the conductor model and the workers are that machine's own configuration.
  */
 
 const MAX_TEXT = 100_000
@@ -24,10 +25,11 @@ export function cleanSendOptions(raw: unknown): SendMessageOptions {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const reasoning = o.reasoning as { enabled?: unknown; variantId?: unknown } | undefined
   const out: SendMessageOptions = {}
-  for (const key of ['research', 'browser', 'plan', 'simple', 'subagents', 'brain', 'brainContext', 'skillHints', 'loop'] as const) {
+  for (const key of ['research', 'browser', 'plan', 'simple', 'subagents', 'brain', 'brainContext', 'skillHints', 'loop', 'initMode'] as const) {
     const v = flag(o[key])
     if (v !== undefined) (out as Record<string, unknown>)[key] = v
   }
+  if (o.orchestrate && typeof o.orchestrate === 'object') out.orchestrate = {}
   if (reasoning && typeof reasoning.enabled === 'boolean') {
     out.reasoning = { enabled: reasoning.enabled, ...(clip(reasoning.variantId, 100) ? { variantId: clip(reasoning.variantId, 100) } : {}) }
   }

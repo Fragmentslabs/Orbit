@@ -19,6 +19,7 @@ import { RevertBar } from "@/src/components/revert-bar"
 import { FolderSelector } from "@/src/components/folder-selector"
 import { takePendingRemoteProfile } from "@/src/lib/start-remote-creation"
 import { rememberRemoteFolder } from "@/src/lib/remote-recent-folders"
+import { RemoteChatCards } from "./remote-chat-cards"
 import { RemoteComposer, type RemoteSubmit } from "./remote-composer"
 import { RemoteMessageList } from "./remote-message-list"
 
@@ -115,6 +116,7 @@ function RemoteChatBody({ env, sessionId: pinned, startScreen }: { env: string; 
             <RevertBar session={session} />
           </div>
         ) : null}
+        {canControl ? <RemoteChatCards peerId={env} sessionId={sessionId} directory={session?.directory} kind={mode} /> : null}
         {asks?.length ? (
           <div className="mb-2 flex flex-col gap-2">
             {asks
@@ -143,6 +145,7 @@ function RemoteChatBody({ env, sessionId: pinned, startScreen }: { env: string; 
           <RemoteComposer
             peerId={env}
             sessionId={sessionId}
+            directory={session?.directory}
             kind={mode}
             canControl={canControl}
             placeholder={t("peers.remote.inputPlaceholder", { name })}
@@ -247,9 +250,11 @@ function RemoteWelcome({ peerId, name, canSend, online }: { peerId: string; name
             <FolderSelector folders={folders} onFoldersChange={setChosenFolders} pulse={!directory} />
           </div>
         ) : null}
+        {canSend && control ? <RemoteChatCards peerId={peerId} directory={mode === "code" ? directory : undefined} kind={mode} /> : null}
         {canSend ? (
           <RemoteComposer
             peerId={peerId}
+            directory={mode === "code" ? directory : undefined}
             kind={mode}
             canControl={control && online}
             placeholder={t("peers.remote.inputPlaceholder", { name })}

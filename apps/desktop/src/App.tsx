@@ -26,6 +26,7 @@ import { RemoteCreateRoutineDialog } from "@/src/components/routines/remote-crea
 import { PairRequestCards } from "@/src/components/peers/pair-request-cards"
 import { usePeersStore } from "@/src/stores/peers-store"
 import { useActiveChat } from "@/src/hooks/use-active-chat"
+import { RemoteActivityChips, RemoteAgentSelector } from "@/src/components/peers/remote-header-chips"
 import { RemoteChatHeaderExtras, RemoteChatWorkspace } from "@/src/components/peers/remote-chat-header-extras"
 import { MissingFoldersBanner } from "@/src/components/missing-folders-banner"
 import { MemoriesView } from "@/src/components/memories/memories-view"
@@ -477,6 +478,19 @@ function Layout() {
                       <RemoteChatWorkspace peerId={peersEnv} session={chatSession} editable />
                     ) : peeking && peekedSession && peekPeerId ? (
                       <RemoteChatWorkspace peerId={peekPeerId} session={peekedSession} editable={false} />
+                    ) : undefined
+                  }
+                  agentSlot={
+                    remoteEnv && view === "chat" ? (
+                      <>
+                        <RemoteAgentSelector peerId={peersEnv} session={chatSession ?? undefined} />
+                        {chatSession ? <RemoteActivityChips sessionId={chatSession.id} /> : null}
+                      </>
+                    ) : peeking && peekedSession && peekPeerId ? (
+                      <>
+                        <RemoteAgentSelector peerId={peekPeerId} session={peekedSession} />
+                        <RemoteActivityChips sessionId={peekedSession.id} />
+                      </>
                     ) : undefined
                   }
                   extra={

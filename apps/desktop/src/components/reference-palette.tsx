@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import { normalizeText } from "@shared/memory"
 import { usePromptInputController, usePromptInputAttachments } from "@/src/components/ai/prompt-input"
 import { useReferenceCommands, commandMatches, type SlashCommand } from "@/src/lib/slash-commands"
+import type { WorkspaceInvoke } from "@/src/lib/workspace-invoker"
 import { Truncate } from "@/components/ui/truncated-text"
 
 /**
@@ -31,8 +32,14 @@ function fileMatches(filePath: string, query: string): boolean {
   return query.split(" ").every((token) => haystack.includes(token))
 }
 
-export function ReferencePalette({ directory, servers, children, className }: {
+const NO_COMMANDS: SlashCommand[] = []
+
+export function ReferencePalette({ directory, servers, children, className, invoke, fileReferences = true }: {
   directory?: string
+  /** Where the files are read from (another desktop's, over the peers connection); default: this computer. */
+  invoke?: WorkspaceInvoke
+  /** Off for a chat whose skills and servers are not the ones on screen. */
+  fileReferences?: boolean
   /** Narrowing of MCP servers of this conversation (`undefined` = all). */
   servers?: string[] | null
   children: ReactNode
@@ -42,7 +49,9 @@ export function ReferencePalette({ directory, servers, children, className }: {
   const controller = usePromptInputController()
   const attachments = usePromptInputAttachments()
   const value = controller.textInput.value
-  const commands = useReferenceCommands(undefined, { servers })
+  const local = useReferenceCommands(undefined, { servers })
+  const commands = fileReferences ? local : NO_COMMANDS
+  const call: WorkspaceInvoke = invoke ?? ((channel, ...args) => window.ipcRenderer.invoke(channel, ...args))
 
   const open = value.startsWith("@") && !value.slice(1).includes(" ")
   const query = open ? normalizeText(value.slice(1)) : ""
@@ -57,8 +66,7 @@ export function ReferencePalette({ directory, servers, children, className }: {
     if (loadedDir.current === directory) return
     loadedDir.current = directory
     setLoading(true)
-    window.ipcRenderer
-      .invoke("fs:listFilesRecursive", directory)
+    call("fs:listFilesRecursive", directory)
       .then((result: unknown) => {
         const r = result as { ok: true; files: string[] } | { ok: false; error: string }
         if (r.ok) {
@@ -66,7 +74,7 @@ export function ReferencePalette({ directory, servers, children, className }: {
         }
       })
       .finally(() => setLoading(false))
-  }, [open, directory])
+  }, [open, directory]) // eslint-disable-line react-hooks/exhaustive-deps -- `call` is rebuilt every render; the folder is what decides
 
   const items = useMemo<Item[]>(() => {
     const list: Item[] = []
@@ -107,8 +115,7 @@ export function ReferencePalette({ directory, servers, children, className }: {
     }
     if (!directory) return
     const fullPath = `${baseDir}/${item.path}`
-    const result = await window.ipcRenderer
-      .invoke("fs:readFileAsDataUrl", fullPath)
+    const result = await call("fs:readFileAsDataUrl", fullPath)
       .then((r: unknown) => r as { dataUrl: string } | { error: string })
     if ("error" in result) return
     const response = await fetch(result.dataUrl)

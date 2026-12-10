@@ -50,6 +50,8 @@ interface ChatHeaderProps {
   onFoldersChange?: (folders: string[]) => void
   /** Next to the title, where the folders and the branch sit (a chat of another desktop brings its own). */
   titleExtra?: React.ReactNode
+  /** Replaces the agent selector and the browser/computer chips (a chat on another desktop draws its own). */
+  agentSlot?: React.ReactNode
   /** Extra content to the left of the panel button (e.g. the pipeline model) */
   extra?: React.ReactNode
   /** Rightmost control, between the menu and the panel button (the screen's own settings). */
@@ -96,7 +98,7 @@ export function RenameDialog({ open, onOpenChange, initialValue, onSubmit }: {
   )
 }
 
-export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sessionId, rightPanelOpen, onToggleSidebar, onToggleRightPanel, repoPath, workspaceMode, onRequestAgentAction, folders, onFoldersChange, titleExtra, extra, endActions }: ChatHeaderProps) {
+export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sessionId, rightPanelOpen, onToggleSidebar, onToggleRightPanel, repoPath, workspaceMode, onRequestAgentAction, folders, onFoldersChange, titleExtra, agentSlot, extra, endActions }: ChatHeaderProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -178,9 +180,13 @@ export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sess
       </div>
       {extra}
       {/* Which agent the conversation runs with: on the right, in both chat and code. */}
-      {showAgent && <AgentSelector session={session} />}
-      {sessionId && <BrowserTestChip sessionId={sessionId} compact className="self-center" />}
-      {sessionId && <ComputerChip sessionId={sessionId} />}
+      {agentSlot ?? (
+        <>
+          {showAgent && <AgentSelector session={session} />}
+          {sessionId && <BrowserTestChip sessionId={sessionId} compact className="self-center" />}
+          {sessionId && <ComputerChip sessionId={sessionId} />}
+        </>
+      )}
       {/* Call in progress outside its own conversation: badge in the header (the composer
           panel only exists in the call's own conversation). */}
       <VoiceCallBadge activeSessionId={sessionId} />

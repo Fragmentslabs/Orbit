@@ -59,6 +59,9 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   }, [canControl, peerId, load])
   // A different chat starts from a clean draft.
   useEffect(() => setDraft(NO_DRAFT), [peerId, sessionId])
+  // Orchestra and loop are switches of the next turn, not settings of the chat: they start off in each chat.
+  const [delegation, setDelegation] = useState({ orchestra: false, loop: false })
+  useEffect(() => setDelegation({ orchestra: false, loop: false }), [peerId, sessionId])
 
   const sync = stored ?? EMPTY_SYNC
   const draftMode = !sessionId
@@ -83,7 +86,10 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
 
   const tools = draftMode && draft.tools !== undefined ? draft.tools : remoteTools(sync, sessionId)
 
-  const state = useMemo<RemoteComposerState>(() => ({ kind, model, modes, permission, thinking, tools }), [kind, model, modes, permission, thinking, tools])
+  const state = useMemo<RemoteComposerState>(
+    () => ({ kind, model, modes, permission, thinking, tools, orchestra: delegation.orchestra, loop: delegation.loop && !delegation.orchestra }),
+    [kind, model, modes, permission, thinking, tools, delegation],
+  )
 
   const request = useCallback((payload: { type: string; [key: string]: unknown }) => peersApi.request(peerId, payload).catch(() => {}), [peerId])
 
@@ -149,6 +155,16 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
     [sessionId, peerId, sync.tools, apply, request],
   )
 
+  /** Orchestra and subagents exclude each other, and the loop does not apply in the orchestra. */
+  const setOrchestra = useCallback(
+    (value: boolean) => {
+      setDelegation((d) => ({ orchestra: value, loop: value ? false : d.loop }))
+      if (value && modes.subagents) setMode("subagents", false)
+    },
+    [modes.subagents, setMode],
+  )
+  const setLoop = useCallback((value: boolean) => setDelegation((d) => ({ ...d, loop: value })), [])
+
   /** A chat just created on the other machine takes the choices made on the new-chat screen. */
   const commitDraft = useCallback(
     async (id: string) => {
@@ -208,6 +224,8 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
     setThinking,
     setPermission,
     setTools,
+    setOrchestra,
+    setLoop,
     commitDraft,
     queue,
     queueOps,

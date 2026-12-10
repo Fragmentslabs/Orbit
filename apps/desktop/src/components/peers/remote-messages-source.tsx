@@ -1,12 +1,15 @@
 import { useCallback, useMemo, type ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 import type { PermissionMode } from "@shared/chat"
-import { parseRemoteSessionId } from "@shared/peers"
+import { parseRemoteSessionId, remoteSessionId } from "@shared/peers"
+import { CompactionSuggestionCard } from "@/src/components/compaction-suggestion-card"
 import { OrchestrationPlanCard } from "@/src/components/orchestration-plan-card"
 import type { ChatMessages } from "@/src/components/chat-messages"
 import type { PlanReviewActions } from "@/src/components/plan-review-card"
 import { peersApi } from "@/src/lib/ipc"
 import { isRemoteRunning, usePeersStore } from "@/src/stores/peers-store"
+import { useRemoteSyncStore } from "@/src/stores/remote-sync-store"
+import type { SessionInfo } from "@shared/chat"
 
 type MessagesProps = ComponentProps<typeof ChatMessages>
 
@@ -23,6 +26,7 @@ type MessagesProps = ComponentProps<typeof ChatMessages>
  */
 export function useRemoteMessagesSource(sessionId: string, mode: "chat" | "code"): MessagesProps {
   const { t } = useTranslation()
+  const target = parseRemoteSessionId(sessionId)
   const messages = usePeersStore((s) => s.messages[sessionId])
   const loading = usePeersStore((s) => !!s.loading[sessionId])
   const status = usePeersStore((s) => s.statuses[sessionId])
@@ -33,8 +37,11 @@ export function useRemoteMessagesSource(sessionId: string, mode: "chat" | "code"
   const loadOlder = usePeersStore((s) => s.loadOlder)
   const dismissPlanReview = usePeersStore((s) => s.dismissPlanReview)
   const fallback = usePeersStore((s) => s.fallback[sessionId])
+  const suggestion = usePeersStore((s) => s.compactionSuggestion[sessionId])
+  const dismissCompactionSuggestion = usePeersStore((s) => s.dismissCompactionSuggestion)
+  const openSession = usePeersStore((s) => s.openSession)
+  const parentModel = useRemoteSyncStore((s) => (target ? s.byPeer[target.peerId]?.models[target.sessionId] : undefined))
 
-  const target = parseRemoteSessionId(sessionId)
   const ask = useCallback(
     (payload: { type: string; [key: string]: unknown }) => {
       if (target) void peersApi.request(target.peerId, { ...payload, sessionId: target.sessionId }).catch(() => {})
@@ -63,18 +70,47 @@ export function useRemoteMessagesSource(sessionId: string, mode: "chat" | "code"
     return ids
   }, [planReview])
 
-  const footer = plan ? (
-    <div className="mx-auto w-full max-w-2xl px-1">
-      <OrchestrationPlanCard
-        sessionId={sessionId}
-        plan={plan}
-        actions={{
-          approve: (planId, taskIds) => ask({ type: "orchestration:approve", planId, taskIds }),
-          reject: () => ask({ type: "orchestration:reject" }),
-        }}
-      />
-    </div>
-  ) : null
+  // The offer to continue in a new chat is only valid for the summary count it was made for.
+  const summaryCount = useMemo(() => (messages ?? []).reduce((total, m) => (m.summary ? total + 1 : total), 0), [messages])
+  const showCompaction = !!suggestion && !suggestion.dismissed && suggestion.summaries === summaryCount
+
+  const compactionActions = useMemo(
+    () => ({
+      compact: async () => {
+        if (target) await peersApi.request(target.peerId, { type: "session:compact", sessionId: target.sessionId })
+      },
+      continueInNewChat: async () => {
+        if (!target) return false
+        const child = await peersApi.request<SessionInfo | null>(target.peerId, { type: "session:continue", sessionId: target.sessionId })
+        if (!child?.id) return false
+        // The new chat keeps the model of the one it continues, like the local offer does.
+        if (parentModel) void peersApi.request(target.peerId, { type: "models:select", ...parentModel, sessionId: child.id }).catch(() => {})
+        openSession(remoteSessionId(target.peerId, child.id))
+        return true
+      },
+      dismiss: () => dismissCompactionSuggestion(sessionId),
+    }),
+    [target?.peerId, target?.sessionId, parentModel, openSession, dismissCompactionSuggestion, sessionId], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+
+  const footer =
+    plan || showCompaction ? (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-2 px-1">
+        {plan ? (
+          <OrchestrationPlanCard
+            sessionId={sessionId}
+            plan={plan}
+            actions={{
+              approve: (planId, taskIds) => ask({ type: "orchestration:approve", planId, taskIds }),
+              reject: () => ask({ type: "orchestration:reject" }),
+            }}
+          />
+        ) : null}
+        {showCompaction && suggestion ? (
+          <CompactionSuggestionCard sessionId={sessionId} summaries={suggestion.summaries} actions={compactionActions} />
+        ) : null}
+      </div>
+    ) : null
 
   return {
     messages: messages ?? [],

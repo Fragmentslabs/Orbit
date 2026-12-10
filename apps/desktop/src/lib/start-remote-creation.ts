@@ -1,13 +1,13 @@
 import type { SessionMode } from "@shared/chat"
 import { useDraftInput } from "@/src/stores/draft-input"
+import { useRemotePendingProfile } from "@/src/stores/remote-pending-profile"
 import { usePeersStore } from "@/src/stores/peers-store"
 import { CREATION_AGENT, type CreationKind } from "@/src/lib/start-creation"
 
 /** The agent the next new chat of the other desktop is born with (cleared once it is used). */
-let pendingProfile: string | null = null
 export const takePendingRemoteProfile = (): string | null => {
-  const profile = pendingProfile
-  pendingProfile = null
+  const profile = useRemotePendingProfile.getState().profile
+  useRemotePendingProfile.getState().set(null)
   return profile
 }
 
@@ -18,6 +18,6 @@ export const takePendingRemoteProfile = (): string | null => {
  */
 export function startRemoteCreation(peerId: string, _mode: SessionMode, kind: CreationKind, text: string): void {
   usePeersStore.getState().goHome(peerId)
-  pendingProfile = CREATION_AGENT[kind] ?? null
+  useRemotePendingProfile.getState().set(CREATION_AGENT[kind] ?? null)
   useDraftInput.getState().setDraft(null, text, undefined, { fields: true, template: kind })
 }

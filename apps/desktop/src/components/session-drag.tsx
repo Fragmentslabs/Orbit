@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils"
 import type { WorkspaceMode } from "@/lib/workspace-context"
 import type { SessionInfo } from "@shared/chat"
 import { usePanelStore } from "@/src/stores/panel-store"
+import { placeRemoteSession } from "@/src/hooks/use-remote-session-actions"
+import { usePeersStore } from "@/src/stores/peers-store"
 import { useSessionStore } from "@/src/stores/session-store"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -40,6 +42,8 @@ export interface SessionDragData {
   /** Workers stay bound to the orchestrator and routine chats to the
    *  "Routines" group: both still open in the panel, but do not change place. */
   movable: boolean
+  /** The paired desktop the chat lives on (its sidebar is the only place it can be dropped). */
+  peerId?: string
 }
 
 export type SidebarDropTarget =
@@ -54,14 +58,15 @@ interface SidebarDropData {
   target: SidebarDropTarget
 }
 
-function dropId(target: SidebarDropTarget) {
+function dropId(target: SidebarDropTarget, peerId?: string) {
+  const prefix = peerId ? `${peerId}:` : ""
   switch (target.type) {
     case "folder":
-      return `sidebar-folder:${target.folderId}`
+      return `${prefix}sidebar-folder:${target.folderId}`
     case "archived":
-      return target.folderId ? `sidebar-archived:${target.folderId}` : "sidebar-archived"
+      return target.folderId ? `${prefix}sidebar-archived:${target.folderId}` : `${prefix}sidebar-archived`
     default:
-      return `sidebar-${target.type}`
+      return `${prefix}sidebar-${target.type}`
   }
 }
 
@@ -105,14 +110,20 @@ export function useDraggedMovableSession(): SessionDragData | null {
  * changes something — passing over the place where the conversation already is cannot
  * look like an action.
  */
-export function useSidebarDropTarget(target: SidebarDropTarget) {
-  const dragged = useDraggedMovableSession()
+export function useSidebarDropTarget(target: SidebarDropTarget, peerId?: string) {
+  const draggedAny = useDraggedMovableSession()
+  // A chat only moves inside the machine it lives on: the other sidebar is not a destination.
+  const dragged = draggedAny && draggedAny.peerId === peerId ? draggedAny : null
   const data: SidebarDropData = { kind: "sidebar-target", target }
-  const { setNodeRef, isOver } = useDroppable({ id: dropId(target), data, disabled: !dragged })
+  const { setNodeRef, isOver } = useDroppable({ id: dropId(target, peerId), data, disabled: !dragged })
   const session = useSessionStore((s) =>
-    dragged ? s.sessions.find((x) => x.id === dragged.sessionId) : undefined,
+    dragged && !peerId ? s.sessions.find((x) => x.id === dragged.sessionId) : undefined,
   )
-  const accepts = !!session && placementFor(session, target) !== null
+  const remote = usePeersStore((s) =>
+    dragged && peerId ? s.sessionsByPeer[peerId]?.find((x) => x.id === dragged.sessionId) : undefined,
+  )
+  const found = peerId ? remote : session
+  const accepts = !!found && placementFor(found, target) !== null
   return { setNodeRef, dragging: !!dragged, highlighted: isOver && accepts }
 }
 
@@ -173,6 +184,16 @@ export function useSessionDragAndDrop(workspaceMode: WorkspaceMode) {
     const over = event.over
     if (!data || !over) {
       setDropKind("cancel")
+      return
+    }
+
+    if (data.peerId) {
+      // A chat of another desktop: it moves inside that desktop's sidebar only.
+      const target = (over.data.current as SidebarDropData | undefined)?.target
+      const session = usePeersStore.getState().sessionsByPeer[data.peerId]?.find((s) => s.id === data.sessionId)
+      const patch = data.movable && target && session ? placementFor(session, target) : null
+      if (patch) placeRemoteSession(data.peerId, data.sessionId, patch)
+      setDropKind(patch ? "move" : "cancel")
       return
     }
 

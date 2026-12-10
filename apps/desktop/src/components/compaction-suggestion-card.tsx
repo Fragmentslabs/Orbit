@@ -14,13 +14,23 @@ import { useSessionStore } from "@/src/stores/session-store"
  * strip above the input. It is an offer, not a block — ignored, the automatic compaction
  * of the next turn runs as always.
  */
+/** What the buttons do: this machine's engine by default, another desktop's when it runs the chat. */
+export interface CompactionActions {
+  compact: () => Promise<void>
+  /** Opens the new chat; false = no brief could be made. */
+  continueInNewChat: () => Promise<boolean>
+  dismiss: () => void
+}
+
 export function CompactionSuggestionCard({
   sessionId,
   summaries,
+  actions,
 }: {
   sessionId: string
   /** Compactions already done (= summaries in the history) */
   summaries: number
+  actions?: CompactionActions
 }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<null | "compact" | "new">(null)
@@ -30,10 +40,12 @@ export function CompactionSuggestionCard({
     setBusy("compact")
     setFailed(false)
     try {
-      await chatApi.compact(sessionId)
+      if (actions) await actions.compact()
+      else await chatApi.compact(sessionId)
       // The compaction itself changes the summary count and already hides the card;
       // dismissing here covers the race (message event still on the way).
-      useSessionStore.getState().dismissCompactionSuggestion(sessionId)
+      if (actions) actions.dismiss()
+      else useSessionStore.getState().dismissCompactionSuggestion(sessionId)
     } finally {
       setBusy(null)
     }
@@ -43,6 +55,10 @@ export function CompactionSuggestionCard({
     setBusy("new")
     setFailed(false)
     try {
+      if (actions) {
+        if (!(await actions.continueInNewChat())) setFailed(true)
+        return
+      }
       // The brief is generated in the main process (auxiliary model), from the current summary
       // plus the tail of the conversation. Without it there is no way to start the new chat.
       const result = await chatApi.continuationBrief(sessionId)
@@ -76,7 +92,7 @@ export function CompactionSuggestionCard({
         </div>
         <button
           type="button"
-          onClick={() => useSessionStore.getState().dismissCompactionSuggestion(sessionId)}
+          onClick={() => (actions ? actions.dismiss() : useSessionStore.getState().dismissCompactionSuggestion(sessionId))}
           aria-label={t("chat.compactionSuggest.dismiss")}
           className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
         >

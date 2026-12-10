@@ -38,7 +38,7 @@ export function useRemoteWorkspace(): RemoteWorkspace | null {
 }
 
 /** The channels a paired desktop answers, by the request that carries them. */
-const REMOTE_FS = new Set(["fs:readdir", "fs:readFile", "fs:readFileAsDataUrl", "fs:markdownImages"])
+const REMOTE_FS = new Set(["fs:readdir", "fs:readFile", "fs:readFileAsDataUrl", "fs:markdownImages", "fs:listFilesRecursive"])
 const REMOTE_GIT = new Set([
   "git:repos",
   "git:log",

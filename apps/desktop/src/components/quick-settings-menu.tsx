@@ -49,10 +49,6 @@ function useHoverSubmenu() {
  * in once the row no longer has room for the PermissionModePicker.
  */
 export function QuickSettingsMenu({ sessionId, showPermission }: { sessionId?: string; showPermission?: boolean }) {
-  const { t } = useTranslation()
-  const [modelOpen, setModelOpen] = useState(false)
-  const permission = useHoverSubmenu()
-  const thinking = useHoverSubmenu()
   const selected = useSessionModel(sessionId)
   const catalog = useProviderStore((s) => s.catalog)
   const model = selected ? catalog[selected.providerId]?.models[selected.modelId] : undefined
@@ -60,17 +56,45 @@ export function QuickSettingsMenu({ sessionId, showPermission }: { sessionId?: s
   const { enabled, variantId, update } = useSessionReasoningPref(sessionId, selected?.providerId, selected?.modelId)
   const permissionMode = usePermissionMode(sessionId)
   const setPermissionMode = usePermissionPrefs((s) => s.setMode)
+  return (
+    <QuickSettingsMenuView
+      permission={showPermission ? { value: permissionMode, onChange: (value) => setPermissionMode(sessionId, value) } : undefined}
+      variants={model?.variants ?? []}
+      canDisable={!model?.reasoningAlwaysOn}
+      thinking={{ enabled, variantId }}
+      onThinking={update}
+      modelName={model?.name}
+      picker={(open, onOpenChange) => <ModelPicker sessionId={sessionId} hideTrigger open={open} onOpenChange={onOpenChange} />}
+    />
+  )
+}
 
-  const variants = model?.variants ?? []
+/**
+ * The menu itself. It takes the values instead of reading them, so the composer of a chat on
+ * another desktop feeds it from that machine's mirrors; `picker` draws the model dialog.
+ */
+export function QuickSettingsMenuView({ permission, variants, canDisable, thinking, onThinking, modelName, picker }: {
+  /** Absent = the autonomy selector is still on the row (or the chat has none). */
+  permission?: { value: PermissionMode; onChange: (value: PermissionMode) => void }
+  variants: { id: string; label: string }[]
+  canDisable: boolean
+  thinking: { enabled: boolean; variantId?: string }
+  onThinking: (pref: { enabled: boolean; variantId?: string }) => void
+  modelName?: string
+  picker: (open: boolean, onOpenChange: (open: boolean) => void) => React.ReactNode
+}) {
+  const { t } = useTranslation()
+  const [modelOpen, setModelOpen] = useState(false)
+  const permissionMenu = useHoverSubmenu()
+  const thinkingMenu = useHoverSubmenu()
   // reasoningAlwaysOn models cannot turn it off: the displayed value is always a level.
-  const canDisable = !model?.reasoningAlwaysOn
-  const thinkingValue = !canDisable || enabled ? variantId ?? variants[0]?.id ?? "off" : "off"
+  const thinkingValue = !canDisable || thinking.enabled ? thinking.variantId ?? variants[0]?.id ?? "off" : "off"
   const activeVariant = variants.find((v) => v.id === thinkingValue)
   const thinkingLabel =
     thinkingValue === "off" || !activeVariant
       ? t("reasoning.off")
       : t(`reasoning.variants.${thinkingValue}`, { defaultValue: activeVariant.label })
-  const modelName = model?.name ?? t("modelPicker.select")
+  const shownModel = modelName ?? t("modelPicker.select")
 
   return (
     <>
@@ -82,17 +106,17 @@ export function QuickSettingsMenu({ sessionId, showPermission }: { sessionId?: s
           <Settings2 className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-60 p-1.5">
-          {showPermission && (
-            <DropdownMenuSub open={permission.open} onOpenChange={permission.onOpenChange}>
-              <DropdownMenuSubTrigger onMouseEnter={permission.onEnter} onMouseLeave={permission.onLeave}>
+          {permission && (
+            <DropdownMenuSub open={permissionMenu.open} onOpenChange={permissionMenu.onOpenChange}>
+              <DropdownMenuSubTrigger onMouseEnter={permissionMenu.onEnter} onMouseLeave={permissionMenu.onLeave}>
                 <ShieldHalf className="size-4" />
                 <span className="flex-1">{t("permissions.title")}</span>
-                <span className="text-xs text-muted-foreground">{t(`permissions.${permissionMode}`)}</span>
+                <span className="text-xs text-muted-foreground">{t(`permissions.${permission.value}`)}</span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent onMouseEnter={permission.onEnter} onMouseLeave={permission.onLeave}>
+              <DropdownMenuSubContent onMouseEnter={permissionMenu.onEnter} onMouseLeave={permissionMenu.onLeave}>
                 <DropdownMenuRadioGroup
-                  value={permissionMode}
-                  onValueChange={(value) => value && setPermissionMode(sessionId, value as PermissionMode)}
+                  value={permission.value}
+                  onValueChange={(value) => value && permission.onChange(value as PermissionMode)}
                 >
                   {PERMISSION_MODES.map((id) => (
                     <DropdownMenuRadioItem key={id} value={id}>
@@ -104,19 +128,19 @@ export function QuickSettingsMenu({ sessionId, showPermission }: { sessionId?: s
             </DropdownMenuSub>
           )}
           {variants.length > 0 && (
-            <DropdownMenuSub open={thinking.open} onOpenChange={thinking.onOpenChange}>
-              <DropdownMenuSubTrigger onMouseEnter={thinking.onEnter} onMouseLeave={thinking.onLeave}>
+            <DropdownMenuSub open={thinkingMenu.open} onOpenChange={thinkingMenu.onOpenChange}>
+              <DropdownMenuSubTrigger onMouseEnter={thinkingMenu.onEnter} onMouseLeave={thinkingMenu.onLeave}>
                 <BrainCircuit className="size-4" />
                 <span className="flex-1">{t("input.modes.thinking.label")}</span>
                 <span className="text-xs text-muted-foreground">{thinkingLabel}</span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent onMouseEnter={thinking.onEnter} onMouseLeave={thinking.onLeave}>
+              <DropdownMenuSubContent onMouseEnter={thinkingMenu.onEnter} onMouseLeave={thinkingMenu.onLeave}>
                 <DropdownMenuRadioGroup
                   value={thinkingValue}
                   onValueChange={(value) => {
                     if (!value) return
-                    if (value === "off") update({ enabled: false, variantId: undefined })
-                    else update({ enabled: true, variantId: value })
+                    if (value === "off") onThinking({ enabled: false, variantId: undefined })
+                    else onThinking({ enabled: true, variantId: value })
                   }}
                 >
                   {canDisable && <DropdownMenuRadioItem value="off">{t("reasoning.off")}</DropdownMenuRadioItem>}
@@ -138,13 +162,13 @@ export function QuickSettingsMenu({ sessionId, showPermission }: { sessionId?: s
           >
             <Sparkles className="size-4" />
             <span className="flex-1">{t("input.quickSettingsModel")}</span>
-            <Truncate text={modelName}>
-              <span className="max-w-32 truncate text-xs text-muted-foreground">{modelName}</span>
+            <Truncate text={shownModel}>
+              <span className="max-w-32 truncate text-xs text-muted-foreground">{shownModel}</span>
             </Truncate>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ModelPicker sessionId={sessionId} hideTrigger open={modelOpen} onOpenChange={setModelOpen} />
+      {picker(modelOpen, setModelOpen)}
     </>
   )
 }

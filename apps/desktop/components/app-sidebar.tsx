@@ -124,8 +124,9 @@ interface SelectionContextValue {
   selectedIds: Set<string>
   selectedFolderIds: Set<string>
   toggle: (id: string) => void
-  toggleFolder: (id: string) => void
-  enterSelectionMode: (initialId?: string, initialFolderId?: string) => void
+  /** `chatIds`: the chats of a folder the local store does not know (a folder of another desktop). */
+  toggleFolder: (id: string, chatIds?: string[]) => void
+  enterSelectionMode: (initialId?: string, initialFolderId?: string, chatIds?: string[]) => void
   exitSelectionMode: () => void
   clearSelection: () => void
 }
@@ -155,12 +156,12 @@ function SelectionProvider({ children }: { children: React.ReactNode }) {
     })
   }, [])
 
-  const toggleFolder = useCallback((id: string) => {
+  const toggleFolder = useCallback((id: string, override?: string[]) => {
     // Chats of the folder that appear under it (archiving state equal to the
     // folder's) follow the selection — the user can uncheck them later.
     const { folders, sessions } = useSessionStore.getState()
     const folderArchived = folders.find((f) => f.id === id)?.archived ?? false
-    const chatIds = sessions
+    const chatIds = override ?? sessions
       .filter((s) => s.folderId === id && s.archived === folderArchived)
       .map((s) => s.id)
     setSelectedFolderIds((prev) => {
@@ -180,9 +181,11 @@ function SelectionProvider({ children }: { children: React.ReactNode }) {
     })
   }, [])
 
-  const enterSelectionMode = useCallback((initialId?: string, initialFolderId?: string) => {
+  const enterSelectionMode = useCallback((initialId?: string, initialFolderId?: string, override?: string[]) => {
     setSelectionMode(true)
-    if (initialFolderId) {
+    if (initialFolderId && override) {
+      setSelectedIds(new Set(override))
+    } else if (initialFolderId) {
       const { folders, sessions } = useSessionStore.getState()
       const folderArchived = folders.find((f) => f.id === initialFolderId)?.archived ?? false
       setSelectedIds(
@@ -603,6 +606,9 @@ function ModeTabs() {
   )
 }
 
+/** Which paired desktop the sidebar below belongs to (none = this one): the drop areas read it. */
+const SidebarPeerContext = createContext<string | undefined>(undefined)
+
 /** Area that receives a dragged conversation; it lights up only when dropping
  *  there changes something. */
 function DropArea({ target, className, children }: {
@@ -610,7 +616,8 @@ function DropArea({ target, className, children }: {
   className?: string
   children: React.ReactNode
 }) {
-  const { setNodeRef, highlighted } = useSidebarDropTarget(target)
+  const peerId = useContext(SidebarPeerContext)
+  const { setNodeRef, highlighted } = useSidebarDropTarget(target, peerId)
   return (
     <div
       ref={setNodeRef}
@@ -1909,6 +1916,17 @@ function RemoteSessionRow({ peerId, session, button: ButtonComponent, buttonClas
   const [renaming, setRenaming] = useState(false)
   const [movingToFolder, setMovingToFolder] = useState(false)
   const running = isRemoteRunning(status)
+  const { selectionMode, selectedIds, toggle, enterSelectionMode } = useSelection()
+  const isSelected = selectedIds.has(session.id)
+  const dragData: SessionDragData = {
+    kind: "session",
+    sessionId: session.id,
+    title: session.title,
+    icon: Icon,
+    movable: canAct && !session.parentId && !session.routineId,
+    peerId,
+  }
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: session.id, data: dragData, disabled: selectionMode || !canAct })
 
   const menuItems: MenuItem[] = [
     {
@@ -1936,11 +1954,16 @@ function RemoteSessionRow({ peerId, session, button: ButtonComponent, buttonClas
       label: session.archived ? t("sidebar.session.unarchive") : t("sidebar.session.archive"),
       onSelect: toggleArchive,
     },
+    { icon: <CheckSquare className="size-4" />, label: t("sidebar.session.select"), onSelect: () => enterSelectionMode(session.id) },
     { separator: true, icon: <></>, label: "", onSelect: () => {} },
     { icon: <Trash2 className="size-4" />, label: t("sidebar.session.delete"), onSelect: () => setConfirmDelete(true), destructive: true },
   ]
 
   const handleClick = () => {
+    if (selectionMode) {
+      toggle(session.id)
+      return
+    }
     // Sub-chats belong to their parent's section: opening one cannot flip the sidebar mode.
     if (!session.parentId && session.mode !== mode) setMode(session.mode)
     setView("chat")
@@ -1948,10 +1971,11 @@ function RemoteSessionRow({ peerId, session, button: ButtonComponent, buttonClas
   }
 
   return (
-    <div className="group/menu-row relative min-w-0">
+    <div ref={setNodeRef} className={cn("group/menu-row relative min-w-0 transition-opacity duration-150", isDragging && "opacity-0")}>
       <ButtonComponent
         isActive={activeId === session.id}
         onClick={handleClick}
+        {...(!selectionMode && canAct ? { ...listeners, ...attributes } : {})}
         className={cn(
           "group-hover/menu-row:bg-sidebar-accent group-hover/menu-row:text-sidebar-accent-foreground",
           "text-xs",
@@ -1961,7 +1985,20 @@ function RemoteSessionRow({ peerId, session, button: ButtonComponent, buttonClas
       >
         <Truncate>
           <div className="flex min-w-0 flex-1 items-center gap-2 truncate">
-            <Icon className="size-4 shrink-0" />
+            {selectionMode ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggle(session.id)
+                }}
+                className="flex size-4 shrink-0 items-center justify-center rounded border border-sidebar-border transition-colors hover:bg-sidebar-accent"
+              >
+                {isSelected && <Check className="size-3 text-primary" />}
+              </button>
+            ) : (
+              <Icon className="size-4 shrink-0" />
+            )}
             <span className="truncate">{session.title}</span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               {running && !waiting && <Loader2 className="size-3 shrink-0 animate-spin text-primary" />}
@@ -2104,9 +2141,15 @@ function RemoteFolderItem({ peerId, folder, sessions, childrenByParent }: {
   })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  const { selectionMode, selectedFolderIds, toggleFolder, enterSelectionMode } = useSelection()
+  const folderChats = usePeersStore((s) =>
+    (s.sessionsByPeer[peerId] ?? EMPTY_LIST).filter((x) => x.folderId === folder.id && !!x.archived === !!folder.archived).map((x) => x.id),
+  )
+  const chatIds = useMemo(() => folderChats, [folderChats.join("|")]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <SidebarMenuItem>
+      <DropArea target={{ type: "folder", folderId: folder.id, archived: !!folder.archived }}>
       <div className="group/menu-row relative min-w-0">
         <SidebarMenuButton
           className={cn(
@@ -2114,14 +2157,24 @@ function RemoteFolderItem({ peerId, folder, sessions, childrenByParent }: {
             "text-xs",
             canAct && (folder.pinned ? "group-hover/menu-row:pr-14" : "group-hover/menu-row:pr-12"),
           )}
-          onClick={() =>
+          onClick={() => {
+            if (selectionMode) {
+              toggleFolder(folder.id, chatIds)
+              return
+            }
             setExpanded((prev) => {
               persistExpandedFolder(folder.id, !prev)
               return !prev
             })
-          }
+          }}
         >
-          <Folder className="size-4 shrink-0" />
+          {selectionMode ? (
+            <span className="flex size-4 shrink-0 items-center justify-center rounded border border-sidebar-border">
+              {selectedFolderIds.has(folder.id) && <Check className="size-3 text-primary" />}
+            </span>
+          ) : (
+            <Folder className="size-4 shrink-0" />
+          )}
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
             <Truncate text={folder.name}>
               <span className="truncate">{folder.name}</span>
@@ -2161,6 +2214,7 @@ function RemoteFolderItem({ peerId, folder, sessions, childrenByParent }: {
                 label: folder.archived ? t("sidebar.folder.unarchive") : t("sidebar.folder.archive"),
                 onSelect: () => void request({ type: "folders:archive", folderId: folder.id, archived: !folder.archived }),
               },
+              { icon: <CheckSquare className="size-4" />, label: t("sidebar.session.select"), onSelect: () => enterSelectionMode(undefined, folder.id, chatIds) },
               { icon: <Trash2 className="size-4" />, label: t("sidebar.folder.remove"), onSelect: () => setConfirmDelete(true) },
             ]}
           />
@@ -2174,6 +2228,7 @@ function RemoteFolderItem({ peerId, folder, sessions, childrenByParent }: {
           ))}
         </SidebarMenuSub>
       )}
+      </DropArea>
 
       <ConfirmDialog
         open={confirmDelete}
@@ -2200,7 +2255,7 @@ function RemoteArchivedFolderGroup({ peerId, folder, sessions }: { peerId: strin
   const [expanded, setExpanded] = useState(false)
   if (sessions.length === 0) return null
   return (
-    <>
+    <DropArea target={{ type: "archived", folderId: folder.id }}>
       <SidebarMenuItem>
         <SidebarMenuButton className="text-sidebar-foreground/70" onClick={() => setExpanded((v) => !v)}>
           <Folder className="size-4 shrink-0" />
@@ -2220,7 +2275,7 @@ function RemoteArchivedFolderGroup({ peerId, folder, sessions }: { peerId: strin
           ))}
         </div>
       )}
-    </>
+    </DropArea>
   )
 }
 
@@ -2235,6 +2290,17 @@ function RemoteChatHistory({ peerId }: { peerId: string }) {
     return peer?.grants.control === true && !!peer.online
   })
   const [creatingFolder, setCreatingFolder] = useState(false)
+  const { selectionMode, selectedIds, selectedFolderIds, exitSelectionMode } = useSelection()
+  const totalSelected = selectedIds.size + selectedFolderIds.size
+  // While a chat of THIS desktop is dragged, "Pinned" and "Archived" show up empty as destinations.
+  const draggingSession = useDraggedMovableSession()?.peerId === peerId
+
+  const handleBulkDelete = async () => {
+    // One after the other: the other machine rewrites its chat index on each delete.
+    for (const id of selectedIds) await request({ type: "sessions:delete", sessionId: remoteIdOf(id) }).catch(() => {})
+    for (const id of selectedFolderIds) await request({ type: "folders:delete", folderId: id }).catch(() => {})
+    exitSelectionMode()
+  }
 
   // Same ordering and filtering as the local list: a block's position follows the most
   // recent activity of the chat or of its sub-chats; routine runs and a fragment's own
@@ -2286,29 +2352,72 @@ function RemoteChatHistory({ peerId }: { peerId: string }) {
 
   return (
     <>
+      {selectionMode && totalSelected > 0 && (
+        <div className="flex items-center justify-between gap-2 px-3 pb-1 pt-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={exitSelectionMode}
+              className="flex size-4 items-center justify-center rounded transition-colors hover:bg-sidebar-foreground/10"
+              aria-label={t("sidebar.selection.exit")}
+            >
+              <X className="size-3" />
+            </button>
+            <span className="text-xs font-medium text-sidebar-foreground">
+              {t("sidebar.selection.selectedCount", { count: totalSelected })}
+            </span>
+          </div>
+          <Button variant="ghost" size="icon-sm" onClick={() => void handleBulkDelete()} className="text-red-500 hover:bg-red-500/10 hover:text-red-400" aria-label={t("sidebar.selection.deleteSelected")}>
+            <Trash2 className="size-4" />
+          </Button>
+        </div>
+      )}
+
       <AccordionGroup
         label={t("sidebar.groups.folders")}
         action={
-          canAct && (
+          canAct &&
+          !selectionMode && (
             <TooltipProvider delay={300}>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      aria-label={t("sidebar.folder.newFolderTitle")}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setCreatingFolder(true)
-                      }}
-                      className={GROUP_ACTION_CLASS}
-                    />
-                  }
-                >
-                  <FolderPlus className="size-3.5" />
-                </TooltipTrigger>
-                <TooltipContent side="top">{t("sidebar.folder.newFolderTitle")}</TooltipContent>
-              </Tooltip>
+              <div className="flex items-center gap-1">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label={t("sidebar.folder.organize")}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          // It runs on that machine: the map of automatic folders lives there.
+                          void request({ type: "sidebar:organize" }).catch(() => {})
+                        }}
+                        className={GROUP_ACTION_CLASS}
+                      />
+                    }
+                  >
+                    <Wand2 className="size-3.5" />
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{t("sidebar.folder.organize")}</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label={t("sidebar.folder.newFolderTitle")}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setCreatingFolder(true)
+                        }}
+                        className={GROUP_ACTION_CLASS}
+                      />
+                    }
+                  >
+                    <FolderPlus className="size-3.5" />
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{t("sidebar.folder.newFolderTitle")}</TooltipContent>
+                </Tooltip>
+              </div>
             </TooltipProvider>
           )
         }
@@ -2329,17 +2438,22 @@ function RemoteChatHistory({ peerId }: { peerId: string }) {
         </SidebarMenu>
       </AccordionGroup>
 
-      {pinned.length > 0 && (
-        <AccordionGroup label={t("sidebar.groups.pinned")}>
+      {(pinned.length > 0 || draggingSession) && (
+        <AccordionGroup label={t("sidebar.groups.pinned")} dropTarget={{ type: "pinned" }}>
           <SidebarMenu>
             {pinned.map((session) => (
               <RemoteSessionNode key={session.id} peerId={peerId} session={session} childSessions={childrenByParent[session.id]} />
             ))}
+            {pinned.length === 0 && (
+              <div className="mx-2 rounded-md border border-dashed border-sidebar-border px-2 py-1.5 text-xs text-sidebar-foreground/50">
+                {t("sidebar.groups.dropToPin")}
+              </div>
+            )}
           </SidebarMenu>
         </AccordionGroup>
       )}
 
-      <AccordionGroup label={t("sidebar.groups.chats")}>
+      <AccordionGroup label={t("sidebar.groups.chats")} dropTarget={{ type: "chats" }}>
         <SidebarMenu>
           <RunningElsewhere skipPeerId={peerId} />
           {recent.map((session) => (
@@ -2351,8 +2465,8 @@ function RemoteChatHistory({ peerId }: { peerId: string }) {
         </SidebarMenu>
       </AccordionGroup>
 
-      {(archived.length > 0 || sortedArchivedFolders.length > 0 || activeFoldersWithArchived.length > 0) && (
-        <AccordionGroup label={t("sidebar.groups.archived")} defaultExpanded={false}>
+      {(archived.length > 0 || sortedArchivedFolders.length > 0 || activeFoldersWithArchived.length > 0 || draggingSession) && (
+        <AccordionGroup label={t("sidebar.groups.archived")} defaultExpanded={false} dropTarget={{ type: "archived" }}>
           <SidebarMenu>
             {sortedArchivedFolders.map((folder) => (
               <RemoteFolderItem
@@ -2398,6 +2512,7 @@ function RemoteSidebarContent({ peerId }: { peerId: string }) {
   const control = peer?.grants.control === true
   const name = peer?.name ?? ""
   return (
+    <SidebarPeerContext.Provider value={peerId}>
     <div className="flex min-w-0 flex-col overflow-x-hidden select-none">
       {!online && (
         <div className="mx-2 mt-2 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
@@ -2426,6 +2541,7 @@ function RemoteSidebarContent({ peerId }: { peerId: string }) {
       <SidebarSeparator className="mx-3" />
       <RemoteChatHistory peerId={peerId} />
     </div>
+    </SidebarPeerContext.Provider>
   )
 }
 

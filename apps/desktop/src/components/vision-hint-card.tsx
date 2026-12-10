@@ -18,7 +18,6 @@ import type { ChatMessage, FilePart } from "@shared/chat"
  * mode settings. Dismissible per session (a new attached image shows the notice again).
  */
 export function VisionHintCard({ sessionId }: { sessionId?: string }) {
-  const { t } = useTranslation()
   const { mode } = useWorkspace()
   const [dismissed, setDismissed] = useState(false)
 
@@ -50,21 +49,29 @@ export function VisionHintCard({ sessionId }: { sessionId?: string }) {
   const showCard = isActive && !modelVision && !visionEnabled && !dismissed && (hasPendingImage || lastImage)
   if (!showCard) return null
 
+  return <VisionHintView onConfigure={() => setVisionConfigOpen(true)} onDismiss={() => setDismissed(true)} />
+}
+
+/** The notice itself; `onConfigure` is absent when there is nothing to open (another desktop with no vision model set). */
+export function VisionHintView({ onConfigure, onDismiss }: { onConfigure?: () => void; onDismiss: () => void }) {
+  const { t } = useTranslation()
   return (
     <div className="mx-auto w-full max-w-2xl pb-2">
       <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground/80">
         <Eye className="size-4 shrink-0 text-primary" />
         <span className="flex-1">{t("vision.hint")}</span>
+        {onConfigure && (
+          <button
+            type="button"
+            onClick={onConfigure}
+            className="shrink-0 rounded-md bg-foreground/10 px-2 py-1 font-medium text-foreground transition-colors hover:bg-foreground/20"
+          >
+            {t("vision.configure")}
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => setVisionConfigOpen(true)}
-          className="shrink-0 rounded-md bg-foreground/10 px-2 py-1 font-medium text-foreground transition-colors hover:bg-foreground/20"
-        >
-          {t("vision.configure")}
-        </button>
-        <button
-          type="button"
-          onClick={() => setDismissed(true)}
+          onClick={onDismiss}
           aria-label={t("vision.dismiss")}
           className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
         >

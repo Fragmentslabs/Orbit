@@ -44,6 +44,22 @@ export interface GetRunningSessionsRequest {
   type: 'sessions:running'
 }
 
+/** Summarizes the chat's history now (the compaction card's "compact here"). */
+export interface CompactSessionRequest {
+  type: 'session:compact'
+  sessionId: string
+}
+
+/**
+ * Opens a NEW chat that continues this one from a brief the agent writes (the compaction card's
+ * "continue in a new chat"). Answers the new chat, or null when no brief could be made (the
+ * chat is running, or it has no model yet).
+ */
+export interface ContinueSessionRequest {
+  type: 'session:continue'
+  sessionId: string
+}
+
 /**
  * Chats finished with something the person has not read yet, on THIS desktop. The unread
  * state lives in its renderer; a paired desktop reads it here and follows `unread:change`.

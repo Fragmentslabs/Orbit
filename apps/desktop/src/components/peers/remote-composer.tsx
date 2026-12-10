@@ -1,7 +1,8 @@
+import { PendingAttachmentSync } from "@/src/components/pending-attachment-sync"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { DraftInputBridge } from "@/src/components/draft-input-bridge"
-import { PlusIcon } from "lucide-react"
+import { Network, PlusIcon, RefreshCw } from "lucide-react"
 import type { ChatMessage, FilePart, SendMessageOptions } from "@shared/chat"
 import type { RemoteSendExtras } from "@shared/peers"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -16,6 +17,15 @@ import {
   PromptInputTextarea,
   PromptInputTools,
 } from "@/src/components/ai/prompt-input"
+import { DelegationMenuItems } from "@/src/components/delegation-menu"
+import { DictationButton } from "@/src/components/dictation-button"
+import { LoopConfigDialog } from "@/src/components/loop-config-dialog"
+import { QuickSettingsMenuView } from "@/src/components/quick-settings-menu"
+import { ReferencePalette } from "@/src/components/reference-palette"
+import { useComposerLayout } from "@/src/hooks/use-composer-layout"
+import { remoteInvoker } from "@/src/lib/workspace-backend"
+import { useLoopConfigStore } from "@/src/stores/loop-config-store"
+import { usePanelStore } from "@/src/stores/panel-store"
 import { ContextMeterView } from "@/src/components/context-meter"
 import { ModeMenuItems } from "@/src/components/mode-menu-items"
 import { ModeToggle } from "@/src/components/mode-toggle"
@@ -30,6 +40,9 @@ import { SlashPalette } from "@/src/components/slash-palette"
 import { useRemoteComposer } from "@/src/hooks/use-remote-composer"
 import { useSkillsStore } from "@/src/stores/skills-store"
 import { remoteIdOf } from "@/src/hooks/use-remote-session-actions"
+import { peersApi } from "@/src/lib/ipc"
+import { remoteSessionId } from "@shared/peers"
+import type { SessionInfo } from "@shared/chat"
 import { buildRemoteSend, attachmentsFit, MAX_REMOTE_ATTACHMENT_CHARS, type ComposerKind } from "@/src/lib/remote-composer-state"
 import { toFileParts } from "@/src/lib/message-utils"
 import { resolveSlashAction } from "@/src/lib/slash-actions"
@@ -56,14 +69,17 @@ export interface RemoteSubmit {
  * use-remote-composer. A peer paired for sending only (no `control`) gets the plain box: its
  * model, modes and queue are not this machine's to change.
  *
- * Out of the composer on purpose, because the companion API cannot do them remotely:
- * "@" references (files, skills, MCP), the fragments / hooks controls, voice calls,
- * dictation, orchestra and loop, sending to a side panel, and compacting the context.
+ * Not here because they only exist on this computer: voice calls (the call engine is bound to a
+ * local chat) and the orchestra/subagents settings dialogs (they edit THIS machine's workers).
+ * Dictation is local (the microphone is here); the "@" palette reads that machine's folders over
+ * the peers connection.
  */
-export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholder, note, sending, onSubmit }: {
+export function RemoteComposer({ peerId, sessionId, directory, kind, canControl, placeholder, note, sending, onSubmit }: {
   peerId: string
   /** Namespaced id of the open chat; none = the new-chat screen. */
   sessionId?: string
+  /** The chat's working folder on that machine: where the `@` palette looks for files. */
+  directory?: string
   kind: ComposerKind
   canControl: boolean
   placeholder: string
@@ -92,7 +108,13 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
   }, [canControl, peerId, peeking])
   const [error, setError] = useState<string | null>(null)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
+  const [loopConfigOpen, setLoopConfigOpen] = useState(false)
   const composerRef = useRef<HTMLDivElement>(null)
+  const { band, permissionVisible } = useComposerLayout(composerRef)
+  const loopMax = useLoopConfigStore((s) => s.config.maxIterations)
+  const openChatTab = usePanelStore((s) => s.openChatTab)
+  const send = usePeersStore((s) => s.send)
+  const invoke = useMemo(() => (rawId ? remoteInvoker({ peerId, sessionId: rawId }) : undefined), [peerId, rawId])
   const busy = isRemoteRunning(status)
   const replyKey = sessionId ?? `draft:${peerId}`
 
@@ -118,18 +140,25 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
     if (busy) return
     await onSubmit({
       text: full,
-      extras: canControl ? buildRemoteSend(state, sync, { files }) : {},
+      extras: canControl ? buildRemoteSend(state, sync, { files, loopMaxIterations: loopMax }) : {},
       commitDraft: remote.commitDraft,
     })
   }
 
   const queueFiles = (files?: { url?: string; mediaType?: string; filename?: string }[]) => toFileParts(files ?? [])
   const options: SendMessageOptions = buildRemoteSend(state, sync, {}).options ?? {}
+  const code = kind === "code"
+  const orchestra = code && state.orchestra === true
+  const loop = code && state.loop === true
+  // The menu lists the delegation modes itself (with the orchestra and the loop next to them).
+  const menuToggles = toggles.filter((m) => m.key !== "subagents")
 
   return (
     <PromptInputProvider>
+      <ReferencePalette directory={rawId ? directory : undefined} servers={state.tools} invoke={invoke} fileReferences={canControl && !peeking} className="mx-auto w-full max-w-2xl">
       {/* The new-chat screen has no session yet: its draft is the shared "draft" (a piece template from the panel). */}
       <DraftInputBridge sessionId={sessionId} />
+      <PendingAttachmentSync sessionId={sessionId} />
       <SlashPalette commands={canControl ? commands : []} className="mx-auto w-full max-w-2xl">
         <div ref={composerRef} className="mx-auto w-full max-w-2xl pb-4 @container">
           {canControl && sessionId ? (
@@ -152,7 +181,13 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
               {(attachment) => <PromptInputAttachment data={attachment} />}
             </PromptInputAttachments>
             <PromptInputBody>
-              <PromptInputTextarea placeholder={placeholder} className="px-3 text-base md:text-base" />
+              <div className="relative w-full">
+                {/* The microphone is anchored to the first line of the text, like at home. */}
+                <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5">
+                  <DictationButton sessionId={sessionId} />
+                </div>
+                <PromptInputTextarea placeholder={placeholder} className="px-3 pr-10 text-base md:text-base" />
+              </div>
             </PromptInputBody>
             <PromptInputFooter>
               <div className="flex items-center gap-1">
@@ -162,7 +197,28 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                       <PlusIcon className="size-4" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="min-w-56 p-1.5">
-                      <ModeMenuItems items={toggles} />
+                      <ModeMenuItems items={menuToggles} />
+                      {code ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DelegationMenuItems
+                            subagents={!!state.modes.subagents}
+                            orchestra={orchestra}
+                            loop={loop}
+                            onSubagentsChange={(v) => {
+                              remote.setMode("subagents", v)
+                              if (v) remote.setOrchestra(false)
+                            }}
+                            onOrchestraChange={remote.setOrchestra}
+                            onLoopChange={remote.setLoop}
+                            onOpenLoopConfig={() => {
+                              setAddMenuOpen(false)
+                              setLoopConfigOpen(true)
+                            }}
+                            mode={kind}
+                          />
+                        </>
+                      ) : null}
                       <DropdownMenuSeparator />
                       <PromptInputActionAddAttachments label={t("input.attachFiles")} />
                     </DropdownMenuContent>
@@ -171,14 +227,14 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                   <span className="truncate px-1 text-[11px] text-muted-foreground">{note}</span>
                 )}
                 {/* Where the local code composer keeps it: right after the "+". */}
-                {canControl && kind === "code" ? (
+                {canControl && kind === "code" && permissionVisible ? (
                   <PermissionModePicker value={state.permission} onValueChange={remote.setPermission} />
                 ) : null}
               </div>
               <div className="flex items-center gap-1">
-                {canControl && info?.variants && info.variants.length > 0 ? (
+                {canControl && band !== "narrow" && info?.variants && info.variants.length > 0 ? (
                   <ReasoningPicker
-                    compact
+                    compact={band === "medium"}
                     variants={info.variants}
                     enabled={thinking.enabled}
                     canDisable={thinking.canDisable}
@@ -186,11 +242,33 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                     onSelect={(id) => remote.setThinking({ enabled: id != null, variantId: id ?? undefined })}
                   />
                 ) : null}
-                {canControl ? (
+                {canControl && band !== "narrow" ? (
                   <ModelPicker
                     value={state.model}
                     onValueChange={(m) => m && remote.selectModel(m)}
                     rotationSource={{ rotations: remote.rotations, selectedId: remote.rotationId, onSelect: remote.selectRotation }}
+                  />
+                ) : null}
+                {/* No room left: one button carries thinking, the model and (when the row has no
+                    room for it) the autonomy, glued to the left of Send — as at home. */}
+                {canControl && band === "narrow" ? (
+                  <QuickSettingsMenuView
+                    permission={code && !permissionVisible ? { value: state.permission, onChange: remote.setPermission } : undefined}
+                    variants={info?.variants ?? []}
+                    canDisable={thinking.canDisable}
+                    thinking={{ enabled: thinking.enabled, variantId: thinking.variantId }}
+                    onThinking={remote.setThinking}
+                    modelName={info?.name}
+                    picker={(open, onOpenChange) => (
+                      <ModelPicker
+                        hideTrigger
+                        open={open}
+                        onOpenChange={onOpenChange}
+                        value={state.model}
+                        onValueChange={(m) => m && remote.selectModel(m)}
+                        rotationSource={{ rotations: remote.rotations, selectedId: remote.rotationId, onSelect: remote.selectRotation }}
+                      />
+                    )}
                   />
                 ) : null}
                 <SendButtonGroup
@@ -205,6 +283,23 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                   }}
                   onSchedule={(text, timestamp, files) =>
                     remote.enqueue({ text: compose(text), files: queueFiles(files), scheduledAt: timestamp }, options)
+                  }
+                  onSendToSidePanel={
+                    canControl
+                      ? async (text, files) => {
+                          // A new chat on that machine, in the same folder, answered beside this one.
+                          const created = await peersApi.request<SessionInfo>(peerId, {
+                            type: "sessions:create",
+                            mode: kind,
+                          })
+                          if (!created?.id) return
+                          if (directory) await peersApi.request(peerId, { type: "sessions:set-directory", sessionId: created.id, directory }).catch(() => {})
+                          const id = remoteSessionId(peerId, created.id)
+                          usePeersStore.setState((s) => ({ messages: { ...s.messages, [id]: s.messages[id] ?? [] } }))
+                          await send(id, compose(text), buildRemoteSend(state, sync, { files: toFileParts(files ?? []), directory, loopMaxIterations: loopMax }))
+                          openChatTab(id, created.title)
+                        }
+                      : undefined
                   }
                 />
               </div>
@@ -227,15 +322,41 @@ export function RemoteComposer({ peerId, sessionId, kind, canControl, placeholde
                       iconOnly={modeLabelStyle === "icon"}
                     />
                   ))}
+                {code && modesInRow.includes("orchestra") ? (
+                  <ModeToggle
+                    icon={Network}
+                    label={t("codeInput.modes.orchestra.label")}
+                    description={t("codeInput.modes.orchestra.description")}
+                    active={orchestra}
+                    onToggle={() => remote.setOrchestra(!orchestra)}
+                    iconOnly={modeLabelStyle === "icon"}
+                  />
+                ) : null}
+                {code && modesInRow.includes("loop") ? (
+                  <ModeToggle
+                    icon={RefreshCw}
+                    label={t("codeInput.modes.loop.label")}
+                    description={orchestra ? t("delegation.loopOffInOrchestra") : t("codeInput.modes.loop.description")}
+                    active={loop && !orchestra}
+                    disabled={orchestra}
+                    onToggle={() => remote.setLoop(!loop)}
+                    onConfig={() => setLoopConfigOpen(true)}
+                    iconOnly={modeLabelStyle === "icon"}
+                  />
+                ) : null}
               </div>
               <div className="ml-auto mt-2 flex items-center gap-0.5">
                 {peeking ? null : <ToolsPopoverView servers={mcpServers} selection={state.tools ?? null} onChange={remote.setTools} iconOnly={modeLabelStyle === "icon"} />}
-                <ContextMeterView messages={messages ?? NO_MESSAGES} live={live} limit={info?.limit?.context} turnRunning={busy} />
+                <ContextMeterView messages={messages ?? NO_MESSAGES} live={live} limit={info?.limit?.context} turnRunning={busy}
+                  onCompact={rawId ? () => void peersApi.request(peerId, { type: "session:compact", sessionId: rawId }).catch(() => {}) : undefined}
+                />
               </div>
             </PromptInputTools>
           ) : null}
+          <LoopConfigDialog open={loopConfigOpen} onOpenChange={setLoopConfigOpen} />
         </div>
       </SlashPalette>
+      </ReferencePalette>
     </PromptInputProvider>
   )
 }

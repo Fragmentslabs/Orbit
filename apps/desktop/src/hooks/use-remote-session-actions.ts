@@ -147,3 +147,25 @@ export async function revertRemoteUncertain(id: string): Promise<void> {
   const res = await peersApi.request<{ revert: SessionRevert }>(peerId, { type: "sessions:revertUncertain", sessionId })
   if (res?.revert) patchRemoteSession(id, { revert: res.revert })
 }
+
+/**
+ * Puts a chat of the paired desktop in a sidebar place (drag and drop): folder, pinned and
+ * archived change together. The screen follows at once; the machine confirms through its own
+ * session events, which put the real state back if a request fails.
+ */
+export function placeRemoteSession(
+  peerId: string,
+  id: string,
+  place: { folderId?: string | null; pinned?: boolean; archived?: boolean },
+): void {
+  patchRemoteSession(id, place)
+  const sessionId = remoteIdOf(id)
+  // One after the other: each request rewrites the same chat file over there.
+  const steps: { type: string; [key: string]: unknown }[] = []
+  if (place.folderId !== undefined) steps.push({ type: "sessions:move-folder", sessionId, folderId: place.folderId })
+  if (place.pinned !== undefined) steps.push({ type: "sessions:pin", sessionId, pinned: place.pinned })
+  if (place.archived !== undefined) steps.push({ type: "sessions:archive", sessionId, archived: place.archived })
+  void steps
+    .reduce<Promise<unknown>>((chain, step) => chain.then(() => peersApi.request(peerId, step)), Promise.resolve())
+    .catch(() => {})
+}

@@ -18,7 +18,6 @@ export function InitProjectCard({ directory, sessionId }: {
   directory: string
   sessionId?: string
 }) {
-  const { t } = useTranslation()
   const sessions = useSessionStore((s) => s.sessions)
   const initialized = useInitStore((s) => s.initialized[directory])
   const dismissed = useInitStore((s) => s.dismissed.includes(directory))
@@ -52,6 +51,12 @@ export function InitProjectCard({ directory, sessionId }: {
     selectSession("code", session.id)
   }
 
+  return <InitProjectCardView onAnalyze={handleAnalyze} onLater={() => dismiss(directory)} />
+}
+
+/** The card itself, for the machine it runs on to feed (this one's chat or another desktop's). */
+export function InitProjectCardView({ onAnalyze, onLater }: { onAnalyze: () => void; onLater: () => void }) {
+  const { t } = useTranslation()
   return (
     <div className="rounded-xl border bg-card p-3 text-sm shadow-sm">
       <div className="flex items-start gap-3">
@@ -62,14 +67,14 @@ export function InitProjectCard({ directory, sessionId }: {
             {t("initProject.description")}
           </p>
           <div className="mt-2 flex gap-2">
-            <Button size="sm" className="h-7 text-xs" onClick={handleAnalyze}>
+            <Button size="sm" className="h-7 text-xs" onClick={onAnalyze}>
               {t("initProject.analyze")}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               className="h-7 text-xs text-muted-foreground"
-              onClick={() => dismiss(directory)}
+              onClick={onLater}
             >
               {t("initProject.later")}
             </Button>

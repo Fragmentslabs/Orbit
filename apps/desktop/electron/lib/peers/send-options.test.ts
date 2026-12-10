@@ -33,7 +33,12 @@ describe('cleanControlSend', () => {
 
   it('drops the options only this machine sets, and malformed values', () => {
     const options = cleanSendOptions({ computer: true, profile: 'x', overlay: true, voiceCall: true, planReview: {}, orchestrate: {}, permissionMode: 'root', brain: 'yes', plan: true })
-    expect(options).toEqual({ plan: true })
+    expect(options).toEqual({ plan: true, orchestrate: {} })
+  })
+
+  it('lets the orchestra through as a bare switch, with nothing of the sender inside', () => {
+    expect(cleanSendOptions({ orchestrate: { conductor: 'x' } })).toEqual({ orchestrate: {} })
+    expect(cleanSendOptions({ orchestrate: 'yes' })).toEqual({})
   })
 
   it('needs a chat and something to say (text or a file)', () => {

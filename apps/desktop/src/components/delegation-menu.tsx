@@ -18,7 +18,7 @@ export function DelegationMenuItems({ subagents, orchestra, loop, onSubagentsCha
   onOrchestraChange: (value: boolean) => void
   onLoopChange?: (value: boolean) => void
   /** Subagents or Orchestra gear: each opens its own settings */
-  onOpenConfig: (kind: "subagents" | "orchestra") => void
+  onOpenConfig?: (kind: "subagents" | "orchestra") => void
   onOpenLoopConfig?: () => void
   /** Orchestration is exclusive to code mode */
   mode?: "chat" | "code"
@@ -55,7 +55,7 @@ export function DelegationMenuItems({ subagents, orchestra, loop, onSubagentsCha
       >
         <Bot className="size-4" />
         <span className="flex-1">{t("delegation.subagents")}</span>
-        {gear(() => onOpenConfig("subagents"), subagents)}
+        {onOpenConfig && gear(() => onOpenConfig("subagents"), subagents)}
       </DropdownMenuCheckboxItem>
       {mode !== "chat" && (
       <DropdownMenuCheckboxItem
@@ -68,7 +68,7 @@ export function DelegationMenuItems({ subagents, orchestra, loop, onSubagentsCha
       >
         <Network className="size-4" />
         <span className="flex-1">{t("delegation.orchestra")}</span>
-        {gear(() => onOpenConfig("orchestra"), orchestra)}
+        {onOpenConfig && gear(() => onOpenConfig("orchestra"), orchestra)}
       </DropdownMenuCheckboxItem>
       )}
       {onLoopChange && (

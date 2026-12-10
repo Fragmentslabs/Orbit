@@ -16,6 +16,8 @@ import { forkId } from '../ids'
 import { mediaBaseUrl, rewriteMessages } from '../media-urls'
 import { runningSessionIds } from '../running'
 import { getUnread } from '../broadcast'
+import { compactSession, continuationBrief } from '../../chat-engine'
+import { getMainWindow } from '../../main-window'
 import { validCreateProfile } from './agents'
 import type { DomainHandler } from './types'
 
@@ -127,6 +129,56 @@ export const handleSessionsDomain: DomainHandler = async ({ client, ws, requestI
       // so only it knows what is still running. Without this the phone that
       // connects in the middle of the execution shows the conversation stalled.
       sendResponse(ws, requestId, true, [...runningSessionIds()])
+      break
+    }
+
+    case 'session:compact': {
+      const win = getMainWindow()
+      if (!win) {
+        sendResponse(ws, requestId, false, undefined, tNow('companion.server.noMainWindow'))
+        break
+      }
+      sendResponse(ws, requestId, true, await compactSession(win, req.sessionId))
+      break
+    }
+
+    case 'session:continue': {
+      const parent = await readJson<SessionInfo>(StorageKeys.session(req.sessionId))
+      const brief = parent ? await continuationBrief(req.sessionId) : null
+      if (!parent || !brief) {
+        sendResponse(ws, requestId, true, null)
+        break
+      }
+      const now = Date.now()
+      // Same shape the app's own "continue in a new chat" writes: the same working folders, no parent
+      // link, and the brief as a summary message the model reads as "the conversation so far".
+      const child: SessionInfo = {
+        id: crypto.randomUUID().replace(/-/g, '').slice(0, 21),
+        title: brief.title,
+        mode: parent.mode,
+        pinned: false,
+        archived: false,
+        folderId: parent.folderId ?? null,
+        directory: parent.directory,
+        extraDirectories: parent.extraDirectories,
+        createdAt: now,
+        updatedAt: now,
+      }
+      const seed: ChatMessage = {
+        id: crypto.randomUUID().replace(/-/g, '').slice(0, 21),
+        role: 'assistant',
+        summary: true,
+        continuation: true,
+        parts: [{ id: crypto.randomUUID().replace(/-/g, '').slice(0, 21), type: 'text', text: brief.text, state: 'done' }],
+        createdAt: now,
+      }
+      await writeJson(StorageKeys.session(child.id), child)
+      await writeJson(StorageKeys.messages(child.id), [seed])
+      deps.forwardChatEvent({ type: 'session', sessionId: child.id, session: child })
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send('chat:event', { type: 'session', sessionId: child.id, session: child })
+      }
+      sendResponse(ws, requestId, true, child)
       break
     }
 

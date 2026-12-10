@@ -2,6 +2,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { listDirEntries, readTextFile } from '../fs-read'
 import { discoverWorkspaceRepos } from '../git-repos'
+import { workspaceIndex } from '../workspace-search'
 import {
   commitAll,
   getBranchInfo,
@@ -33,7 +34,7 @@ import { inside, isDeniedName } from './fs-access'
  * left out of listings and refused when asked for by name.
  */
 
-export const WORKSPACE_FS_CHANNELS: ReadonlySet<string> = new Set(['fs:readdir', 'fs:readFile', 'fs:readFileAsDataUrl', 'fs:markdownImages'])
+export const WORKSPACE_FS_CHANNELS: ReadonlySet<string> = new Set(['fs:readdir', 'fs:readFile', 'fs:readFileAsDataUrl', 'fs:markdownImages', 'fs:listFilesRecursive'])
 export const WORKSPACE_GIT_CHANNELS: ReadonlySet<string> = new Set([
   'git:repos',
   'git:log',
@@ -125,6 +126,12 @@ export async function runWorkspaceRequest(rawRoots: string[], channel: string, a
         const dir = await resolveGuarded(roots, a)
         const entries = (await listDirEntries(dir)).filter((e) => !isDeniedName(e.name))
         return { ok: true, entries }
+      }
+      case 'fs:listFilesRecursive': {
+        // The `@` palette's file list: the shared index of that folder, minus anything that crosses a secret.
+        const dir = await resolveGuarded(roots, a)
+        const index = await workspaceIndex(dir)
+        return { ok: true, files: index.files.filter((f) => !hasSecret(f)) }
       }
       case 'fs:readFile':
         return await readTextFile(await resolveGuarded(roots, a))
