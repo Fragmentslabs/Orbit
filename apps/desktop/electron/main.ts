@@ -38,6 +38,8 @@ import { reopenMotion } from './lib/video/motion-open'
 import {
   addDesignBoard,
   designIdForName,
+  designImageSize,
+  onDesignChanged,
   designIdForPath,
   readDesignBoard,
   saveDesignAsset,
@@ -58,12 +60,14 @@ import {
 } from './lib/slides/slides-store'
 import { reopenSlides } from './lib/slides/slides-open'
 import { isRemoteSessionId } from '@shared/peers'
+import { DESIGN_REMOTE_MAX_ASSET_BYTES } from '@shared/design-remote'
 import {
   isRemotePiece,
   openRemotePiece,
   registerPeersIpc,
   remoteArtifactRead,
   remoteDesignBoard,
+  remoteDesignWrite,
   remoteDocument,
   remoteMotionBundles,
   remoteMotionPropsIpc,
@@ -186,7 +190,7 @@ import {
 } from './lib/fonts/store'
 import { listSystemFonts } from './lib/fonts/system'
 import type { AppPreferences, MessageQueueSnapshot, ReasoningPrefsMap, SessionModeOverrides, SessionPrefsSnapshot, WorkerConfigSnapshot } from '@shared/companion'
-import { startCompanionServer, stopCompanionServer, getCompanionStatus, setPairingMode, forwardChatEvent, forwardMemoryEvent, broadcastSessionModels, broadcastSessionModes, broadcastSessionTools, broadcastSessionPrefs, broadcastWorkerConfig, broadcastAppPreferences, broadcastRotationConfig, broadcastReasoningPrefs, broadcastMessageQueue, broadcastUnread } from './lib/companion-server'
+import { startCompanionServer, stopCompanionServer, getCompanionStatus, setPairingMode, forwardChatEvent, forwardMemoryEvent, forwardDesignChanged, broadcastSessionModels, broadcastSessionModes, broadcastSessionTools, broadcastSessionPrefs, broadcastWorkerConfig, broadcastAppPreferences, broadcastRotationConfig, broadcastReasoningPrefs, broadcastMessageQueue, broadcastUnread } from './lib/companion-server'
 import { setSessionModelsCache, setSessionModesCache, setSessionToolsCache, setSessionPrefsCache, setWorkerConfigCache, setRotationHttpCache, setReasoningPrefsCache } from './lib/companion-http'
 import { setSessionModes } from './lib/permission/global-mode'
 import { setRotationConfigCache } from './lib/model-rotation'
@@ -1776,20 +1780,29 @@ app.whenReady().then(async () => {
   // Edit made by the PERSON in the canvas (properties, text, code, moving and
   // resizing artboards). The renderer sends the id + file name; the folder and
   // the name lock stay in the main process (see design-store).
-  // A canvas of a paired desktop is read through it and never written: editing
-  // belongs to the machine that owns the files.
+  // A canvas of a paired desktop is read through it, and an edit is sent to the machine that
+  // owns the files (it writes under its own lock and tells us what changed, which reloads the
+  // tab). Without the `control` grant over there, the edit is refused.
   const remoteDesign = async (id: string) => isRemotePiece(id) && !(await getDesign(id))
+  // What this computer tells the other one when the canvas moves, so a tab open there reloads too.
+  onDesignChanged((change) => forwardDesignChanged(change))
   ipcMain.handle('design:readBoard', async (_event, input: { id: string; file: string }) =>
     (await remoteDesign(input.id)) ? remoteDesignBoard(input.id, input.file) : readDesignBoard(input.id, input.file),
   )
   ipcMain.handle('design:writeBoard', async (_event, input: { id: string; file: string; html: string }) => {
-    if (await remoteDesign(input.id)) throw new Error('This canvas belongs to another computer and is read-only here.')
+    if (await remoteDesign(input.id)) {
+      await remoteDesignWrite(input.id, { type: 'design:write-board', id: input.id, file: input.file, html: input.html })
+      return
+    }
     return writeDesignBoard(input.id, input.file, input.html)
   })
   ipcMain.handle(
     'design:updateBoard',
     async (_event, input: { id: string; file: string; patch: { title?: string; x?: number; y?: number; w?: number; h?: number } }) => {
-      if (await remoteDesign(input.id)) throw new Error('This canvas belongs to another computer and is read-only here.')
+      if (await remoteDesign(input.id)) {
+        await remoteDesignWrite(input.id, { type: 'design:update-board', id: input.id, file: input.file, patch: input.patch })
+        return
+      }
       return updateDesignBoard(input.id, input.file, input.patch)
     },
   )
@@ -1801,25 +1814,30 @@ app.whenReady().then(async () => {
       _event,
       input: { id: string; file: string; html: string; board: { title?: string; x: number; y: number; w: number; h: number; free?: boolean }; index?: number },
     ) => {
-      if (await remoteDesign(input.id)) throw new Error('This canvas belongs to another computer and is read-only here.')
+      if (await remoteDesign(input.id)) {
+        await remoteDesignWrite(input.id, { type: 'design:add-board', id: input.id, file: input.file, html: input.html, board: input.board, index: input.index })
+        return
+      }
       return addDesignBoard(input.id, input.file, input.html, input.board, input.index)
     },
   )
   // A picture pasted or dropped on the canvas: it is saved in the canvas folder and the renderer
   // gets the relative address + the size to place it. The clipboard is read here because the
   // renderer's navigator.clipboard needs a gesture the bridge's keystroke does not give.
-  const designImageInfo = (bytes: Buffer) => {
-    const size = nativeImage.createFromBuffer(bytes).getSize()
-    return size.width > 0 && size.height > 0 ? size : null
+  const saveDesignPicture = async (id: string, name: string, bytes: Buffer) => {
+    if (await remoteDesign(id)) {
+      if (bytes.byteLength > DESIGN_REMOTE_MAX_ASSET_BYTES) {
+        throw new Error('This picture is too large to send to another computer (about 1.4 MB at most).')
+      }
+      return remoteDesignWrite<{ src: string; width: number; height: number }>(id, { type: 'design:save-asset', id, name, data: bytes.toString('base64') })
+    }
+    const src = await saveDesignAsset(id, name, bytes)
+    return { src, ...(designImageSize(bytes) ?? { width: 0, height: 0 }) }
   }
-  ipcMain.handle('design:saveAsset', async (_event, input: { id: string; name: string; data: Uint8Array }) => {
-    if (await remoteDesign(input.id)) throw new Error('This canvas belongs to another computer and is read-only here.')
-    const bytes = Buffer.from(input.data)
-    const src = await saveDesignAsset(input.id, input.name, bytes)
-    return { src, ...(designImageInfo(bytes) ?? { width: 0, height: 0 }) }
-  })
+  ipcMain.handle('design:saveAsset', async (_event, input: { id: string; name: string; data: Uint8Array }) =>
+    saveDesignPicture(input.id, input.name, Buffer.from(input.data)),
+  )
   ipcMain.handle('design:pasteClipboardImage', async (_event, input: { id: string }) => {
-    if (await remoteDesign(input.id)) return null
     let image = nativeImage.createEmpty()
     for (const item of await clipboard.read().catch(() => [])) {
       const type = item.types.find((t) => /^image\/(png|jpeg|gif|webp)$/.test(t))
@@ -1830,13 +1848,13 @@ app.whenReady().then(async () => {
       break
     }
     if (image.isEmpty()) return null
-    const bytes = image.toPNG()
-    const src = await saveDesignAsset(input.id, 'pasted.png', bytes)
-    const size = image.getSize()
-    return { src, width: size.width, height: size.height }
+    return saveDesignPicture(input.id, 'pasted.png', image.toPNG())
   })
   ipcMain.handle('design:removeBoard', async (_event, input: { id: string; file: string }) => {
-    if (await remoteDesign(input.id)) throw new Error('This canvas belongs to another computer and is read-only here.')
+    if (await remoteDesign(input.id)) {
+      await remoteDesignWrite(input.id, { type: 'design:remove-board', id: input.id, file: input.file })
+      return
+    }
     return removeDesignBoard(input.id, input.file)
   })
 

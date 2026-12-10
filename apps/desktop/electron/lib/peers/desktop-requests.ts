@@ -15,6 +15,8 @@ import { listDirectory, readProjectFile } from './fs-access'
 import { cleanControlSend } from './send-options'
 import { isToolsRequestType } from '@shared/tools-remote'
 import { handleToolsRequest } from './tools-requests'
+import { isDesignRequestType } from '@shared/design-remote'
+import { handleDesignRequest } from './design-requests'
 
 /**
  * The requests only a desktop peer makes (the allowlist in permissions.ts already
@@ -126,6 +128,7 @@ export async function handleDesktopOnlyRequest(req: Req): Promise<unknown> {
     }
     default:
       if (isToolsRequestType(req.type)) return handleToolsRequest(req)
+      if (isDesignRequestType(req.type)) return handleDesignRequest(req)
       throw new Error('unknown_request')
   }
 }

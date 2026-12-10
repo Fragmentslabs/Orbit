@@ -118,6 +118,19 @@ export function forwardMemoryEvent(event: MemoryEvent): void {
   }
 }
 
+/**
+ * A design canvas changed on this machine's disk, for the desktops that may be editing it. Same
+ * audience as the Memories page (a full-control desktop, never the phone): the file itself is read
+ * again through the pinned connection.
+ */
+export function forwardDesignChanged(change: { id: string; files?: string[] }): void {
+  for (const client of clients) {
+    if (!client.authenticated || !receivesMemoryEvents(client)) continue
+    if (client.ws.readyState !== WebSocket.OPEN) continue
+    client.ws.send(wrap({ type: 'design:event', id: change.id, files: change.files } as unknown as CompanionEvent))
+  }
+}
+
 /** Browser/computer live view: a small state push; the phone pulls the frame over HTTP. */
 export function forwardLiveState(state: LiveState): void {
   for (const client of clients) {

@@ -236,6 +236,8 @@ export type PeersEvent =
   | { type: 'routines'; peerId: string; event: RoutineEvent }
   | { type: 'pipeline'; peerId: string; event: PipelineEvent }
   | { type: 'memory'; peerId: string; event: MemoryEvent }
+  /** A design canvas of the other machine changed on its disk (an edit from either side, or the agent). */
+  | { type: 'design'; peerId: string; id: string; files?: string[] }
   | { type: 'sync'; peerId: string; event: PeerSyncEvent }
 
 // ─── Wire protocol (peer server) ─────────────────────────────────────────────

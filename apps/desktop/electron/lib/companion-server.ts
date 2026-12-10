@@ -365,6 +365,7 @@ export { listGrantedDevices, registerDesktopDevice, revokeDevice, validateDeskto
 export {
   forwardRoutineEvent,
   forwardMemoryEvent,
+  forwardDesignChanged,
   forwardPipelineEvent,
   broadcastSessionModels,
   broadcastRotationConfig,

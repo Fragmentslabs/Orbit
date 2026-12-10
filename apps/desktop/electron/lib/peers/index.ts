@@ -20,6 +20,8 @@ import {
 import { dataDir, readJson, writeJson } from '../storage'
 import { getLocalIp, listGrantedDevices, revokeDevice } from '../companion-server'
 import { panelDesignPreview, panelMotionPreview, panelSlidesPreview } from '../panel-browser'
+import { DESIGN_CHANGED_CHANNEL } from '../design/design-store'
+import type { DesignRequest } from '@shared/design-remote'
 import { loadOrCreateIdentity, type PeerIdentity } from './identity'
 import {
   acceptIncomingRequest,
@@ -80,6 +82,13 @@ function selfName(): string {
 function send(event: PeersEvent): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send('peers:event', event)
+  }
+  // A canvas of the other machine changed: the open tab reloads through the same channel a local
+  // change uses. Only for an id that machine owns — a peer cannot name one of ours.
+  if (event.type === 'design' && peerForAsset(event.id) === event.peerId) {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(DESIGN_CHANGED_CHANNEL, { id: event.id, files: event.files })
+    }
   }
 }
 
@@ -323,6 +332,18 @@ export async function remoteMotionBundles(sessionId: unknown): Promise<unknown[]
   const bundles = await peerRequest<unknown[]>(parsed.peerId, { type: 'piece:bundles', sessionId: parsed.sessionId }).catch(() => [])
   indexRemoteIds(parsed.peerId, bundles)
   return Array.isArray(bundles) ? bundles : []
+}
+
+/**
+ * An edit of a canvas that belongs to a paired desktop: the owner writes it (design-requests.ts)
+ * and tells us what changed, which reloads the open tab. Needs the `control` grant, which the
+ * owner enforces as well.
+ */
+export async function remoteDesignWrite<T = null>(id: string, request: DesignRequest): Promise<T> {
+  const peerId = peerForAsset(id)
+  if (!peerId) throw new Error('not_found')
+  if (!peerGrants(peerId).control) throw new Error('This canvas belongs to another computer, which did not allow editing from here.')
+  return peerRequest<T>(peerId, request)
 }
 
 export async function remoteDesignBoard(id: string, file: string): Promise<string> {

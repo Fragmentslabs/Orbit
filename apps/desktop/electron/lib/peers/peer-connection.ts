@@ -201,6 +201,10 @@ export class PeerConnection {
     else if (payload.type === 'routines:event') ctx.hooks?.emit({ type: 'routines', peerId: this.peer.peerId, event: payload.event as RoutineEvent })
     else if (payload.type === 'memory:event') ctx.hooks?.emit({ type: 'memory', peerId: this.peer.peerId, event: payload.event as MemoryEvent })
     else if (payload.type === 'pipeline:event') ctx.hooks?.emit({ type: 'pipeline', peerId: this.peer.peerId, event: payload.event as PipelineEvent })
+    else if (payload.type === 'design:event' && typeof payload.id === 'string') {
+      const files = Array.isArray(payload.files) ? payload.files.filter((f): f is string => typeof f === 'string') : undefined
+      ctx.hooks?.emit({ type: 'design', peerId: this.peer.peerId, id: payload.id, files })
+    }
     // Settings mirrors and notices: sent by the server under the same policy as the phone's.
     else if (PEER_SYNC_TYPES.has(payload.type)) ctx.hooks?.emit({ type: 'sync', peerId: this.peer.peerId, event: payload as unknown as PeerSyncEvent })
   }

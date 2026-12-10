@@ -1,5 +1,6 @@
 import type { PeerGrants } from '@shared/peers'
 import { isToolsRequestType } from '@shared/tools-remote'
+import { isDesignRequestType } from '@shared/design-remote'
 
 /**
  * What a paired DESKTOP may ask of this machine.
@@ -81,6 +82,7 @@ export function isDesktopOnlyRequest(type: string): boolean {
     type === 'document:source' ||
     type === 'document:info' ||
     isToolsRequestType(type) ||
+    isDesignRequestType(type) ||
     FILES.has(type)
   )
 }

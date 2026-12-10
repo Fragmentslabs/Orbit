@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol } from 'electron'
+import { app, BrowserWindow, nativeImage, protocol } from 'electron'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -477,6 +477,32 @@ function flushChanged(id: string): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(DESIGN_CHANGED_CHANNEL, { id, files })
   }
+  for (const listener of changeListeners) listener({ id, files })
+}
+
+const changeListeners = new Set<(change: { id: string; files: string[] }) => void>()
+
+/** Runs after a canvas changed on disk (debounced) — how the desktops paired with this one are told. */
+export function onDesignChanged(listener: (change: { id: string; files: string[] }) => void): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+
+/**
+ * Starts watching a registered canvas that is not watched yet. A canvas is watched from the moment
+ * it is registered, but one registered before this launch only is once something opens it — and a
+ * paired desktop editing it must be told about the agent's changes too.
+ */
+export async function ensureDesignWatched(id: string): Promise<void> {
+  if (watchers.has(id)) return
+  const entry = await getDesign(id)
+  if (entry && !watchers.has(id)) watchDesign(id, entry.folder)
+}
+
+/** Pixel size of a picture, or null when it cannot be read. */
+export function designImageSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const size = nativeImage.createFromBuffer(Buffer.from(bytes)).getSize()
+  return size.width > 0 && size.height > 0 ? size : null
 }
 
 /**
