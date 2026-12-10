@@ -117,7 +117,10 @@ interface BandAsk {
 }
 let bandAsk: BandAsk | null = null
 
-export function setComputerBandAsk(next: BandAsk | null): void {
+export function setComputerBandAsk(next: BandAsk | null, onlyIfRequest?: string): void {
+  // Clearing names the request it is clearing: a late "done" of one ask must not take down
+  // the band of another one that is already on screen.
+  if (next === null && onlyIfRequest && bandAsk?.requestId !== onlyIfRequest) return
   bandAsk = next
   if (live.size === 0 && !bandAsk) hideOverlay()
   else showOverlay()

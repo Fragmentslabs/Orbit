@@ -7,8 +7,8 @@ import { runPreToolHooks } from '../hooks/run'
 import { approvalCount, forgetApprovals, noteApproval, SUGGEST_AFTER } from './learning'
 import { assess, isForbidden } from './rules'
 import { checkTrust, addTrust } from './trust-rules'
+import { isComputerTool } from './computer-tool'
 
-const isComputerTool = (name: string) => name.startsWith('cu_') || name === 'computer_task'
 
 export const denialReasons = new Map<string, string>()
 
@@ -175,7 +175,7 @@ export function createToolApproval(
       denialReasons.set(toolCall.toolCallId, 'Permission request canceled.')
       return { type: 'denied' as const, reason: 'The permission request was canceled.' }
     } finally {
-      if (onScreen) void import('../computer/session').then((m) => m.setComputerBandAsk(null))
+      if (onScreen) void import('../computer/session').then((m) => m.setComputerBandAsk(null, requestId))
       broadcastChatEvent({ type: 'ask:done', sessionId: target, requestId })
     }
   }
