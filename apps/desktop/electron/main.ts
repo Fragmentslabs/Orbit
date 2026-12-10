@@ -450,6 +450,26 @@ function trayHandlers() {
 }
 
 /**
+ * Right-click menu of the Dock icon (macOS). The system adds its own "Quit Orbit" below
+ * ours, and that one really quits (see `before-quit`); what the Dock lacked was a way to
+ * just close the window, since ⌘Q is "Close Window" here and the app stays resident.
+ */
+async function syncDockMenu(): Promise<void> {
+  if (process.platform !== 'darwin' || !app.dock) return
+  const closeWindow = await tMain('dock.closeWindow')
+  app.dock.setMenu(
+    Menu.buildFromTemplate([
+      {
+        label: closeWindow,
+        click: () => {
+          if (win && !win.isDestroyed()) win.close()
+        },
+      },
+    ]),
+  )
+}
+
+/**
  * Turns the tray on/off according to the preference. It exists exactly to
  * host the app without a window: off, the X goes back to quitting and the icon goes
  * with it — leaving it would be an icon of an app that does not stay alive.
@@ -462,6 +482,7 @@ function trayHandlers() {
  * close keeps quitting: hiding the window would be losing the app.
  */
 async function syncTray(): Promise<void> {
+  void syncDockMenu()
   // In dev the app never lives without a window (see lib/dev-lifecycle.ts): no tray to hide into.
   if (isDevRun() || !getAppSettings().closeToTray) {
     destroyTray()
@@ -2902,18 +2923,13 @@ app.whenReady().then(async () => {
     ),
   )
 
-  app.on('before-quit', (event) => {
-    // Resident by design (packaged builds; dev quits for real, see lib/dev-lifecycle.ts): on
-    // macOS closing the window is not the app leaving —
-    // routines fire with no window at all, and ⌘Q or the Dock taking the process
-    // down would take the scheduler with it. A real exit is asked for explicitly
-    // (`quitApp`: the menu item and the tray) or by the system, which warns here
-    // through `powerMonitor` on the way out.
-    if (process.platform === 'darwin' && !quitting && !isDevRun()) {
-      event.preventDefault()
-      if (win && !win.isDestroyed()) win.close()
-      return
-    }
+  app.on('before-quit', () => {
+    // Every way to quit that reaches here is a real exit: the Dock's "Quit Orbit", the tray
+    // item, `quitApp`, the updater or the system shutting down. ⌘Q is NOT one of them — the app
+    // menu binds it to "Close Window" — so the app still stays resident when the window is
+    // merely closed. It used to turn this event into a window close too, and then the Dock's
+    // "Quit" did nothing: with the menu bar icon hidden (a crowded bar, the notch) there was no
+    // way left to quit short of Activity Monitor.
     // The real exit starts here: from here on the window `close` can no longer
     // be converted into hiding.
     quitting = true

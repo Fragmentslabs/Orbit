@@ -213,6 +213,10 @@ export const MESSAGES = {
     'pt-BR': 'Fechar o Orbit',
     en: 'Quit Orbit',
   },
+  'dock.closeWindow': {
+    'pt-BR': 'Fechar janela',
+    en: 'Close window',
+  },
   'tray.tooltip': {
     'pt-BR': 'Orbit — clique para abrir',
     en: 'Orbit — click to open',
