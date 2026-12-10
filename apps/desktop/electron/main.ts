@@ -688,7 +688,15 @@ function createWindow() {
   const created = win
   created.on('closed', () => {
     // Reopened before this point, there already is another one in place — this reference is not it.
-    if (win === created) win = null
+    if (win !== created) return
+    win = null
+    // The last MAIN window is gone and nothing is left to bring it back (no tray to hide into,
+    // not macOS where the Dock does it): quit for real. `window-all-closed` cannot be relied on
+    // for this — the pre-warmed overlay and the Computer Use panels stay alive hidden, so it
+    // never fires and the process lingered with no window and no icon.
+    const residentOnMac = process.platform === 'darwin' && !isDevRun()
+    const hidesToTray = !isDevRun() && getAppSettings().closeToTray && hasTray()
+    if (!quitting && !residentOnMac && !hidesToTray) quitApp()
   })
 
   // Test active push message to Renderer-process.
@@ -2988,7 +2996,8 @@ app.whenReady().then(async () => {
     // Tray and auto start are worth before any renderer mounts —
     // that is the case of the app started at system login, with nobody asking anything.
     void syncTray()
-    if (settings.launchAtLogin) await applyLaunchAtLogin(true)
+    // Dev: applyLaunchAtLogin only cleans up a stale entry, whatever the preference says.
+    if (settings.launchAtLogin || isDevRun()) await applyLaunchAtLogin(settings.launchAtLogin)
     // Dictation through Whisper: its server comes up together with the app.
     syncWhisperServer(settings)
     // Overlay shortcut and the pre-warmed window: only after the preferences,

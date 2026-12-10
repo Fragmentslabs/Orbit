@@ -25,6 +25,11 @@ function launchCommand(): string[] {
   return needsAppPath ? [process.execPath, appRoot as string] : [process.execPath]
 }
 
+/** True when an autostart entry launches `execPath` (this very Electron binary). */
+export function entryLaunches(contents: string, execPath: string): boolean {
+  return contents.split('\n').some((line) => line.startsWith('Exec=') && line.includes(execPath))
+}
+
 function autostartFilePath(): string {
   const configDir = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config')
   return path.join(configDir, 'autostart', LINUX_DESKTOP_FILE)
@@ -66,6 +71,12 @@ async function applyLinux(enabled: boolean): Promise<void> {
  * saved), but the caller logs the reason the system did not obey.
  */
 export async function applyLaunchAtLogin(enabled: boolean): Promise<{ ok: boolean; error?: string }> {
+  // A dev run never registers itself at login: the system would start the bare Electron + source
+  // folder with no dev server behind it, an invisible instance holding the dev profile that no
+  // terminal owns (so `lib/dev-lifecycle.ts` never sees a launcher go away). It also would clobber
+  // the packaged app's entry, which shares the same file/key. A leftover entry of an older dev run
+  // is removed — only one that launches this very dev binary.
+  if (!app.isPackaged) return removeDevLoginEntry()
   try {
     if (process.platform === 'linux') {
       await applyLinux(enabled)
@@ -88,5 +99,21 @@ export async function applyLaunchAtLogin(enabled: boolean): Promise<{ ok: boolea
     const message = err instanceof Error ? err.message : String(err)
     console.warn('[autostart] could not set up launch at login:', message)
     return { ok: false, error: message }
+  }
+}
+
+async function removeDevLoginEntry(): Promise<{ ok: boolean; error?: string }> {
+  try {
+    if (process.platform === 'linux') {
+      const file = autostartFilePath()
+      const contents = await fs.readFile(file, 'utf8').catch(() => '')
+      if (contents && entryLaunches(contents, process.execPath)) await fs.rm(file, { force: true })
+      return { ok: true }
+    }
+    const [command, ...args] = launchCommand()
+    app.setLoginItemSettings({ openAtLogin: false, path: command, ...(args.length > 0 ? { args } : {}) })
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
 }
