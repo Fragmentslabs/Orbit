@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useTranslation } from "react-i18next"
 import { createPortal } from "react-dom"
 import { useDraggable } from "@dnd-kit/core"
+import { useShallow } from "zustand/react/shallow"
 import {
   Archive,
   ArchiveRestore,
@@ -2142,8 +2143,12 @@ function RemoteFolderItem({ peerId, folder, sessions, childrenByParent }: {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const { selectionMode, selectedFolderIds, toggleFolder, enterSelectionMode } = useSelection()
-  const folderChats = usePeersStore((s) =>
-    (s.sessionsByPeer[peerId] ?? EMPTY_LIST).filter((x) => x.folderId === folder.id && !!x.archived === !!folder.archived).map((x) => x.id),
+  // `useShallow`: the selector builds a new array on every read, which a bare zustand selector
+  // treats as a changed snapshot and re-renders forever.
+  const folderChats = usePeersStore(
+    useShallow((s) =>
+      (s.sessionsByPeer[peerId] ?? EMPTY_LIST).filter((x) => x.folderId === folder.id && !!x.archived === !!folder.archived).map((x) => x.id),
+    ),
   )
   const chatIds = useMemo(() => folderChats, [folderChats.join("|")]) // eslint-disable-line react-hooks/exhaustive-deps
 

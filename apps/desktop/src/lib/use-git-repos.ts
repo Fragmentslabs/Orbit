@@ -20,13 +20,16 @@ export function useGitRepos(folders: string[]): GitRepoEntry[] {
   const wsInvoke = useWorkspaceInvoke();
   const [repos, setRepos] = useState<GitRepoEntry[]>([]);
 
+  // Keyed by content, so a caller that rebuilds the array each render does not rescan or loop.
+  const foldersKey = folders.join("\n");
+
   useEffect(() => {
-    if (folders.length === 0) {
-      setRepos([]);
+    if (!foldersKey) {
+      setRepos((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     let cancelled = false;
-    void wsInvoke("git:repos", folders)
+    void wsInvoke("git:repos", foldersKey.split("\n"))
       .then((result) => {
         if (cancelled) return;
         const r = result as GitReposResult;
@@ -35,7 +38,7 @@ export function useGitRepos(folders: string[]): GitRepoEntry[] {
     return () => {
       cancelled = true;
     };
-  }, [folders, wsInvoke]);
+  }, [foldersKey, wsInvoke]);
 
   return repos;
 }

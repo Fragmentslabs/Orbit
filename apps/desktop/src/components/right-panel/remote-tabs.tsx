@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { RemoteChatView } from "@/src/components/peers/remote-chat-view"
 import { FoldersTab } from "@/src/components/folders-tab"
@@ -63,7 +64,13 @@ export function RemoteFilesTab({ sessionId }: { sessionId?: string }) {
   const sessions = useEnvSessions()
   const name = peer?.name ?? ""
   const session = sessions.find((s) => s.id === sessionId)
-  const directories = session?.directory ? [session.directory, ...(session.extraDirectories ?? [])] : []
+  // Stable identity: the folders panel runs effects keyed on this array.
+  const mainDirectory = session?.directory
+  const extraKey = (session?.extraDirectories ?? []).join("\n")
+  const directories = useMemo(
+    () => (mainDirectory ? [mainDirectory, ...(extraKey ? extraKey.split("\n") : [])] : []),
+    [mainDirectory, extraKey],
+  )
   const request = useRemoteRequest(peer?.peerId ?? "")
   if (!sessionId) return <Note text={t("peers.remote.filesNeedChat")} />
   if (!canBrowseRemoteFiles(peer) && !(peer && peer.online && peer.grants.control)) {
