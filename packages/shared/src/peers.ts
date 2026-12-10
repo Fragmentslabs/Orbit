@@ -14,6 +14,7 @@
 import type { CompanionEvent, SendMessageRequest } from './companion'
 import type { ChatEvent, FolderInfo, SessionInfo } from './chat'
 import type { MemoryEvent } from './memory'
+import type { MotionRemoteRenderResponse } from './motion-remote'
 import type { PipelineEvent } from './pipeline'
 import type { RoutineEvent } from './routines'
 
@@ -241,6 +242,7 @@ export type PeersEvent =
   /** A motion composition of the other machine changed on its disk, or a render it runs for us advanced. */
   | { type: 'motion'; peerId: string; id: string }
   | { type: 'motionProgress'; peerId: string; id: string; frame: number; total: number }
+  | { type: 'motionRenderDone'; peerId: string; id: string; ok: boolean; response?: MotionRemoteRenderResponse; error?: string }
   | { type: 'sync'; peerId: string; event: PeerSyncEvent }
 
 // ─── Wire protocol (peer server) ─────────────────────────────────────────────

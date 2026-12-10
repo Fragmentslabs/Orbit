@@ -5,7 +5,9 @@
  * measures it, renders it and saves it as a project. For a piece of a paired desktop:
  * - the layers and the soundtrack are measured THERE (`piece:layers`, a view like the other `piece:*`);
  * - the render runs THERE (`piece:render`) and the video is brought here, because the files and the
- *   CPU that knows how to draw them are on the owner;
+ *   CPU that knows how to draw them are on the owner. A render takes minutes, longer than a request may
+ *   wait, so the request only starts it: the owner reports `motion:progress` while it runs and
+ *   `motion:render-done` (the result, or the error) when it ends;
  * - "save project" builds the zip THERE (`piece:export`) and brings it here;
  * - the owner tells every full-control desktop when the folder changes (`motion:event`) and how far a
  *   render is (`motion:progress`), so an open tab reloads and the progress line moves.
@@ -63,6 +65,19 @@ export interface MotionRemoteRenderResponse {
 export interface MotionRemoteExportResponse {
   files: number
   zip: RemoteTransfer
+}
+
+/** The answer to `piece:render`: the render runs on after it, and `motion:render-done` ends it. */
+export interface MotionRemoteRenderStarted {
+  started: true
+}
+
+/** How a render the owner runs for a paired desktop ended. */
+export interface MotionRenderDoneEvent {
+  id: string
+  ok: boolean
+  response?: MotionRemoteRenderResponse
+  error?: string
 }
 
 /** What the owner pushes when a composition's folder changed on its disk. */

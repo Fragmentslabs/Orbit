@@ -1,6 +1,7 @@
 import { ConnectionCore } from '@orbit/companion-client'
 import type { ChatEvent, FolderInfo, SessionInfo } from '@shared/chat'
 import type { MemoryEvent } from '@shared/memory'
+import type { MotionRemoteRenderResponse } from '@shared/motion-remote'
 import type { PipelineEvent } from '@shared/pipeline'
 import type { RoutineEvent } from '@shared/routines'
 import { normalizeGrants, PEER_SYNC_TYPES, remoteSessionId, type PeerRunningItem, type PeerSyncEvent } from '@shared/peers'
@@ -202,7 +203,16 @@ export class PeerConnection {
     else if (payload.type === 'memory:event') ctx.hooks?.emit({ type: 'memory', peerId: this.peer.peerId, event: payload.event as MemoryEvent })
     else if (payload.type === 'pipeline:event') ctx.hooks?.emit({ type: 'pipeline', peerId: this.peer.peerId, event: payload.event as PipelineEvent })
     else if (payload.type === 'motion:event' && typeof payload.id === 'string') ctx.hooks?.emit({ type: 'motion', peerId: this.peer.peerId, id: payload.id })
-    else if (payload.type === 'motion:progress' && typeof payload.id === 'string' && typeof payload.frame === 'number' && typeof payload.total === 'number') {
+    else if (payload.type === 'motion:render-done' && typeof payload.id === 'string') {
+      ctx.hooks?.emit({
+        type: 'motionRenderDone',
+        peerId: this.peer.peerId,
+        id: payload.id,
+        ok: payload.ok === true,
+        response: payload.response as MotionRemoteRenderResponse | undefined,
+        error: typeof payload.error === 'string' ? payload.error : undefined,
+      })
+    } else if (payload.type === 'motion:progress' && typeof payload.id === 'string' && typeof payload.frame === 'number' && typeof payload.total === 'number') {
       ctx.hooks?.emit({ type: 'motionProgress', peerId: this.peer.peerId, id: payload.id, frame: payload.frame, total: payload.total })
     } else if (payload.type === 'design:event' && typeof payload.id === 'string') {
       const files = Array.isArray(payload.files) ? payload.files.filter((f): f is string => typeof f === 'string') : undefined

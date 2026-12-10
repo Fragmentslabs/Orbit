@@ -1,11 +1,16 @@
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import type { MotionRemoteExportResponse, MotionRemoteRenderOptions, MotionRemoteRenderResponse } from '@shared/motion-remote'
+import type {
+  MotionRemoteExportResponse,
+  MotionRemoteRenderOptions,
+  MotionRemoteRenderResponse,
+  MotionRemoteRenderStarted,
+} from '@shared/motion-remote'
 import { ensureMotionWatched, getMotion, renderRegisteredMotion, type MotionRenderRequest } from '../video/motion-store'
 import { motionLayersResult } from '../video/motion-layers-result'
 import { exportMotionProject } from '../video/motion-project'
-import { forwardMotionProgress } from '../companion-server'
+import { forwardMotionProgress, forwardMotionRenderDone } from '../companion-server'
 import { registerTransfer } from './transfers'
 
 /**
@@ -61,26 +66,32 @@ export async function handleMotionRequest(req: Req): Promise<unknown> {
       return motionLayersResult(id)
     case 'piece:render': {
       if (rendering.has(id)) throw new Error('already_rendering')
+      const options = cleanRenderOptions(req.options)
       rendering.add(id)
-      try {
-        const result = await renderRegisteredMotion(id, cleanRenderOptions(req.options), (frame, total) =>
-          forwardMotionProgress({ id, frame, total }),
-        )
-        const video = await registerTransfer(result.path)
-        const audio = result.audioPath ? await registerTransfer(result.audioPath).catch(() => null) : null
-        const response: MotionRemoteRenderResponse = {
-          width: result.width,
-          height: result.height,
-          fps: result.fps,
-          duration: result.duration,
-          frames: result.frames,
-          video,
-          ...(audio ? { audio } : {}),
+      // A render takes minutes, longer than one request may wait: it starts here and the peer is told
+      // how it goes (progress) and how it ends (render-done), with the result as a transfer to download.
+      void (async () => {
+        try {
+          const result = await renderRegisteredMotion(id, options, (frame, total) => forwardMotionProgress({ id, frame, total }))
+          const video = await registerTransfer(result.path)
+          const audio = result.audioPath ? await registerTransfer(result.audioPath).catch(() => null) : null
+          const response: MotionRemoteRenderResponse = {
+            width: result.width,
+            height: result.height,
+            fps: result.fps,
+            duration: result.duration,
+            frames: result.frames,
+            video,
+            ...(audio ? { audio } : {}),
+          }
+          forwardMotionRenderDone({ id, ok: true, response })
+        } catch (err) {
+          forwardMotionRenderDone({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+        } finally {
+          rendering.delete(id)
         }
-        return response
-      } finally {
-        rendering.delete(id)
-      }
+      })()
+      return { started: true } satisfies MotionRemoteRenderStarted
     }
     case 'piece:export': {
       const project = await exportMotionProject(id)

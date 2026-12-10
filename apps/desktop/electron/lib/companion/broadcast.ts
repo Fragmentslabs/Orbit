@@ -149,6 +149,15 @@ export function forwardMotionProgress(progress: { id: string; frame: number; tot
   }
 }
 
+/** A render run for a paired desktop ended: the result (a transfer to download) or why it failed. */
+export function forwardMotionRenderDone(done: { id: string; ok: boolean; response?: unknown; error?: string }): void {
+  for (const client of clients) {
+    if (!client.authenticated || !receivesMemoryEvents(client)) continue
+    if (client.ws.readyState !== WebSocket.OPEN) continue
+    client.ws.send(wrap({ type: 'motion:render-done', ...done } as unknown as CompanionEvent))
+  }
+}
+
 /** Browser/computer live view: a small state push; the phone pulls the frame over HTTP. */
 export function forwardLiveState(state: LiveState): void {
   for (const client of clients) {

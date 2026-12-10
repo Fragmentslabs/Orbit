@@ -368,6 +368,7 @@ export {
   forwardDesignChanged,
   forwardMotionChanged,
   forwardMotionProgress,
+  forwardMotionRenderDone,
   forwardPipelineEvent,
   broadcastSessionModels,
   broadcastRotationConfig,

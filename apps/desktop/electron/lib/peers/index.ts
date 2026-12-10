@@ -23,7 +23,14 @@ import { panelDesignPreview, panelMotionPreview, panelSlidesPreview } from '../p
 import { DESIGN_CHANGED_CHANNEL } from '../design/design-store'
 import { MOTION_CHANGED_CHANNEL, MOTION_PROGRESS_CHANNEL } from '../video/motion-store'
 import type { DesignRequest } from '@shared/design-remote'
-import type { MotionRemoteExportResponse, MotionRemoteRenderOptions, MotionRemoteRenderResponse, MotionRemoteRequest, RemoteTransfer } from '@shared/motion-remote'
+import type {
+  MotionRemoteExportResponse,
+  MotionRemoteRenderOptions,
+  MotionRemoteRenderStarted,
+  MotionRemoteRequest,
+  MotionRenderDoneEvent,
+  RemoteTransfer,
+} from '@shared/motion-remote'
 import { motionFormatExt, normalizeMotionFormat } from '../video/motion-render-args'
 import { createWriteStream } from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -93,6 +100,10 @@ function send(event: PeersEvent): void {
   }
   // A canvas of the other machine changed: the open tab reloads through the same channel a local
   // change uses. Only for an id that machine owns — a peer cannot name one of ours.
+  if (event.type === 'motionRenderDone' && peerForAsset(event.id) === event.peerId) {
+    const wait = renderWaits.get(event.id)
+    if (wait?.peerId === event.peerId) wait.settle({ id: event.id, ok: event.ok, response: event.response, error: event.error })
+  }
   if (event.type === 'motion' && peerForAsset(event.id) === event.peerId) {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) win.webContents.send(MOTION_CHANGED_CHANNEL, { id: event.id })
@@ -394,6 +405,47 @@ export async function remoteMotionOutputName(id: string, format?: string): Promi
   return `${base}${motionFormatExt(normalizeMotionFormat(format, false))}`
 }
 
+/** The renders a paired desktop is running for us, waiting for their render-done event. */
+const renderWaits = new Map<string, { peerId: string; settle: (done: MotionRenderDoneEvent) => void; fail: (err: Error) => void; timer: ReturnType<typeof setInterval> }>()
+const RENDER_MAX_WAIT_MS = 6 * 60 * 60 * 1000
+
+function awaitRenderDone(peerId: string, id: string): Promise<MotionRenderDoneEvent> {
+  return new Promise((resolve, reject) => {
+    const startedAt = Date.now()
+    let offlineChecks = 0
+    const finish = () => {
+      clearInterval(entry.timer)
+      renderWaits.delete(id)
+    }
+    const entry = {
+      peerId,
+      settle: (done: MotionRenderDoneEvent) => {
+        finish()
+        resolve(done)
+      },
+      fail: (err: Error) => {
+        finish()
+        reject(err)
+      },
+      // The owner cannot tell us it died: watch that it stays reachable while a render runs.
+      timer: setInterval(() => {
+        offlineChecks = knownPeers().find((p) => p.peerId === peerId)?.online ? 0 : offlineChecks + 1
+        if (offlineChecks >= 3) entry.fail(new Error('The other computer went offline while rendering.'))
+        else if (Date.now() - startedAt > RENDER_MAX_WAIT_MS) entry.fail(new Error('The render took too long.'))
+      }, 10_000),
+    }
+    renderWaits.set(id, entry)
+  })
+}
+
+function cancelRenderWait(id: string): void {
+  const entry = renderWaits.get(id)
+  if (entry) {
+    clearInterval(entry.timer)
+    renderWaits.delete(id)
+  }
+}
+
 /**
  * The render of a peer's composition: it runs THERE (its files, its encoder), reports its progress
  * through `motion:progress`, and the video — and the WAV, when asked — comes here to `saveAs`.
@@ -406,7 +458,18 @@ export async function remoteMotionRender(
   const peerId = peerForAsset(id)
   if (!peerId) throw new Error('not_found')
   if (!peerGrants(peerId).control) throw new Error('This composition belongs to another computer, which did not allow rendering from here.')
-  const out = await peerRequest<MotionRemoteRenderResponse>(peerId, { type: 'piece:render', id, options } satisfies MotionRemoteRequest)
+  // Listen before asking: the owner may finish (or fail) before the answer to the request arrives.
+  const ended = awaitRenderDone(peerId, id)
+  try {
+    await peerRequest<MotionRemoteRenderStarted>(peerId, { type: 'piece:render', id, options } satisfies MotionRemoteRequest)
+  } catch (err) {
+    cancelRenderWait(id)
+    ended.catch(() => {})
+    throw new Error(err instanceof Error && err.message === 'already_rendering' ? 'This composition is already being rendered on the other computer.' : err instanceof Error ? err.message : String(err))
+  }
+  const done = await ended
+  if (!done.ok || !done.response) throw new Error(done.error || 'The render failed on the other computer.')
+  const out = done.response
   await fsp.mkdir(path.dirname(saveAs), { recursive: true })
   await downloadTransfer(peerId, out.video, saveAs)
   let audioPath: string | undefined
