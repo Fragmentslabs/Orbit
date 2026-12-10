@@ -288,10 +288,10 @@ function Layout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Tools and fragments belong to the machine you are sitting at; another desktop
-  // offers chats, memories, routines, the pipeline and usage.
+  // Fragments belong to the machine you are sitting at; another desktop offers chats,
+  // memories, routines, the pipeline, tools (MCP, skills, hooks) and usage.
   useEffect(() => {
-    if (remoteEnv && (view === "tools" || view === "fragments")) setView("chat")
+    if (remoteEnv && view === "fragments") setView("chat")
   }, [remoteEnv, view, setView])
 
   useEffect(() => {
@@ -541,6 +541,8 @@ function Layout() {
                     <PipelineBoard />
                   ) : remoteEnv && view === "memories" ? (
                     <MemoriesView />
+                  ) : remoteEnv && view === "tools" ? (
+                    <ToolsView />
                   ) : remoteEnv && view === "analytics" ? (
                     <UsageView />
                   ) : remoteEnv ? (

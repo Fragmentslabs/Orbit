@@ -2540,6 +2540,7 @@ function RemoteSidebarContent({ peerId }: { peerId: string }) {
           <RoutinesButton />
           {mode === "code" && <PipelineButton />}
           <MemoriesButton />
+          <McpSkillsButton />
           <UsageButton />
         </div>
       )}
