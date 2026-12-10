@@ -3,6 +3,7 @@ import {
   type AudioOutMessage,
   type CallEventMessage,
   type CallStartRequest,
+  type CallTurnConfig,
   type CallStartResult,
   type FlushMessage,
   type NeedsAttentionMessage,
@@ -23,6 +24,8 @@ function subscribe<T>(channel: string, listener: Listener<T>): () => void {
 export const voiceCallApi = {
   start: (request: CallStartRequest) =>
     window.ipcRenderer.invoke(CALL_CHANNELS.start, request) as Promise<CallStartResult>,
+  /** The modes changed during the call: the next utterance carries them. */
+  updateTurn: (turn: CallTurnConfig) => window.ipcRenderer.send(CALL_CHANNELS.turn, turn),
   hangUp: () => window.ipcRenderer.invoke(CALL_CHANNELS.hangup) as Promise<unknown>,
   interrupt: () => window.ipcRenderer.send(CALL_CHANNELS.interrupt),
   sendAudio: (frame: ArrayBuffer) => window.ipcRenderer.send(CALL_CHANNELS.audio, frame),

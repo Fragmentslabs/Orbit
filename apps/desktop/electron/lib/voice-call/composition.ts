@@ -34,7 +34,7 @@ export interface ComposeInput {
   /** Model of the chat as the renderer sees it; wins over the main-process cache. */
   readonly model?: { readonly providerId: string; readonly modelId: string }
   /** Extra options/vision model for every turn (the overlay's modes). */
-  readonly turn?: CallTurnConfig
+  readonly turn?: CallTurnConfig | (() => CallTurnConfig | undefined)
   readonly voice: VoiceSettings
   readonly sink: AudioSink
   readonly deps: CompositionDeps

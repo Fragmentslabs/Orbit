@@ -13,6 +13,7 @@ import { DictationWave } from "@/src/components/dictation-wave"
 import { OVERLAY_LINK_SAFETY } from "@/src/components/overlay/overlay-link-prompt"
 import { OverlayModelChip, OverlayModelList } from "@/src/components/overlay/overlay-model-picker"
 import { CallCaption, useVoiceCallControl } from "@/src/components/voice-call"
+import { voiceCallApi } from "@/src/lib/voice-call-ipc"
 import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { assistantView } from "@/src/lib/overlay-answer"
 import { overlayThreadIsFresh } from "@/src/lib/overlay-session"
@@ -215,6 +216,11 @@ export function OverlayApp() {
   })
   const controlRef = useRef(control)
   controlRef.current = control
+  // Panel modes changed during the call: the next utterance carries them (see CALL_CHANNELS.turn).
+  const callLive = control.call.active && control.call.engine === "realtime"
+  useEffect(() => {
+    if (callLive) voiceCallApi.updateTurn(turnConfig(true))
+  }, [callLive, turnConfig])
 
   const messages = useSessionStore((s) => (sessionId ? s.messages[sessionId] : undefined))
   const status = useSessionStore((s) => (sessionId ? s.status[sessionId] : undefined))

@@ -7,6 +7,7 @@ import { formatLatencyLine, toEventMessage } from './event-messages'
 import {
   CALL_CHANNELS,
   type CallStartRequest,
+  type CallTurnConfig,
   type CallStartResult,
   type NeedsAttentionMessage,
   type PlaybackAck,
@@ -36,6 +37,8 @@ interface ActiveCall {
   readonly session: CallSession
   readonly sink: IpcSink
   readonly cleanup: Array<() => void>
+  /** Modes of the turns, as the renderer last said — read by the agent on every utterance */
+  readonly turn: { current: CallTurnConfig | undefined }
   samplesIn: number
 }
 
@@ -45,6 +48,8 @@ const INPUT_RATE = 16000
 export class CallService {
   private active: ActiveCall | null = null
   private starting = false
+  /** A modes update that arrived before the call was up (the click starts the audio first) */
+  private pendingTurn: { hostId: number; turn: CallTurnConfig } | null = null
 
   constructor(private readonly deps: CallServiceDeps) {}
 
@@ -62,15 +67,17 @@ export class CallService {
         },
         { now: this.deps.now },
       )
+      const turn = { current: request.turn ?? (this.pendingTurn?.hostId === host.id ? this.pendingTurn.turn : undefined) }
+      this.pendingTurn = null
       const session = await this.deps.compose({
         sessionId: request.sessionId,
         language: request.language,
         model: request.model,
-        turn: request.turn,
+        turn: () => turn.current,
         voice: this.deps.voiceSettings(),
         sink,
       })
-      const call: ActiveCall = { host, sessionId: request.sessionId, session, sink, cleanup: [], samplesIn: 0 }
+      const call: ActiveCall = { host, sessionId: request.sessionId, session, sink, cleanup: [], turn, samplesIn: 0 }
       this.active = call
       call.cleanup.push(session.subscribe((event) => this.forward(call, event)))
       call.cleanup.push(host.onGone(() => void this.hangUp(host.id)))
@@ -100,6 +107,13 @@ export class CallService {
     this.owned(hostId)?.sink.handleAck(ack)
   }
 
+  /** The modes changed in the middle of the call: the next utterance carries the new ones. */
+  updateTurn(hostId: number, turn: CallTurnConfig): void {
+    const call = this.owned(hostId)
+    if (call) call.turn.current = turn
+    else this.pendingTurn = { hostId, turn }
+  }
+
   interrupt(hostId: number): void {
     this.owned(hostId)?.session.interrupt()
   }
@@ -108,7 +122,12 @@ export class CallService {
     const call = this.owned(hostId)
     if (!call) return
     this.active = null
+    this.pendingTurn = null
     await this.dispose(call)
+  }
+
+  activeSessionId(): string | null {
+    return this.active?.sessionId ?? null
   }
 
   isActive(): boolean {

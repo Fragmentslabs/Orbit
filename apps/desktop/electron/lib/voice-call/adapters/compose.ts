@@ -16,7 +16,7 @@ export interface DesktopCallPortsOptions {
   /** Model the renderer shows for the chat; used before the cached/selected one. */
   readonly model?: { readonly providerId: string; readonly modelId: string }
   /** Extra options/vision model every turn of the call carries (the overlay's modes). */
-  readonly turn?: CallTurnConfig
+  readonly turn?: CallTurnConfig | (() => CallTurnConfig | undefined)
   /** Localised mark for an interrupted answer in the history (default "…"). */
   readonly interruptionMarker?: string
   /**
@@ -49,7 +49,7 @@ export function createDesktopCallPorts(options: DesktopCallPortsOptions): Omit<C
     agent: new OrbitChatAgentAdapter({
       gateway: options.chatGateway ?? createDesktopChatGateway(),
       sessionId: options.sessionId,
-      resolveContext: options.resolveContext ?? ((id) => resolveDesktopSessionContext(id, options.model, options.turn)),
+      resolveContext: options.resolveContext ?? ((id) => resolveDesktopSessionContext(id, options.model, typeof options.turn === 'function' ? options.turn() : options.turn)),
       interruptionMarker: options.interruptionMarker,
       normalize: options.toSpeech,
     }),

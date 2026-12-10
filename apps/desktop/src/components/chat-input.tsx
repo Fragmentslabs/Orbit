@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { voiceCallApi } from "@/src/lib/voice-call-ipc"
 import { useTranslation } from "react-i18next"
 import { AlignLeft, BrainCircuit, Clapperboard, Eye, Globe, LayoutGrid, Monitor, PlusIcon, Quote, X } from "lucide-react"
 import {
@@ -238,6 +239,12 @@ export function ChatInput({ onSubmit, status, onStop, sessionId, draftKey, onPro
   useEffect(() => {
     if (voiceCall.call.active && voiceCall.isCallSession) registerVoiceSubmit(submitVoiceToSession)
   }, [voiceCall.call.active, voiceCall.isCallSession, registerVoiceSubmit, submitVoiceToSession])
+
+  // Modes and autonomy changed during the call: the realtime call's next utterance carries the
+  // new ones (the main process reads them on every turn). The classic call submits from here.
+  useEffect(() => {
+    if (voiceCall.call.active && voiceCall.isCallSession && voiceCall.call.engine === "realtime") voiceCallApi.updateTurn({ options: buildOptions() })
+  }, [voiceCall.call.active, voiceCall.call.engine, voiceCall.isCallSession, buildOptions])
 
   const slashCommands = useMemo<SlashCommand[]>(() => {
     const toggle = (fn: () => void) => ({ setText }: { setText: (t: string) => void }) => {

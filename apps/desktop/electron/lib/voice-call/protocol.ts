@@ -8,6 +8,8 @@ import type { CallPhase } from '@orbit/voice-call'
 export const CALL_CHANNELS = {
   /** renderer -> main (invoke): `CallStartRequest` -> `CallStartResult`. */
   start: 'voicecall:start',
+  /** renderer -> main (send): `CallTurnConfig`, the modes as they are NOW; the next utterance carries them. */
+  turn: 'voicecall:turn',
   /** renderer -> main (invoke). */
   hangup: 'voicecall:hangup',
   /** renderer -> main (send): the person pressed "interrupt". */

@@ -4,7 +4,7 @@ import { getAppSettings } from '../app-settings'
 import { CallService, type CallHost } from './call-service'
 import { composeCall } from './composition'
 import { desktopCompositionDeps } from './composition-desktop'
-import { CALL_CHANNELS, type CallStartRequest, type PlaybackAck } from './protocol'
+import { CALL_CHANNELS, type CallStartRequest, type CallTurnConfig, type PlaybackAck } from './protocol'
 import { setCallSessionFactory } from './transport'
 
 let service: CallService | null = null
@@ -52,6 +52,11 @@ function getService(): CallService {
   return service
 }
 
+/** Conversation of the realtime call in progress, if any (no notification banners for it). */
+export function activeCallSessionId(): string | null {
+  return service?.activeSessionId() ?? null
+}
+
 /** Speaks `note` in the realtime call of this conversation, if there is one (see CallService.announce). */
 export function announceToCall(sessionId: string, note: string): boolean {
   return service?.announce(sessionId, note) ?? false
@@ -74,6 +79,7 @@ export function registerVoiceCallIpc(): void {
     return getService().start(hostOf(event.sender), request)
   })
   ipcMain.handle(CALL_CHANNELS.hangup, (event) => getService().hangUp(event.sender.id))
+  ipcMain.on(CALL_CHANNELS.turn, (event, turn: CallTurnConfig) => getService().updateTurn(event.sender.id, turn ?? {}))
   ipcMain.on(CALL_CHANNELS.interrupt, (event) => getService().interrupt(event.sender.id))
   ipcMain.on(CALL_CHANNELS.audio, (event, payload: unknown) => getService().pushAudio(event.sender.id, payload))
   ipcMain.on(CALL_CHANNELS.playback, (event, ack: PlaybackAck) => getService().ack(event.sender.id, ack))

@@ -65,7 +65,9 @@ export async function resolveDesktopSessionContext(
     directory: session.directory,
     extraDirectories: session.extraDirectories,
     language: await readAppLanguage(),
-    ...(turn?.options ? { options: turn.options } : {}),
+    // The autonomy selector governs the call too, and keeps governing mid-answer (each tool asks
+    // the current level of this chat) — see permission/global-mode.ts.
+    options: { followGlobalPermission: true, ...turn?.options },
     ...(turn?.visionModel ? { visionModel: turn.visionModel } : {}),
   }
 }

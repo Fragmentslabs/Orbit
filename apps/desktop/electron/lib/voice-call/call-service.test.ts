@@ -22,10 +22,11 @@ class FakeSession implements CallSession {
 
 function setup(running = false) {
   const sessions: FakeSession[] = []
+  const turns: unknown[] = []
   const logs: string[] = []
   let chatListener: (event: ChatEvent) => void = () => {}
   const service = new CallService({
-    compose: async () => { const s = new FakeSession(); sessions.push(s); return s },
+    compose: async (input) => { turns.push(input.turn); const s = new FakeSession(); sessions.push(s); return s },
     voiceSettings: () => VOICE_DEFAULTS,
     isSessionRunning: () => running,
     subscribeChat: (l) => { chatListener = l; return () => {} },
@@ -38,7 +39,7 @@ function setup(running = false) {
     const host: CallHost = { id, send: (channel, payload) => sent.push({ channel, payload }), onGone: (l) => { gone = l; return () => {} } }
     return { host, sent, close: () => gone() }
   }
-  return { service, sessions, logs, makeHost, chat: (e: ChatEvent) => chatListener(e) }
+  return { service, sessions, turns, logs, makeHost, chat: (e: ChatEvent) => chatListener(e) }
 }
 
 describe('CallService', () => {
@@ -57,6 +58,19 @@ describe('CallService', () => {
     expect(t.service.announce('other', 'task done')).toBe(false)
     expect(t.service.announce('s', 'task done')).toBe(true)
     expect(t.sessions[0].announced).toEqual(['task done'])
+  })
+
+  it('the turn modes are read live: an update during the call, or just before it, reaches the next utterance', async () => {
+    const t = setup()
+    t.service.updateTurn(1, { options: { computer: true } })
+    await t.service.start(t.makeHost(1).host, { sessionId: 's' })
+    const read = t.turns[0] as () => { options?: { computer?: boolean; research?: boolean } } | undefined
+    expect(read()).toEqual({ options: { computer: true } })
+    t.service.updateTurn(1, { options: { computer: false, research: true } })
+    expect(read()).toEqual({ options: { computer: false, research: true } })
+    // another window cannot change them
+    t.service.updateTurn(2, { options: { research: false } })
+    expect(read()?.options?.research).toBe(true)
   })
 
   it('refuses when the chat session is running', async () => {
