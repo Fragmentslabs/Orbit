@@ -261,7 +261,27 @@ def active_window_id():
     return int(ids[0], 16) if ids else 0
 
 
+_WINDOWS_CACHE = {"at": 0.0, "wins": None}
+_WINDOWS_TTL = 1.0
+
+
+def invalidate_windows():
+    _WINDOWS_CACHE["wins"] = None
+
+
 def list_windows():
+    """Visible top-level windows, front to back, cached for ~1 s (one xprop per window is costly)."""
+    now = time.time()
+    cached = _WINDOWS_CACHE["wins"]
+    if cached is not None and now - _WINDOWS_CACHE["at"] < _WINDOWS_TTL:
+        return cached
+    wins = _list_windows_uncached()
+    _WINDOWS_CACHE["wins"] = wins
+    _WINDOWS_CACHE["at"] = now
+    return wins
+
+
+def _list_windows_uncached():
     """Visible top-level windows, front to back (xprop _NET_CLIENT_LIST_STACKING is back to front)."""
     require_x("Listing windows")
     stacking = xprop_root("_NET_CLIENT_LIST_STACKING") or xprop_root("_NET_CLIENT_LIST")
@@ -660,7 +680,10 @@ def op_tree(a):
     atspi_init()
     pid = num(a, "pid")
     # Chromium/Electron/Firefox only publish their tree once the flag is on; restore() undoes it.
-    a11y_enable()
+    # The flag is session-wide: it makes EVERY Chromium/Electron app build its full AX tree
+    # (hundreds of MB on a small machine), so it only goes on when the caller asked to enhance.
+    if a.get("enhance"):
+        a11y_enable()
     app = app_of_pid(pid)
     if app is None:
         raise HostError("appNotFound", "The app (pid %d) does not expose accessibility. Its toolkit may not support AT-SPI (or the app was started before accessibility was on — restart it)." % pid)
@@ -1404,7 +1427,14 @@ def handle(op, args):
         raise HostError("badRequest", "Unknown op: %s" % op)
     if op in NEEDS_ATSPI:
         need_atspi()
-    return fn(args or {})
+    # Anything that may open, close or move a window drops the ~1 s window cache.
+    if op not in ("apps", "tree", "capture", "perms", "focused", "selection", "readSelection"):
+        invalidate_windows()
+    try:
+        return fn(args or {})
+    finally:
+        if op not in ("apps", "tree", "capture", "perms", "focused", "selection", "readSelection"):
+            invalidate_windows()
 
 
 def reply(obj):
