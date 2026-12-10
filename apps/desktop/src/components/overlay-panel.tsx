@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Command, Eye, Globe, Monitor, Volume2 } from "lucide-react"
-import { modelSupportsVision } from "@shared/chat"
+import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Command, Eye, Globe, Monitor, Shield, Volume2 } from "lucide-react"
+import { modelSupportsVision, type PermissionMode } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlayPosition, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
 import { ModelField } from "@/src/components/model-field"
@@ -200,6 +200,20 @@ export function OverlayPanel() {
             checked={overlay.modes.computer}
             onChange={(value) => set({ modes: { ...overlay.modes, computer: value } })}
             label={t("overlaySettings.modes.computer.title")}
+          />
+        </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection title={t("overlaySettings.permission.title")} description={t("overlaySettings.permission.hint")}>
+        <SettingRow icon={Shield} title={t("overlaySettings.permission.label")} description={t(`overlaySettings.permission.${overlay.permission}Description`)}>
+          <SettingSegment<PermissionMode>
+            value={overlay.permission}
+            onChange={(permission) => set({ permission })}
+            options={[
+              { value: "ask", label: t("permissions.ask") },
+              { value: "approve", label: t("permissions.approve") },
+              { value: "full", label: t("permissions.full") },
+            ]}
           />
         </SettingRow>
       </SettingsSection>

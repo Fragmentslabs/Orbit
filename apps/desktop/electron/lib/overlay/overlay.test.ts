@@ -50,6 +50,20 @@ describe('overlay preferences', () => {
     expect(normalizeOverlaySettings({ opacity: Number.NaN }).opacity).toBe(OVERLAY_DEFAULTS.opacity)
   })
 
+  it('the panel defaults to Autonomy, so a shortcut question does not stop at a permission card', () => {
+    expect(normalizeOverlaySettings(undefined).permission).toBe('approve')
+    // settings saved before the level existed
+    expect(normalizeOverlaySettings({ opacity: 0.8 }).permission).toBe('approve')
+  })
+
+  it('keeps the three composer levels and drops anything else', () => {
+    for (const level of ['ask', 'approve', 'full'] as const) {
+      expect(normalizeOverlaySettings({ permission: level }).permission).toBe(level)
+    }
+    expect(normalizeOverlaySettings({ permission: 'yolo' }).permission).toBe(OVERLAY_DEFAULTS.permission)
+    expect(normalizeOverlaySettings({ permission: 3 }).permission).toBe(OVERLAY_DEFAULTS.permission)
+  })
+
   it('a model only counts with provider and model; half a pair becomes null', () => {
     expect(normalizeOverlaySettings({ model: { providerId: 'anthropic', modelId: 'x' } }).model).toEqual({
       providerId: 'anthropic',

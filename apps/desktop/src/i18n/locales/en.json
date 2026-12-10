@@ -4550,6 +4550,14 @@
     "callUnavailable": "Turn on speech and dictation in Settings → Voice to talk to Orbit."
   },
   "overlaySettings": {
+    "permission": {
+      "title": "Permissions",
+      "hint": "How much the panel may do without asking. It is the panel's own level: it does not follow your chats.",
+      "label": "Autonomy",
+      "askDescription": "Confirms sensitive actions before running them.",
+      "approveDescription": "Runs on its own; only critical actions ask for confirmation.",
+      "fullDescription": "Never asks (the safety floor is still enforced)."
+    },
     "modes": {
       "title": "Modes",
       "description": "The panel has its own modes: it does not use the modes of your chats.",

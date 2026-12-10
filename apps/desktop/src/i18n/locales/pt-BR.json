@@ -4576,6 +4576,14 @@
     "callUnavailable": "Ligue a fala e o ditado em Preferências → Voz para falar com o Orbit."
   },
   "overlaySettings": {
+    "permission": {
+      "title": "Permissões",
+      "hint": "Quanto o painel pode fazer sem perguntar. É um nível só dele: não segue o dos seus chats.",
+      "label": "Autonomia",
+      "askDescription": "Confirma ações sensíveis antes de executar.",
+      "approveDescription": "Executa sozinho; só ações críticas pedem confirmação.",
+      "fullDescription": "Nunca pergunta (o piso de segurança continua valendo)."
+    },
     "modes": {
       "title": "Modos",
       "description": "O painel tem os próprios modos: ele não usa os modos dos seus chats.",

@@ -8,6 +8,8 @@
  * src/components/overlay.
  */
 
+import type { PermissionMode } from "./chat"
+
 /** How the overlay opens: with the text field or straight into call mode. */
 export type OverlayOpenMode = "text" | "call"
 
@@ -15,6 +17,8 @@ export type OverlayOpenMode = "text" | "call"
 export type OverlayPosition = "left" | "center" | "right"
 
 export const OVERLAY_POSITIONS: readonly OverlayPosition[] = ["left", "center", "right"]
+
+export const OVERLAY_PERMISSIONS: readonly PermissionMode[] = ["ask", "approve", "full"]
 
 export interface OverlaySettings {
   /** Horizontal place of the panel on the screen. */
@@ -47,6 +51,13 @@ export interface OverlaySettings {
    * Computer). Vision is `vision` above.
    */
   modes: OverlayModes
+  /**
+   * Autonomy of the panel — the same three levels as the Composer's selector (`ask` asks before
+   * sensitive actions, `approve` = "Autonomy" runs on its own and only critical ones ask, `full` =
+   * "Unrestricted" never asks; the safety floor stays). It is the panel's own: the overlay never
+   * reads the level of the chats, and it has no per-chat selector.
+   */
+  permission: PermissionMode
 }
 
 export interface OverlayModes {
@@ -87,6 +98,9 @@ export const OVERLAY_DEFAULTS: OverlaySettings = {
   // A quick question often needs the web and what Orbit already knows about the person.
   // Computer Use counted before this switch existed: it stays on.
   modes: { web: true, memory: true, computer: true },
+  // A quick question from a shortcut should not stop at a permission card: the panel is a
+  // one-line surface. Critical actions still ask, so this is "Autonomy", not "Unrestricted".
+  permission: "approve",
 }
 
 /** Completes a partial/old block, discarding values outside the domain. */
@@ -116,6 +130,9 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
     model,
     vision: typeof value.vision === "boolean" ? value.vision : OVERLAY_DEFAULTS.vision,
     opacity,
+    permission: OVERLAY_PERMISSIONS.includes(value.permission as PermissionMode)
+      ? (value.permission as PermissionMode)
+      : OVERLAY_DEFAULTS.permission,
     modes: {
       web: typeof modes.web === "boolean" ? modes.web : OVERLAY_DEFAULTS.modes.web,
       memory: typeof modes.memory === "boolean" ? modes.memory : OVERLAY_DEFAULTS.modes.memory,

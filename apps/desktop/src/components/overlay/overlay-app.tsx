@@ -149,6 +149,9 @@ export function OverlayApp() {
         // cu_* tools.
         options: {
           overlay: true,
+          // Autonomy of the panel (Preferences → Overlay). Without it the engine falls back to
+          // "ask" and every action stops at a permission card.
+          permissionMode: look.permission,
           computer: look.modes.computer,
           voiceCall: spoken || undefined,
           // Modes of the panel (Preferences → Overlay): its own, never the chats'.
@@ -170,7 +173,7 @@ export function OverlayApp() {
         visionModel: vision ?? undefined,
       }
     },
-    [sessionId, model, look.vision, look.modes],
+    [sessionId, model, look.vision, look.modes, look.permission],
   )
   const turnConfigRef = useRef(turnConfig)
   turnConfigRef.current = turnConfig
