@@ -4,7 +4,7 @@ import type { SendMessageRequest } from '@shared/companion'
 import { StorageKeys, type SessionInfo } from '@shared/chat'
 import type { RemotePieceKind, RemotePieceRef, RemotePieceResolved } from '@shared/peers'
 import { readJson } from '../storage'
-import { getMotion, motionIdForName, motionIdForPath } from '../video/motion-store'
+import { ensureMotionWatched, getMotion, motionIdForName, motionIdForPath } from '../video/motion-store'
 import { listMotionBundles } from '../video/motion-files'
 import { readPropsFile } from '../video/motion-props'
 import { designIdForName, designIdForPath, getDesign, readDesignBoard } from '../design/design-store'
@@ -17,6 +17,8 @@ import { isToolsRequestType } from '@shared/tools-remote'
 import { handleToolsRequest } from './tools-requests'
 import { isDesignRequestType } from '@shared/design-remote'
 import { handleDesignRequest } from './design-requests'
+import { isMotionRequestType } from '@shared/motion-remote'
+import { handleMotionRequest } from './motion-requests'
 
 /**
  * The requests only a desktop peer makes (the allowlist in permissions.ts already
@@ -46,6 +48,8 @@ async function resolvePiece(kind: RemotePieceKind, ref: RemotePieceRef): Promise
     if (!id && ref.sessionId && ref.name) id = await motionIdForName(ref.sessionId, ref.name)
     const entry = id ? await getMotion(id) : undefined
     if (!id || !entry) return null
+    // The peer is about to look at it: watch the folder so that the agent's changes reach that tab.
+    await ensureMotionWatched(id)
     return { id, entry: path.relative(entry.folder, entry.entry).split(path.sep).join('/'), title: path.basename(entry.folder) }
   }
   if (kind === 'design') {
@@ -129,6 +133,7 @@ export async function handleDesktopOnlyRequest(req: Req): Promise<unknown> {
     default:
       if (isToolsRequestType(req.type)) return handleToolsRequest(req)
       if (isDesignRequestType(req.type)) return handleDesignRequest(req)
+      if (isMotionRequestType(req.type)) return handleMotionRequest(req)
       throw new Error('unknown_request')
   }
 }

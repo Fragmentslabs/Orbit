@@ -43,6 +43,7 @@ import { FRAGMENT_CSP, phoneFragmentHtml } from './fragments/fragment-protocol'
 import { FRAGMENT_HOST_CSP, FRAGMENT_HOST_FILE, fragmentHostHtml } from './fragments/fragment-phone'
 import { COVER_FILE_RE, ensureFragmentCover } from './fragments/fragment-cover'
 import { handleFragmentCall } from './fragments/fragment-bridge'
+import { transferFile } from './peers/transfers'
 import { isAssetScope, createAssetToken, validateAssetToken, type AssetScope } from './companion-token'
 import { FONT_SCHEME } from '@shared/media'
 
@@ -351,6 +352,13 @@ async function resolveAsset(
       const file = await resolveWorkspaceFile(id)
       if (!file) return null
       return { file, contentType: contentTypeOf(file), cache: CACHE_REWRITABLE }
+    }
+
+    case 'transfer': {
+      // A video or a project zip made for a paired desktop: the id is a token this machine issued, and
+      // the file is whatever it was registered with — never a path the request names.
+      const file = transferFile(id)
+      return file ? { file, contentType: contentTypeOf(file), cache: 'no-store' } : null
     }
 
     case 'fragment': {

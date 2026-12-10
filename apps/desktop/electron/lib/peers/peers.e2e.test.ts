@@ -105,7 +105,7 @@ describe('peers end to end', () => {
     await pair({ control: false, send: false, files: false })
     expect(client.knownPeers()[0].grants).toEqual({ control: false, send: false, files: false })
     expect(Array.isArray(await client.peerRequest(peerId, { type: 'sessions:list' }))).toBe(true)
-    for (const type of ['messages:send', 'fs:tree', 'prefs:set', 'fs:list-dirs', 'memory:list', 'git:checkout', 'ask:reply', 'auth']) {
+    for (const type of ['messages:send', 'fs:tree', 'prefs:set', 'fs:list-dirs', 'memory:list', 'git:checkout', 'ask:reply', 'auth', 'piece:render', 'piece:export', 'design:write-board']) {
       await expect(client.peerRequest(peerId, { type, sessionId: 'x', text: 'hi' }), type).rejects.toThrow('forbidden')
     }
   }, 60_000)
@@ -125,6 +125,34 @@ describe('peers end to end', () => {
     const status = await new Promise<number>((resolve) => {
       https
         .get({ host: '127.0.0.1', port, path: '/peer/file/media/img_e2etest.png', rejectUnauthorized: false }, (r) => {
+          r.resume()
+          resolve(r.statusCode ?? 0)
+        })
+        .on('error', () => resolve(-1))
+    })
+    expect(status).toBe(401)
+  }, 60_000)
+
+  it('hands a produced file over by its one-time token, and only that', async () => {
+    const transfers = await import('./transfers')
+    const file = path.join(tmp, 'rendered.mp4')
+    fs.writeFileSync(file, Buffer.from('frames-of-a-video'))
+    const { token, size } = await transfers.registerTransfer(file)
+    expect(size).toBe(17)
+    remoteIndex.rememberRemoteId(token, peerId)
+    const res = await remoteAssets.fetchRemoteAsset('transfer', token, '')
+    expect(res?.status).toBe(200)
+    expect(Buffer.from(await res!.arrayBuffer()).toString()).toBe('frames-of-a-video')
+
+    // A token the owner never issued is a 404, even when this side believes the peer owns it.
+    remoteIndex.rememberRemoteId('xfr_neverissued', peerId)
+    expect((await remoteAssets.fetchRemoteAsset('transfer', 'xfr_neverissued', ''))?.status).toBe(404)
+
+    // And not without our certificate and device token.
+    const https = await import('node:https')
+    const status = await new Promise<number>((resolve) => {
+      https
+        .get({ host: '127.0.0.1', port, path: `/peer/file/transfer/${token}`, rejectUnauthorized: false }, (r) => {
           r.resume()
           resolve(r.statusCode ?? 0)
         })

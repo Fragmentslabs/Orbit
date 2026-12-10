@@ -131,6 +131,24 @@ export function forwardDesignChanged(change: { id: string; files?: string[] }): 
   }
 }
 
+/** A motion composition changed on this machine's disk, for the desktops with a tab open on it. */
+export function forwardMotionChanged(change: { id: string }): void {
+  for (const client of clients) {
+    if (!client.authenticated || !receivesMemoryEvents(client)) continue
+    if (client.ws.readyState !== WebSocket.OPEN) continue
+    client.ws.send(wrap({ type: 'motion:event', id: change.id } as unknown as CompanionEvent))
+  }
+}
+
+/** How far a render asked by a paired desktop is — the thin line of that desktop's tab header. */
+export function forwardMotionProgress(progress: { id: string; frame: number; total: number }): void {
+  for (const client of clients) {
+    if (!client.authenticated || !receivesMemoryEvents(client)) continue
+    if (client.ws.readyState !== WebSocket.OPEN) continue
+    client.ws.send(wrap({ type: 'motion:progress', ...progress } as unknown as CompanionEvent))
+  }
+}
+
 /** Browser/computer live view: a small state push; the phone pulls the frame over HTTP. */
 export function forwardLiveState(state: LiveState): void {
   for (const client of clients) {

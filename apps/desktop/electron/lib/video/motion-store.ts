@@ -419,8 +419,28 @@ function notifyChanged(id: string): void {
       for (const win of BrowserWindow.getAllWindows()) {
         if (!win.isDestroyed()) win.webContents.send(MOTION_CHANGED_CHANNEL, { id })
       }
+      for (const listener of changeListeners) listener(id)
     }, WATCH_DEBOUNCE_MS),
   )
+}
+
+const changeListeners = new Set<(id: string) => void>()
+
+/** Runs after a composition changed on disk (debounced) — how the desktops paired with this one are told. */
+export function onMotionChanged(listener: (id: string) => void): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+
+/**
+ * Starts watching a registered composition that is not watched yet. One registered before this
+ * launch only is once something opens it, and a paired desktop looking at it must hear about
+ * the agent's changes too.
+ */
+export async function ensureMotionWatched(id: string): Promise<void> {
+  if (watchers.has(id)) return
+  const entry = await getMotion(id)
+  if (entry && !watchers.has(id)) watchMotion(id, entry.folder)
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { PeerGrants } from '@shared/peers'
 import { isToolsRequestType } from '@shared/tools-remote'
 import { isDesignRequestType } from '@shared/design-remote'
+import { isMotionRequestType } from '@shared/motion-remote'
 
 /**
  * What a paired DESKTOP may ask of this machine.
@@ -35,6 +36,8 @@ const VIEW = new Set<string>([
   'piece:resolve',
   'piece:props',
   'piece:bundles',
+  // The layers are measured on the owner and only read: part of looking at the piece.
+  'piece:layers',
   'design:board',
   'artifact:read',
   'document:source',
@@ -83,6 +86,7 @@ export function isDesktopOnlyRequest(type: string): boolean {
     type === 'document:info' ||
     isToolsRequestType(type) ||
     isDesignRequestType(type) ||
+    isMotionRequestType(type) ||
     FILES.has(type)
   )
 }

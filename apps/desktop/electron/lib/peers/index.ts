@@ -21,7 +21,15 @@ import { dataDir, readJson, writeJson } from '../storage'
 import { getLocalIp, listGrantedDevices, revokeDevice } from '../companion-server'
 import { panelDesignPreview, panelMotionPreview, panelSlidesPreview } from '../panel-browser'
 import { DESIGN_CHANGED_CHANNEL } from '../design/design-store'
+import { MOTION_CHANGED_CHANNEL, MOTION_PROGRESS_CHANNEL } from '../video/motion-store'
 import type { DesignRequest } from '@shared/design-remote'
+import type { MotionRemoteExportResponse, MotionRemoteRenderOptions, MotionRemoteRenderResponse, MotionRemoteRequest, RemoteTransfer } from '@shared/motion-remote'
+import { motionFormatExt, normalizeMotionFormat } from '../video/motion-render-args'
+import { createWriteStream } from 'node:fs'
+import fsp from 'node:fs/promises'
+import path from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { loadOrCreateIdentity, type PeerIdentity } from './identity'
 import {
   acceptIncomingRequest,
@@ -50,7 +58,7 @@ import {
 } from './peer-client'
 import { seenPeers, setDiscoverySelf, startAdvertising, startBrowsing, stopAdvertising, stopBrowsing } from './discovery'
 import { indexRemoteIds, peerForAsset, rememberRemoteId } from './remote-index'
-import { isRemoteAsset, remoteMotionProps } from './remote-assets'
+import { fetchRemoteAsset, isRemoteAsset, remoteMotionProps } from './remote-assets'
 import { sanitizePeerName } from './pairing'
 import { cleanControlSend } from './send-options'
 import { watchWake } from './peer-wake'
@@ -85,6 +93,16 @@ function send(event: PeersEvent): void {
   }
   // A canvas of the other machine changed: the open tab reloads through the same channel a local
   // change uses. Only for an id that machine owns — a peer cannot name one of ours.
+  if (event.type === 'motion' && peerForAsset(event.id) === event.peerId) {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(MOTION_CHANGED_CHANNEL, { id: event.id })
+    }
+  }
+  if (event.type === 'motionProgress' && peerForAsset(event.id) === event.peerId) {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(MOTION_PROGRESS_CHANNEL, { id: event.id, frame: event.frame, total: event.total })
+    }
+  }
   if (event.type === 'design' && peerForAsset(event.id) === event.peerId) {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) win.webContents.send(DESIGN_CHANGED_CHANNEL, { id: event.id, files: event.files })
@@ -344,6 +362,69 @@ export async function remoteDesignWrite<T = null>(id: string, request: DesignReq
   if (!peerId) throw new Error('not_found')
   if (!peerGrants(peerId).control) throw new Error('This canvas belongs to another computer, which did not allow editing from here.')
   return peerRequest<T>(peerId, request)
+}
+
+/** `motion:layers` of a peer's composition: measured THERE, where its folder is. */
+export async function remoteMotionLayers(id: string): Promise<unknown> {
+  const peerId = peerForAsset(id)
+  if (!peerId) throw new Error('not_found')
+  return peerRequest(peerId, { type: 'piece:layers', id } satisfies MotionRemoteRequest)
+}
+
+/** Streams a transfer of the owner to a file here, through the pinned connection. */
+async function downloadTransfer(peerId: string, transfer: RemoteTransfer, dest: string): Promise<void> {
+  rememberRemoteId(transfer.token, peerId)
+  const res = await fetchRemoteAsset('transfer', transfer.token, '')
+  if (!res || res.status !== 200 || !res.body) throw new Error('download_failed')
+  const part = `${dest}.part`
+  try {
+    await pipeline(Readable.fromWeb(res.body as unknown as import('node:stream/web').ReadableStream), createWriteStream(part))
+    await fsp.rename(part, dest)
+  } catch (err) {
+    await fsp.rm(part, { force: true }).catch(() => {})
+    throw err
+  }
+}
+
+/** The name the save dialog proposes for the video of a peer's composition: its title and the format's extension. */
+export async function remoteMotionOutputName(id: string, format?: string): Promise<string | null> {
+  const resolved = await resolveRemote('motion', { id })
+  if (!resolved?.resolved) return null
+  const base = (resolved.resolved.title ?? '').replace(/[\\/:*?"<>|]/g, '-').trim() || 'render'
+  return `${base}${motionFormatExt(normalizeMotionFormat(format, false))}`
+}
+
+/**
+ * The render of a peer's composition: it runs THERE (its files, its encoder), reports its progress
+ * through `motion:progress`, and the video — and the WAV, when asked — comes here to `saveAs`.
+ */
+export async function remoteMotionRender(
+  id: string,
+  options: MotionRemoteRenderOptions,
+  saveAs: string,
+): Promise<{ id: string; path: string; width: number; height: number; fps: number; duration: number; frames: number; audioPath?: string }> {
+  const peerId = peerForAsset(id)
+  if (!peerId) throw new Error('not_found')
+  if (!peerGrants(peerId).control) throw new Error('This composition belongs to another computer, which did not allow rendering from here.')
+  const out = await peerRequest<MotionRemoteRenderResponse>(peerId, { type: 'piece:render', id, options } satisfies MotionRemoteRequest)
+  await fsp.mkdir(path.dirname(saveAs), { recursive: true })
+  await downloadTransfer(peerId, out.video, saveAs)
+  let audioPath: string | undefined
+  if (out.audio) {
+    audioPath = path.join(path.dirname(saveAs), `${path.basename(saveAs, path.extname(saveAs))}.wav`)
+    await downloadTransfer(peerId, out.audio, audioPath)
+  }
+  return { id, path: saveAs, width: out.width, height: out.height, fps: out.fps, duration: out.duration, frames: out.frames, ...(audioPath ? { audioPath } : {}) }
+}
+
+/** "Save project" of a peer's composition: the zip is built THERE and brought here to `saveAs`. */
+export async function remoteMotionExport(id: string, saveAs: string): Promise<{ files: number }> {
+  const peerId = peerForAsset(id)
+  if (!peerId) throw new Error('not_found')
+  if (!peerGrants(peerId).control) throw new Error('This composition belongs to another computer, which did not allow saving it from here.')
+  const out = await peerRequest<MotionRemoteExportResponse>(peerId, { type: 'piece:export', id } satisfies MotionRemoteRequest)
+  await downloadTransfer(peerId, out.zip, saveAs)
+  return { files: out.files }
 }
 
 export async function remoteDesignBoard(id: string, file: string): Promise<string> {

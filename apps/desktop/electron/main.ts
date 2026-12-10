@@ -19,21 +19,17 @@ import { registerVideoProtocol } from './lib/video/store'
 import {
   MOTION_PROGRESS_CHANNEL,
   getMotion,
-  motionAudioUrl,
   motionIdForName,
   motionIdForPath,
   motionOutputName,
   registerMotionProtocol,
-  registeredMotionUrl,
   renderRegisteredMotion,
   type MotionRenderRequest,
 } from './lib/video/motion-store'
-import { measureMotionLayers } from './lib/video/motion-layers'
+import { motionLayersResult } from './lib/video/motion-layers-result'
 import { listMotionBundles } from './lib/video/motion-files'
 import { readPropsFile } from './lib/video/motion-props'
 import { exportMotionProject } from './lib/video/motion-project'
-import { motionAudioTracks } from './lib/video/motion-audio'
-import { motionVideoAudioTracks } from './lib/video/motion-video-audio'
 import { reopenMotion } from './lib/video/motion-open'
 import {
   addDesignBoard,
@@ -70,7 +66,11 @@ import {
   remoteDesignWrite,
   remoteDocument,
   remoteMotionBundles,
+  remoteMotionExport,
+  remoteMotionLayers,
+  remoteMotionOutputName,
   remoteMotionPropsIpc,
+  remoteMotionRender,
   resolveRemoteSlides,
   startPeers,
 } from './lib/peers'
@@ -1929,7 +1929,9 @@ app.whenReady().then(async () => {
     // through resolveSafePath — it is the only render output that can land outside the
     // project folders, and precisely because there was an explicit choice in a
     // system dialog.
-    const fileName = await motionOutputName(id, req.format)
+    // A piece of a paired desktop is rendered THERE (its files and encoder) and the video comes here.
+    const remote = !(await getMotion(id)) && isRemotePiece(id)
+    const fileName = remote ? await remoteMotionOutputName(id, req.format) : await motionOutputName(id, req.format)
     if (!fileName) {
       // Unknown composition: no dialog, so the real error surfaces ("unknown
       // motion composition") instead of the person choosing a file in vain.
@@ -1949,6 +1951,8 @@ app.whenReady().then(async () => {
       filters: [{ name: labels[ext] ?? 'MP4 video (H.264)', extensions: [ext] }],
     })
     if (!picked) return { canceled: true }
+    // The other machine reports its progress through the peers connection (the same channel and shape).
+    if (remote) return remoteMotionRender(id, req, picked)
     return renderRegisteredMotion(id, { ...req, saveAs: picked }, (frame, total) => {
       if (!event.sender.isDestroyed()) {
         event.sender.send(MOTION_PROGRESS_CHANNEL, { id, frame, total })
@@ -1975,6 +1979,23 @@ app.whenReady().then(async () => {
   // recognizes on the way back to import the piece into another conversation. The file is born
   // where the person says, through the same dialog as the deck export.
   ipcMain.handle('motion:export', async (event, id: string) => {
+    // The zip of a paired desktop's piece is built THERE and brought here to the chosen file.
+    if (!(await getMotion(id)) && isRemotePiece(id)) {
+      const named = await remoteMotionOutputName(id, 'mp4')
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const target = await saveExport(win, {
+        title: 'Save the composition project',
+        fileName: (named ?? 'project.mp4').replace(/.[^.]+$/, '') + '.zip',
+        filters: [{ name: 'Orbit project (zip)', extensions: ['zip'] }],
+      })
+      if (!target) return { ok: false as const, canceled: true as const }
+      try {
+        const { files } = await remoteMotionExport(id, target)
+        return { ok: true as const, path: target, files }
+      } catch (err) {
+        return { ok: false as const, error: err instanceof Error ? err.message : String(err) }
+      }
+    }
     let project: Awaited<ReturnType<typeof exportMotionProject>>
     try {
       project = await exportMotionProject(id)
@@ -2001,40 +2022,10 @@ app.whenReady().then(async () => {
   // asks on load and on every change of the file; an error here is the "did not load"
   // with the reason.
   ipcMain.handle('motion:layers', async (_event, id: string) => {
-    const url = await registeredMotionUrl(id)
-    if (!url) throw new Error('this composition is no longer registered — ask the agent to open it again (motion_preview)')
-    const measured = await measureMotionLayers(id, url)
-    const entry = await getMotion(id)
-    // The tracks come out of the SAME resolution the render uses (motion-audio): what the
-    // tab draws and plays is, by construction, what the render will mix — at
-    // the same instants. A broken manifest does NOT bring down the layer measurement:
-    // it becomes an error track, because a piece silent with no explanation is worse than one
-    // that says what happened.
-    const audio = await (async () => {
-      if (!entry) return null
-      try {
-        const tracks = await motionAudioTracks(entry.folder, undefined, await motionVideoAudioTracks(entry.folder, measured.videos))
-        if (!tracks.length) return null
-        return {
-          tracks: tracks.map((track) => ({
-            name: track.name,
-            url: motionAudioUrl(id, track.path),
-            start: track.start,
-            end: track.end ?? null,
-            offset: track.offset ?? 0,
-            // What the render applies to the level: the preview follows the same numbers.
-            gainDb: track.gainDb,
-            fadeIn: track.fadeIn,
-            fadeOut: track.fadeOut,
-            automation: track.fx?.automation ?? [],
-          })),
-          error: null,
-        }
-      } catch (err) {
-        return { tracks: [], error: err instanceof Error ? err.message : String(err) }
-      }
-    })()
-    return { ...measured, audio }
+    // A piece of a paired desktop is measured THERE (its folder, its offscreen window): its files
+    // are not on this disk. Local first, as everywhere: only an id that is not ours goes out.
+    if (!(await getMotion(id)) && isRemotePiece(id)) return remoteMotionLayers(id)
+    return motionLayersResult(id)
   })
 
   // Pipeline mode: projects/pipelines/tasks board and the execution engine.

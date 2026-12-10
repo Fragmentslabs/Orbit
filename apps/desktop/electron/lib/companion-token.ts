@@ -84,6 +84,8 @@ export type AssetScope =
   | 'workspace'
   /** A fragment: its files and the page that hosts it in the phone's web view. */
   | 'fragment'
+  /** A file this machine produced for a paired DESKTOP to download (peers/transfers.ts). */
+  | 'transfer'
 
 const SCOPES: readonly AssetScope[] = [
   'media',
@@ -97,6 +99,7 @@ const SCOPES: readonly AssetScope[] = [
   'font',
   'workspace',
   'fragment',
+  'transfer',
 ]
 
 export function isAssetScope(value: string): value is AssetScope {

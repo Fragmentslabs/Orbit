@@ -20,7 +20,7 @@ import type { PropsFile } from '../video/motion-props'
 
 const TIMEOUT_MS = 30_000
 
-export type RemoteScope = 'media' | 'artifact' | 'audio' | 'video' | 'motion' | 'design' | 'slides'
+export type RemoteScope = 'media' | 'artifact' | 'audio' | 'video' | 'motion' | 'design' | 'slides' | 'transfer'
 
 /** Does this id belong to a paired peer that is still trusted? */
 export function isRemoteAsset(id: string): boolean {
