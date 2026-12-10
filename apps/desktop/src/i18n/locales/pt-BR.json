@@ -2461,14 +2461,14 @@
       "attention": "Precisa de atenção",
       "models_one": "{{count}} modelo",
       "models_other": "{{count}} modelos",
-      "plan": { "title": "Usar minha assinatura", "description": "Claude, Codex, Gemini, Grok e OpenCode. Sem custo extra por token.", "action": "Escolher" },
+      "plan": { "title": "Usar minha assinatura", "description": "Claude, Codex, Gemini, Grok, Muse e OpenCode. Sem custo extra por token.", "action": "Escolher" },
       "api": { "title": "Colar uma chave de API", "description": "OpenAI, Anthropic, OpenRouter e mais de 100 outros. Você paga pelo uso.", "action": "Buscar" },
       "local": { "title": "Rodar no meu computador", "description": "Ollama, LM Studio e servidores compatíveis. Grátis e privado.", "action": "Detectar" }
     },
     "firstRun": {
       "title": "Como você quer usar os modelos?",
       "description": "Escolha um caminho para começar. Você pode adicionar os outros depois.",
-      "plan": { "title": "Já pago um plano", "description": "Use sua assinatura do Claude, ChatGPT, Gemini ou Grok. Sem custo extra por token." },
+      "plan": { "title": "Já pago um plano", "description": "Use sua assinatura do Claude, ChatGPT, Gemini, Grok ou Muse. Sem custo extra por token." },
       "api": { "title": "Tenho uma chave de API", "description": "Cole a chave da OpenAI, Anthropic, OpenRouter ou outro. Você paga pelo uso." },
       "local": { "title": "Quero rodar no meu computador", "description": "Ollama ou LM Studio. Grátis e privado, mas depende da sua máquina." }
     },

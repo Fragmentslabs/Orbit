@@ -2435,14 +2435,14 @@
       "attention": "Needs attention",
       "models_one": "{{count}} model",
       "models_other": "{{count}} models",
-      "plan": { "title": "Use my subscription", "description": "Claude, Codex, Gemini, Grok and OpenCode. No extra cost per token.", "action": "Choose" },
+      "plan": { "title": "Use my subscription", "description": "Claude, Codex, Gemini, Grok, Muse and OpenCode. No extra cost per token.", "action": "Choose" },
       "api": { "title": "Paste an API key", "description": "OpenAI, Anthropic, OpenRouter and more than 100 others. You pay for what you use.", "action": "Search" },
       "local": { "title": "Run on my computer", "description": "Ollama, LM Studio and compatible servers. Free and private.", "action": "Detect" }
     },
     "firstRun": {
       "title": "How do you want to use models?",
       "description": "Pick a way to start. You can add the others later.",
-      "plan": { "title": "I already pay for a plan", "description": "Use your Claude, ChatGPT, Gemini or Grok subscription. No extra cost per token." },
+      "plan": { "title": "I already pay for a plan", "description": "Use your Claude, ChatGPT, Gemini, Grok or Muse subscription. No extra cost per token." },
       "api": { "title": "I have an API key", "description": "Paste the key from OpenAI, Anthropic, OpenRouter or another. You pay for what you use." },
       "local": { "title": "I want to run on my computer", "description": "Ollama or LM Studio. Free and private, but it depends on your machine." }
     },

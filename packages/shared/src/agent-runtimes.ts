@@ -14,7 +14,7 @@ import type { CatalogModel, CatalogProvider } from './chat'
 export const RUNTIME_PROVIDER_PREFIX = 'cli:'
 
 /** Built-in runtimes. A custom ACP agent uses `acp:<slug>`. */
-export type BuiltInRuntimeId = 'claude-code' | 'opencode' | 'codex' | 'gemini' | 'grok'
+export type BuiltInRuntimeId = 'claude-code' | 'opencode' | 'codex' | 'gemini' | 'grok' | 'muse'
 export type RuntimeId = BuiltInRuntimeId | `acp:${string}`
 
 export function runtimeProviderId(runtimeId: RuntimeId): string {
@@ -37,6 +37,7 @@ const RUNTIME_LOGO: Record<string, string> = {
   codex: 'openai',
   gemini: 'google',
   grok: 'xai',
+  muse: 'llama',
   opencode: 'opencode',
 }
 

@@ -94,6 +94,17 @@ Codex nativo (2026-11-28): o `codex-acp` foi trocado pelo driver nativo sobre `c
   arquivo e imagem num turno real.
 - Qualquer agente ACP que responda só "Internal error" agora mostra o motivo que ele escreve no stderr.
 
+Muse Code, da Meta (2026-12-10): driver ACP em `drivers/muse/` sobre `muse acp`.
+
+- Verificado ao vivo com o 1.4.28, sem login: detecção (`~/.local/bin/muse`), `--version`, `initialize` (método
+  `muse-login`, MCP por HTTP aceito), `session/new` sem login ("log in to Muse before opening a session"), estado
+  "sem login" por `muse usage` (sai com 1) e a saída de `muse login` (página `auth.meta.com` e código).
+- As ferramentas nativas de shell e escrita são desligadas por `--disable-shell --disable-write`; a leitura de
+  arquivos não tem flag e fica ligada. Aprovação é por sessão, escolhida pelo cliente ACP.
+- **Não verificado** (precisa de login): um turno, a lista de modelos, se o `muse acp` recebe a ponte MCP do
+  Orbit em `session/new`, e o formato de `muse usage --json` (por isso não há leitura de limites do plano).
+- O nível "contributor" do modelo pode usar os dados para melhorar produtos da Meta.
+
 O que o smoke ao vivo mostrou, e já está no código:
 
 - O OpenCode lê a lista de ferramentas MCP **ao abrir a sessão**, antes do turno. A ponte agora

@@ -18,8 +18,9 @@ describe.skipIf(!bin)('live status of the ACP agents', () => {
     const { codexDriver } = await import('../drivers/codex')
     const { geminiDriver } = await import('../drivers/gemini')
     const { grokDriver } = await import('../drivers/grok')
+    const { museDriver } = await import('../drivers/muse')
     const report: Record<string, unknown> = {}
-    for (const driver of [codexDriver, geminiDriver, grokDriver]) {
+    for (const driver of [codexDriver, geminiDriver, grokDriver, museDriver]) {
       const cli = await driver.detect()
       const auth = cli ? await driver.authStatus(cli) : null
       const models = cli && auth ? await driver.listModels(cli, auth).catch((err) => `ERROR ${String(err)}`) : []
