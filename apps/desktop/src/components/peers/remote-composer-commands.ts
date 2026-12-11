@@ -1,4 +1,4 @@
-import { AlignLeft, BrainCircuit, Eye, FileText, Globe, Users, type LucideIcon } from "lucide-react"
+import { AlignLeft, Bot, BrainCircuit, Eye, FileText, Search, type LucideIcon } from "lucide-react"
 import type { TFunction } from "i18next"
 import type { PermissionMode } from "@shared/chat"
 import type { ChatModeKey } from "@shared/companion"
@@ -22,7 +22,7 @@ interface ModeLook {
 
 const LOOKS: Record<string, ModeLook> = {
   search: {
-    icon: Globe,
+    icon: Search,
     label: (kind, t) => t(kind === "chat" ? "input.modes.web.label" : "input.modes.search.label"),
     description: (kind, t) => t(kind === "chat" ? "input.slash.webDescription" : "codeInput.slash.searchDescription"),
     keywords: ["web", "search", "browser"],
@@ -46,7 +46,7 @@ const LOOKS: Record<string, ModeLook> = {
     keywords: ["memory", "brain"],
   },
   subagents: {
-    icon: Users,
+    icon: Bot,
     label: (_k, t) => t("codeInput.slash.subagentsLabel"),
     description: (_k, t) => t("codeInput.slash.subagentsDescription"),
     keywords: ["worker", "delegate"],

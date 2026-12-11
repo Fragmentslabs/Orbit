@@ -16,7 +16,10 @@ import {
 import { ModelSelectorLogo, ModelSelectorName } from "@/src/components/ai/model-selector"
 import { ModelPicker } from "@/src/components/model-picker"
 import { ReasoningPicker } from "@/src/components/reasoning-picker"
-import { useProviderStore, type SelectedModel } from "@/src/stores/provider-store"
+import { Badge } from "@/components/ui/badge"
+import { EnvPeerProvider, useEnvProviders } from "@/src/hooks/use-env-providers"
+import { useDelegationSettings, type DelegationSettings } from "@/src/hooks/use-delegation-settings"
+import type { SelectedModel } from "@/src/stores/provider-store"
 
 export type DelegationConfigKind = "subagents" | "orchestra"
 
@@ -43,7 +46,8 @@ function ModelSection({
   onReasoningChange: (reasoning: ReasoningConfig | null) => void
 }) {
   const { t } = useTranslation()
-  const catalog = useProviderStore((s) => s.catalog)
+  // The models of the machine being configured (the picker below follows the same one).
+  const { catalog } = useEnvProviders()
   const [pickerOpen, setPickerOpen] = useState(false)
   const catalogModel = model ? catalog[model.providerId]?.models[model.modelId] : undefined
   const thinkingOn = reasoning?.enabled ?? false
@@ -118,20 +122,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * Subagents: the workers' model. Orchestra: who conducts (plans and writes the
  * final answer) and the workers — the same ones as the subagents.
  */
-export function OrchestrationConfigDialog({ kind, onOpenChange }: {
+export function OrchestrationConfigDialog({ kind, onOpenChange, remote }: {
   /** null = closed */
   kind: DelegationConfigKind | null
   onOpenChange: (open: boolean) => void
+  /** The settings of a paired desktop: the same modal, marked with the machine it edits. */
+  remote?: { peerId: string; peerName: string }
 }) {
   const { t } = useTranslation()
-  const workerModel = useProviderStore((s) => s.workerModel)
-  const workerReasoning = useProviderStore((s) => s.workerReasoning)
-  const setWorkerModel = useProviderStore((s) => s.setWorkerModel)
-  const setWorkerReasoning = useProviderStore((s) => s.setWorkerReasoning)
-  const orchestratorModel = useProviderStore((s) => s.orchestratorModel)
-  const orchestratorReasoning = useProviderStore((s) => s.orchestratorReasoning)
-  const setOrchestratorModel = useProviderStore((s) => s.setOrchestratorModel)
-  const setOrchestratorReasoning = useProviderStore((s) => s.setOrchestratorReasoning)
+  const settings = useDelegationSettings(remote?.peerId)
+  const { workerModel, workerReasoning, setWorkerModel, setWorkerReasoning, orchestratorModel, orchestratorReasoning, setOrchestratorModel, setOrchestratorReasoning } = settings
   const orchestra = kind === "orchestra"
 
   const hasSelection = Boolean(workerModel || (orchestra && orchestratorModel))
@@ -145,13 +145,17 @@ export function OrchestrationConfigDialog({ kind, onOpenChange }: {
   }
 
   return (
+    <EnvPeerProvider value={remote?.peerId ?? null}>
     <Dialog open={kind !== null} onOpenChange={onOpenChange}>
       {/* Orchestra has too much configuration for a single column: the roles
           (orchestrator, worker) sit on the left and the behavior on the right,
           instead of a list taller than the screen. */}
       <DialogContent className={orchestra ? "sm:max-w-3xl" : "sm:max-w-sm"} showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{orchestra ? t("orchestrationConfig.titleOrchestra") : t("orchestrationConfig.titleSubagents")}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            {orchestra ? t("orchestrationConfig.titleOrchestra") : t("orchestrationConfig.titleSubagents")}
+            {remote && <Badge variant="outline">{t("delegation.remoteBadge", { name: remote.peerName })}</Badge>}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
@@ -180,7 +184,7 @@ export function OrchestrationConfigDialog({ kind, onOpenChange }: {
                   onReasoningChange={setWorkerReasoning}
                 />
               </Section>
-              <BehaviorSection />
+              <BehaviorSection settings={settings.orchestration} update={settings.setOrchestration} />
             </div>
           ) : (
             <ModelSection
@@ -205,6 +209,7 @@ export function OrchestrationConfigDialog({ kind, onOpenChange }: {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </EnvPeerProvider>
   )
 }
 
@@ -213,10 +218,8 @@ export function OrchestrationConfigDialog({ kind, onOpenChange }: {
  * approved plans — a plan in progress follows the configuration it was approved
  * with.
  */
-function BehaviorSection() {
+function BehaviorSection({ settings, update }: { settings: OrchestrationSettings; update: DelegationSettings["setOrchestration"] }) {
   const { t } = useTranslation()
-  const settings = useProviderStore((s) => s.orchestrationSettings)
-  const update = useProviderStore((s) => s.setOrchestrationSettings)
   const options: Array<{ id: OrchestrationSettings["behavior"]; label: string; hint: string }> = [
     { id: "orchestrate", label: t("orchestrationConfig.behavior.orchestrate"), hint: t("orchestrationConfig.behavior.orchestrateHint") },
     { id: "supervise", label: t("orchestrationConfig.behavior.follow"), hint: t("orchestrationConfig.behavior.followHint") },

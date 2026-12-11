@@ -18,6 +18,8 @@ import {
   PromptInputTools,
 } from "@/src/components/ai/prompt-input"
 import { DelegationMenuItems } from "@/src/components/delegation-menu"
+import { OrchestrationConfigDialog, type DelegationConfigKind } from "@/src/components/orchestration-config-dialog"
+import { VisionConfigDialog } from "@/src/components/vision-config-dialog"
 import { DictationButton } from "@/src/components/dictation-button"
 import { LoopConfigDialog } from "@/src/components/loop-config-dialog"
 import { QuickSettingsMenuView } from "@/src/components/quick-settings-menu"
@@ -70,7 +72,8 @@ export interface RemoteSubmit {
  * model, modes and queue are not this machine's to change.
  *
  * Not here because they only exist on this computer: voice calls (the call engine is bound to a
- * local chat) and the orchestra/subagents settings dialogs (they edit THIS machine's workers).
+ * local chat). The orchestra, subagents and vision settings open the same modals as at home, marked
+ * with the machine they edit.
  * Dictation is local (the microphone is here); the "@" palette reads that machine's folders over
  * the peers connection.
  */
@@ -109,6 +112,10 @@ export function RemoteComposer({ peerId, sessionId, directory, kind, canControl,
   const [error, setError] = useState<string | null>(null)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [loopConfigOpen, setLoopConfigOpen] = useState(false)
+  // The settings modals of that machine's delegation and vision modes (the same ones as at home, marked as remote).
+  const [configKind, setConfigKind] = useState<DelegationConfigKind | null>(null)
+  const [visionConfigOpen, setVisionConfigOpen] = useState(false)
+  const peerName = usePeersStore((s) => s.snapshot?.peers.find((p) => p.peerId === peerId)?.name ?? "")
   const composerRef = useRef<HTMLDivElement>(null)
   const { band, permissionVisible } = useComposerLayout(composerRef)
   const loopMax = useLoopConfigStore((s) => s.config.maxIterations)
@@ -118,7 +125,26 @@ export function RemoteComposer({ peerId, sessionId, directory, kind, canControl,
   const busy = isRemoteRunning(status)
   const replyKey = sessionId ?? `draft:${peerId}`
 
-  const toggles = useMemo(() => remoteModeToggles(kind, state.modes, remote.setMode, t), [kind, state.modes, remote.setMode, t])
+  const visionModel = remote.sync.workerConfig.visionModel
+  const toggles = useMemo(
+    () =>
+      remoteModeToggles(kind, state.modes, remote.setMode, t).map((m) => {
+        if (m.key === "vision") {
+          // Like at home: the first activation with no vision model opens its settings, and the gear reopens them.
+          return {
+            ...m,
+            onChange: (v: boolean) => (v && !visionModel ? setVisionConfigOpen(true) : remote.setMode("vision", v)),
+            onConfig: () => {
+              setAddMenuOpen(false)
+              setVisionConfigOpen(true)
+            },
+          }
+        }
+        if (m.key === "subagents") return { ...m, onConfig: () => setConfigKind("subagents") }
+        return m
+      }),
+    [kind, state.modes, remote.setMode, t, visionModel],
+  )
   const commands = useMemo(
     () => remoteSlashCommands({ kind, active: state.modes, permission: state.permission, setMode: remote.setMode, setPermission: remote.setPermission, actions: actionCommands, t }),
     [kind, state.modes, state.permission, remote.setMode, remote.setPermission, actionCommands, t],
@@ -210,6 +236,10 @@ export function RemoteComposer({ peerId, sessionId, directory, kind, canControl,
                               if (v) remote.setOrchestra(false)
                             }}
                             onOrchestraChange={remote.setOrchestra}
+                            onOpenConfig={(k) => {
+                              setAddMenuOpen(false)
+                              setConfigKind(k)
+                            }}
                             onLoopChange={remote.setLoop}
                             onOpenLoopConfig={() => {
                               setAddMenuOpen(false)
@@ -319,6 +349,7 @@ export function RemoteComposer({ peerId, sessionId, directory, kind, canControl,
                       description={m.description}
                       active={m.active}
                       onToggle={() => m.onChange(!m.active)}
+                      onConfig={m.onConfig}
                       iconOnly={modeLabelStyle === "icon"}
                     />
                   ))}
@@ -329,6 +360,7 @@ export function RemoteComposer({ peerId, sessionId, directory, kind, canControl,
                     description={t("codeInput.modes.orchestra.description")}
                     active={orchestra}
                     onToggle={() => remote.setOrchestra(!orchestra)}
+                    onConfig={() => setConfigKind("orchestra")}
                     iconOnly={modeLabelStyle === "icon"}
                   />
                 ) : null}
@@ -354,6 +386,16 @@ export function RemoteComposer({ peerId, sessionId, directory, kind, canControl,
             </PromptInputTools>
           ) : null}
           <LoopConfigDialog open={loopConfigOpen} onOpenChange={setLoopConfigOpen} />
+          {canControl ? (
+            <>
+              <OrchestrationConfigDialog kind={configKind} onOpenChange={(open) => !open && setConfigKind(null)} remote={{ peerId, peerName }} />
+              <VisionConfigDialog
+                open={visionConfigOpen}
+                onOpenChange={setVisionConfigOpen}
+                remote={{ peerId, peerName, onActivate: (active) => remote.setMode("vision", active) }}
+              />
+            </>
+          ) : null}
         </div>
       </SlashPalette>
       </ReferencePalette>

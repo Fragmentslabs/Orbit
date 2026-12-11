@@ -270,6 +270,7 @@
     "orchestra": "Orquestra",
     "loop": "Loop",
     "configure": "Configurar",
+    "remoteBadge": "Remoto: {{name}}",
     "loopOffInOrchestra": "Na orquestra quem revisa é o orquestrador — ajuste em Configurações da orquestra."
   },
   "permissions": {

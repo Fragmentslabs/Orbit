@@ -270,6 +270,7 @@
     "orchestra": "Orchestra",
     "loop": "Loop",
     "configure": "Configure",
+    "remoteBadge": "Remote: {{name}}",
     "loopOffInOrchestra": "In the orchestra the orchestrator does the reviewing — adjust it in the Orchestra settings."
   },
   "permissions": {

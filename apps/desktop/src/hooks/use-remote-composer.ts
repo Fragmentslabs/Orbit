@@ -59,9 +59,10 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   }, [canControl, peerId, load])
   // A different chat starts from a clean draft.
   useEffect(() => setDraft(NO_DRAFT), [peerId, sessionId])
-  // Orchestra and loop are switches of the next turn, not settings of the chat: they start off in each chat.
-  const [delegation, setDelegation] = useState({ orchestra: false, loop: false })
-  useEffect(() => setDelegation({ orchestra: false, loop: false }), [peerId, sessionId])
+  // The loop is a switch of the next turn, not a setting of the chat (it is component state at home too):
+  // it starts off in each chat. The orchestra is a per-chat mode there and travels like the others.
+  const [delegation, setDelegation] = useState({ loop: false })
+  useEffect(() => setDelegation({ loop: false }), [peerId, sessionId])
 
   const sync = stored ?? EMPTY_SYNC
   const draftMode = !sessionId
@@ -76,6 +77,7 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
     for (const key of REMOTE_MODES[kind]) out[key] = composerModeActive(sync, kind, key, sessionId, draft.modes)
     return out
   }, [sync, kind, sessionId, draft.modes])
+  const orchestra = kind === "code" && composerModeActive(sync, kind, "orchestra", sessionId, draft.modes)
   const permission = (draftMode && draft.permission) || remotePermission(sync, sessionId)
   const baseThinking = remoteThinking(sync, sessionId, model, info, kind)
   const draftThinking = draftMode ? draft.thinking : undefined
@@ -87,8 +89,8 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   const tools = draftMode && draft.tools !== undefined ? draft.tools : remoteTools(sync, sessionId)
 
   const state = useMemo<RemoteComposerState>(
-    () => ({ kind, model, modes, permission, thinking, tools, orchestra: delegation.orchestra, loop: delegation.loop && !delegation.orchestra }),
-    [kind, model, modes, permission, thinking, tools, delegation],
+    () => ({ kind, model, modes, permission, thinking, tools, orchestra, loop: delegation.loop && !orchestra }),
+    [kind, model, modes, permission, thinking, tools, orchestra, delegation],
   )
 
   const request = useCallback((payload: { type: string; [key: string]: unknown }) => peersApi.request(peerId, payload).catch(() => {}), [peerId])
@@ -158,8 +160,11 @@ export function useRemoteComposer(peerId: string, sessionId: string | undefined,
   /** Orchestra and subagents exclude each other, and the loop does not apply in the orchestra. */
   const setOrchestra = useCallback(
     (value: boolean) => {
-      setDelegation((d) => ({ orchestra: value, loop: value ? false : d.loop }))
-      if (value && modes.subagents) setMode("subagents", false)
+      setMode("orchestra", value)
+      if (value) {
+        setDelegation({ loop: false })
+        if (modes.subagents) setMode("subagents", false)
+      }
     },
     [modes.subagents, setMode],
   )
