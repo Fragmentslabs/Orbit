@@ -13,6 +13,7 @@ import {
   EyeOff,
   FileCode2,
   FileImage,
+  Frame,
   Group,
   LayoutPanelLeft,
   Trash2,
@@ -37,6 +38,7 @@ import {
   Scissors,
   SlidersHorizontal,
   Square,
+  Type,
   Undo2,
   X,
   ExternalLink,
@@ -63,6 +65,8 @@ import { DesignPresenter } from "@/src/components/design/design-presenter"
 import { planDesignReload } from "@/src/components/design/design-reload"
 import { isBoardInView } from "@/src/components/design/design-view"
 import { snapMove, snapResize, type SnapGuide } from "@/src/components/design/design-snap"
+import { resizeBox } from "@/src/components/design/design-resize"
+import { CUSTOM_FRAME, FRAME_GROUPS, frameDocument, frameFileName, nextFramePosition, type FramePreset } from "@/src/components/design/design-frames"
 import { DesignProperties, type DesignBoardView, type DesignPropertiesTarget } from "@/src/components/design/design-properties"
 import {
   DESIGN_SOURCE,
@@ -408,7 +412,7 @@ function DesignEditor({
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 })
   const viewRef = useRef(view)
   viewRef.current = view
-  const [tool, setTool] = useState<"select" | "hand">("select")
+  const [tool, setTool] = useState<"select" | "hand" | "text" | "rect">("select")
   const [spaceHeld, setSpaceHeld] = useState(false)
   // Artboard in presentation (Play on the canvas): it runs as a page — links and
   // buttons work —, and the others stay editable.
@@ -843,10 +847,21 @@ function DesignEditor({
     [post, select, toggleFrame],
   )
 
+  const toolRef = useRef(tool)
+  toolRef.current = tool
   const modeFor = useCallback(
-    (file: string) => ({ type: "mode", select: playingRef.current !== file, play: playingRef.current === file }),
+    (file: string) => ({
+      type: "mode",
+      select: playingRef.current !== file,
+      play: playingRef.current === file,
+      place: toolRef.current === "text" || toolRef.current === "rect" ? toolRef.current : null,
+    }),
     [],
   )
+  // Arming or leaving the text and square tools reaches every open artboard.
+  useEffect(() => {
+    for (const file of iframes.current.keys()) post(file, modeFor(file))
+  }, [tool, post, modeFor])
 
   // Presentation mode: the artboard in Play works as a page (links, buttons)
   // and the selection leaves the scene; the others stay editable.
@@ -1017,8 +1032,12 @@ function DesignEditor({
           return
         }
         pushUndo(file, before, after)
-        if (quiet) quietUntil.current = Date.now() + quietMs()
+        // A change of structure reloads the artboard HERE, right after the write: waiting for the
+        // disk notice lost it behind an older quiet window (and, from another computer, behind the
+        // network). The notice that follows is the echo of this write and is ignored.
+        quietUntil.current = Date.now() + quietMs()
         await designApi.writeBoard(designId, file, after)
+        if (!quiet) setFileVersions((prev) => ({ ...prev, [file]: (prev[file] ?? 0) + 1 }))
         setSaveError(null)
         setCodeVersion((n) => n + 1)
       })
@@ -1809,7 +1828,7 @@ function DesignEditor({
       const h = Math.max(1, Math.round((w * natural.height) / natural.width))
       const src = image.src.replace(/"/g, "%22")
       return {
-        items: [`<img src="${src}" alt="" width="${w}" height="${h}" style="display:block;max-width:100%;height:auto">`],
+        items: [`<img src="${src}" alt="" width="${w}" height="${h}" style="display:block;height:auto">`],
         styles: [],
         links: [],
         remote: [],
@@ -1862,6 +1881,34 @@ function DesignEditor({
     [designId, imageClip, paste],
   )
 
+  /** A new, empty frame of the chosen size, to the right of the others, selected and in view. */
+  const addFrame = useCallback(
+    async (preset: FramePreset) => {
+      if (!designId) return
+      const file = frameFileName(boardsRef.current.map((b) => b.file))
+      const at = nextFramePosition(boardsRef.current)
+      const meta: BoardMeta = {
+        board: { title: preset.name, x: at.x, y: at.y, w: preset.w, h: preset.h },
+        index: boardsRef.current.length,
+      }
+      const step: HistoryEntry = {
+        files: { [file]: { before: null, after: frameDocument(preset.name) } },
+        boards: { [file]: { before: null, after: meta } },
+      }
+      await chainAll([file], async () => {
+        quietUntil.current = 0
+        await applyEntry(step, "redo")
+        pushHistory(step)
+      })
+      setSelection({ file, path: null })
+      setGroupPaths([])
+      setTool("select")
+      requestAnimationFrame(() => fit())
+    },
+    [applyEntry, chainAll, designId, fit, pushHistory],
+  )
+
+
   // ---- drag between artboards and of loose pieces ----
   /** The frame (not a loose piece) under a canvas point that can take a drop. */
   const frameAt = useCallback((x: number, y: number, skip: string): DesignBoardView | null => {
@@ -1873,6 +1920,86 @@ function DesignEditor({
     }
     return null
   }, [])
+
+  /** The clip of a new text or square. `style` is the position it takes inside what it lands in. */
+  const placedClip = useCallback(
+    (kind: "text" | "rect", style: string): DesignClip => {
+      const label = kind === "text" ? t("design.text.placeholder") : t("design.tools.rect")
+      const item =
+        kind === "text"
+          ? `<p style="${style}margin:0;font-size:24px;line-height:1.3;white-space:nowrap">${label.replace(/[<>&"]/g, "")}</p>`
+          : `<div style="${style}width:160px;height:160px;background:#d9d9d9"></div>`
+      return {
+        items: [item],
+        styles: [],
+        links: [],
+        remote: [],
+        inherit: {},
+        html: {},
+        body: {},
+        designId: designId ?? null,
+        file: "",
+        size: kind === "text" ? { w: 240, h: 32 } : { w: 160, h: 160 },
+        layout: null,
+        label,
+      }
+    },
+    [designId, t],
+  )
+
+  /** A click of the text or square tool on the EMPTY canvas: the piece becomes a loose piece there. */
+  const placeLoose = useCallback(
+    async (kind: "text" | "rect", point: { x: number; y: number }) => {
+      if (!designId) return
+      setTool("select")
+      const clip = placedClip(kind, "")
+      await paste({ x: point.x - clip.size.w / 2, y: point.y - clip.size.h / 2 }, clip)
+    },
+    [designId, paste, placedClip],
+  )
+
+  /**
+   * A click of the text or square tool INSIDE an artboard: the piece goes into the element that was
+   * clicked, absolutely positioned at the click. A container that is not positioned yet becomes
+   * `position: relative` (nothing moves) so the piece is placed against it, not against the page.
+   */
+  const placeInside = useCallback(
+    async (file: string, msg: { path: ElementPath; x: number; y: number; px: number; py: number; positioned: boolean }) => {
+      const kind = toolRef.current
+      if (!designId || (kind !== "text" && kind !== "rect")) return
+      setTool("select")
+      const board = boardsRef.current.find((b) => b.file === file)
+      if (!board) return
+      // A loose piece is one element: there is nothing to place inside of, the new one sits beside it.
+      if (board.free) {
+        const clip = placedClip(kind, "")
+        await paste({ x: board.x + msg.px - clip.size.w / 2, y: board.y + msg.py - clip.size.h / 2 }, clip)
+        return
+      }
+      const clip = placedClip(kind, `position:absolute;left:${msg.x}px;top:${msg.y}px;`)
+      const ctx = await pasteContextFor(clip, file)
+      let pasted: ElementPath[] = []
+      await mutateSourceHtml(
+        file,
+        (html) => {
+          const result = pasteClip(html, clip, { kind: "inside", parent: msg.path, index: 1_000_000 }, ctx)
+          pasted = result.paths
+          return !msg.positioned && msg.path.length > 0
+            ? editHtml(result.html, msg.path, (el) => setInlineStyle(el, "position", "relative"))
+            : result.html
+        },
+        false,
+      )
+      if (pasted.length > 0) {
+        setSelection({ file, path: pasted[0] })
+        setGroupPaths(pasted)
+        setInfo(null)
+        setSelRect(null)
+        setGroupRects([])
+      }
+    },
+    [designId, mutateSourceHtml, paste, pasteContextFor, placedClip],
+  )
 
   /** Points a drag at the frame under `point` (outlines it, asks it where the drop would land). */
   const aimAt = useCallback(
@@ -2170,7 +2297,16 @@ function DesignEditor({
         setTool("hand")
         return true
       }
+      if (lower === "t" && !key.shift && !key.alt) {
+        setTool("text")
+        return true
+      }
+      if (lower === "r" && !key.shift && !key.alt) {
+        setTool("rect")
+        return true
+      }
       if (key.key === "Escape") {
+        setTool((current) => (current === "text" || current === "rect" ? "select" : current))
         if (playingRef.current) {
           setPlaying(null)
           return true
@@ -2374,6 +2510,9 @@ function DesignEditor({
           if (aim) aim.target = msg.parent ? { file, parent: msg.parent, index: msg.index } : null
           break
         }
+        case "place":
+          void placeInside(file, msg)
+          break
         case "size": {
           // A loose piece is as big as its content: the artboard follows what the page reports.
           const board = boardsRef.current.find((b) => b.file === file)
@@ -2404,7 +2543,7 @@ function DesignEditor({
     }
     window.addEventListener("message", onMessage)
     return () => window.removeEventListener("message", onMessage)
-  }, [beginCross, beginFreeDrag, blurInspector, crossBack, crossFinish, crossMove, frameOf, freeFinish, freeMove, handleKey, mutateSource, mutateSourceHtml, modeFor, post, startPlay, toggleFrame, updateBoard, wheel])
+  }, [placeInside, beginCross, beginFreeDrag, blurInspector, crossBack, crossFinish, crossMove, frameOf, freeFinish, freeMove, handleKey, mutateSource, mutateSourceHtml, modeFor, post, startPlay, toggleFrame, updateBoard, wheel])
 
   // The DOM tree only serves the Layers — it is requested the moment the panel
   // comes into view (and again on every reload, in `ready`). With the panel closed
@@ -2594,36 +2733,53 @@ function DesignEditor({
       const { dx, dy } = toCanvas(sx, sy)
       const o = current.origin
       const h = handleFlags(current.corner)
+      // Shift grows both dimensions together, Alt grows around the centre; either one turns the
+      // snapping off (a snapped edge would undo the proportion or the symmetry).
+      const modified = e.shiftKey || e.altKey
       let box = {
         x: h.west ? o.x + dx : o.x,
         y: h.north ? o.y + dy : o.y,
         w: h.east ? o.w + dx : h.west ? o.w - dx : o.w,
         h: h.south ? o.h + dy : h.north ? o.h - dy : o.h,
       }
-      if (!e.altKey) {
+      if (!modified) {
         const snap = snapResize(box, current.corner, snapTargets(new Set([current.file])), snapOptions())
         box = snap.box
         setGuides(snap.guides)
       } else {
+        const grown = resizeBox(o, current.corner, dx, dy, { proportional: e.shiftKey, center: e.altKey })
+        box = { ...box, ...grown }
         setGuides([])
       }
       const w = Math.max(40, Math.round(box.w))
       const hh = Math.max(40, Math.round(box.h))
+      const center = e.altKey
       setOverrides((prev) => ({
         ...prev,
-        [current.file]: { ...prev[current.file], w, h: hh, x: h.west ? o.x + o.w - w : o.x, y: h.north ? o.y + o.h - hh : o.y },
+        [current.file]: {
+          ...prev[current.file],
+          w,
+          h: hh,
+          x: center ? Math.round(o.x + (o.w - w) / 2) : h.west ? o.x + o.w - w : o.x,
+          y: center ? Math.round(o.y + (o.h - hh) / 2) : h.north ? o.y + o.h - hh : o.y,
+        },
       }))
     } else {
       const { dx, dy } = toCanvas(sx, sy)
       const o = current.origin
       const h = handleFlags(current.corner)
       const last: { w?: number; h?: number } = {}
-      if (h.east || h.west) {
-        last.w = Math.max(1, Math.round(h.west ? o.w - dx : o.w + dx))
+      // Shift: both dimensions follow each other. Alt: the box grows on both sides, so the size
+      // changes twice as fast (a flow element cannot move, only its size is written).
+      const grown = resizeBox(o, current.corner, dx, dy, { proportional: e.shiftKey, center: e.altKey })
+      if (h.east || h.west || e.shiftKey) {
+        last.w = Math.max(1, Math.round(grown.w))
         post(current.file, { type: "style", path: current.path, prop: "width", value: `${last.w}px` })
+        // A max-width (an image pasted by an older version had 100%) would cap the width the person asks for.
+        post(current.file, { type: "style", path: current.path, prop: "max-width", value: "none" })
       }
-      if (h.north || h.south) {
-        last.h = Math.max(1, Math.round(h.north ? o.h - dy : o.h + dy))
+      if (h.north || h.south || e.shiftKey) {
+        last.h = Math.max(1, Math.round(grown.h))
         post(current.file, { type: "style", path: current.path, prop: "height", value: `${last.h}px` })
       }
       resizeLast.current = last
@@ -2668,7 +2824,10 @@ function DesignEditor({
       const last = resizeLast.current
       resizeLast.current = null
       const styles: Record<string, string> = {}
-      if (last.w !== undefined) styles.width = `${last.w}px`
+      if (last.w !== undefined) {
+        styles.width = `${last.w}px`
+        styles["max-width"] = "none"
+      }
       if (last.h !== undefined) styles.height = `${last.h}px`
       if (Object.keys(styles).length > 0) applyStyles(current.file, current.path, styles, true)
     }
@@ -3153,6 +3312,68 @@ function DesignEditor({
               <Hand className="size-3.5" />
             </Button>
           </Hint>
+          <Hint label={t("design.tools.text")}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={!designId}
+              className={cn(tool === "text" && "bg-primary/15 text-primary hover:bg-primary/20")}
+              aria-pressed={tool === "text"}
+              aria-label={t("design.tools.text")}
+              onClick={() => setTool(tool === "text" ? "select" : "text")}
+            >
+              <Type className="size-3.5" />
+            </Button>
+          </Hint>
+          <Hint label={t("design.tools.rect")}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={!designId}
+              className={cn(tool === "rect" && "bg-primary/15 text-primary hover:bg-primary/20")}
+              aria-pressed={tool === "rect"}
+              aria-label={t("design.tools.rect")}
+              onClick={() => setTool(tool === "rect" ? "select" : "rect")}
+            >
+              <Square className="size-3.5" />
+            </Button>
+          </Hint>
+          <DropdownMenu>
+            <Hint label={t("design.frames.new")}>
+              <DropdownMenuTrigger
+                disabled={!designId}
+                aria-label={t("design.frames.new")}
+                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+              >
+                <Frame className="size-3.5" />
+              </DropdownMenuTrigger>
+            </Hint>
+            <DropdownMenuContent align="start" className="min-w-52">
+              {FRAME_GROUPS.map((group, index) => (
+                <div key={group.labelKey}>
+                  {index > 0 && <DropdownMenuSeparator />}
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>{t(group.labelKey)}</DropdownMenuLabel>
+                    {group.presets.map((preset) => (
+                      <DropdownMenuItem key={preset.name} onClick={() => void addFrame(preset)}>
+                        {preset.name}
+                        <span className="ml-auto pl-4 text-[11px] tabular-nums text-muted-foreground">
+                          {preset.w} × {preset.h}
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </div>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => void addFrame({ ...CUSTOM_FRAME, name: t("design.frames.custom") })}>
+                {t("design.frames.custom")}
+                <span className="ml-auto pl-4 text-[11px] tabular-nums text-muted-foreground">
+                  {CUSTOM_FRAME.w} × {CUSTOM_FRAME.h}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <div className="mx-1 h-4 w-px bg-border" />
           {/* In the narrow panel the −/+ goes away: the zoom stays on Ctrl+wheel, on pinch
               and on the shortcuts, and the canvas title needs the room. */}
@@ -3298,7 +3519,11 @@ function DesignEditor({
             void dropImageFiles(files, canvasPoint(e.clientX, e.clientY))
           }}
           onPointerDown={(e) => {
-            if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.canvasLayer !== undefined) startPan(e, !panning)
+            if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.canvasLayer !== undefined) {
+              // Text or square tool on the empty canvas: the click places a loose piece.
+              if ((tool === "text" || tool === "rect") && !panning && e.button === 0) void placeLoose(tool, canvasPoint(e.clientX, e.clientY))
+              else startPan(e, !panning)
+            }
             else if (e.button === 1) startPan(e, false)
           }}
           onContextMenu={(e) => {
@@ -3493,7 +3718,9 @@ function DesignEditor({
                           height: board.h,
                           pointerEvents: frameKey !== shownKey || panning || dragging || crossOutside || freeDragging ? "none" : "auto",
                           // The document that is still loading is there, but not seen.
-                          opacity: frameKey !== shownKey ? 0 : undefined,
+                          // Almost, not fully, transparent: the browser skips painting a fully transparent frame,
+                          // and the first paint would then happen AFTER the swap (the flash of a reload).
+                          opacity: frameKey !== shownKey ? 0.01 : undefined,
                           // A transparent page over a dark app: without this the browser paints the frame opaque.
                           colorScheme: board.free ? "light" : undefined,
                         }}
@@ -3717,8 +3944,7 @@ function DesignEditor({
               would otherwise swallow the pointer. */}
           {(panning || dragging || crossOutside || freeDragging) && (
             <div className="absolute inset-0 z-20" onPointerDown={(e) => panning && startPan(e, false)} />
-          )}
-        </div>
+          )}        </div>
 
         {/* The card's edge: dragging it resizes the inspector (height below, width on the
             right) — the same gesture as the app's panels. Double click resets it. */}

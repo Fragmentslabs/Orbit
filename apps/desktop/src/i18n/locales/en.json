@@ -4024,9 +4024,23 @@
     "zoomReset": "Zoom to 100% (Ctrl+0)",
     "boardsCount_one": "{{count}} artboard",
     "boardsCount_other": "{{count}} artboards",
+    "frames": {
+      "new": "New frame",
+      "phone": "Phone",
+      "tablet": "Tablet",
+      "desktop": "Desktop",
+      "presentation": "Presentation",
+      "social": "Social media",
+      "custom": "Custom size"
+    },
+    "text": {
+      "placeholder": "Text"
+    },
     "tools": {
       "select": "Move and select (V)",
-      "hand": "Hand — drag the canvas (H, or hold Space)"
+      "hand": "Hand — drag the canvas (H, or hold Space)",
+      "text": "Text (T)",
+      "rect": "Square (R)"
     },
     "present": {
       "playHere": "Present here on the canvas",

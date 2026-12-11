@@ -4050,9 +4050,23 @@
     "zoomReset": "Zoom em 100% (Ctrl+0)",
     "boardsCount_one": "{{count}} artboard",
     "boardsCount_other": "{{count}} artboards",
+    "frames": {
+      "new": "Novo frame",
+      "phone": "Celular",
+      "tablet": "Tablet",
+      "desktop": "Desktop",
+      "presentation": "Apresentação",
+      "social": "Redes sociais",
+      "custom": "Tamanho livre"
+    },
+    "text": {
+      "placeholder": "Texto"
+    },
     "tools": {
       "select": "Mover e selecionar (V)",
-      "hand": "Mão — arrastar o canvas (H, ou segure Espaço)"
+      "hand": "Mão — arrastar o canvas (H, ou segure Espaço)",
+      "text": "Texto (T)",
+      "rect": "Quadrado (R)"
     },
     "present": {
       "playHere": "Apresentar aqui no canvas",

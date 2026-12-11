@@ -100,6 +100,8 @@ export type RuntimeMessage =
     }
   | { type: "dropTarget"; parent: ElementPath | null; index: number }
   | { type: "size"; w: number; h: number }
+  /** A click with the text or square tool armed: the element under it and the point inside it. */
+  | { type: "place"; path: ElementPath; x: number; y: number; px: number; py: number; positioned: boolean }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v)
 
@@ -318,6 +320,12 @@ export function parseRuntimeMessage(raw: unknown): RuntimeMessage | null {
       const parent = m.parent === null ? null : asPath(m.parent, false)
       if (m.parent !== null && !parent) return null
       return { type: "dropTarget", parent, index: Number.isInteger(m.index) && (m.index as number) >= 0 ? (m.index as number) : 0 }
+    }
+    case "place": {
+      const path = asPath(m.path, false)
+      return path && isNum(m.x) && isNum(m.y) && isNum(m.px) && isNum(m.py)
+        ? { type: "place", path, x: m.x, y: m.y, px: m.px, py: m.py, positioned: m.positioned === true }
+        : null
     }
     case "size":
       return isNum(m.w) && isNum(m.h) && m.w >= 0 && m.h >= 0 ? { type: "size", w: Math.min(m.w, 20_000), h: Math.min(m.h, 20_000) } : null

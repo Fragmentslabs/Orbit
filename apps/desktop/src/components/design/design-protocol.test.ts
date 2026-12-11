@@ -351,3 +351,17 @@ describe("autoLayoutOf", () => {
     expect(overlapping.style).toBe("display: flex; flex-direction: row; align-items: center")
   })
 })
+
+describe("place message", () => {
+  const base = { source: DESIGN_SOURCE, type: "place", path: [0, 2], x: 10, y: 20, px: 30, py: 40, positioned: false }
+
+  it("accepts a click with the element and the point inside it", () => {
+    expect(parseRuntimeMessage(base)).toEqual({ type: "place", path: [0, 2], x: 10, y: 20, px: 30, py: 40, positioned: false })
+    expect(parseRuntimeMessage({ ...base, path: [] })).toMatchObject({ type: "place", path: [] })
+  })
+
+  it("drops one with a bad path or a bad point", () => {
+    expect(parseRuntimeMessage({ ...base, path: "0" })).toBeNull()
+    expect(parseRuntimeMessage({ ...base, x: "1" })).toBeNull()
+  })
+})

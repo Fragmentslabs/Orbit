@@ -110,6 +110,7 @@ export const DESIGN_RUNTIME = `(() => {
     'html.__orbit-select [contenteditable="true"], html.__orbit-select [contenteditable="true"] * { cursor: text !important; user-select: text !important; -webkit-user-select: text !important }' +
     'html.__orbit-select [contenteditable="true"] { outline: none !important }' +
     'html.__orbit-select [data-orbit-ui] { cursor: grab !important }' +
+    'html.__orbit-place, html.__orbit-place * { cursor: crosshair !important }' +
     'html.__orbit-drag, html.__orbit-drag * { cursor: grabbing !important }' +
     // Layer hidden by the eye of the Layers list: a VIEW state, never written to the source.
     '[data-orbit-hidden], [data-orbit-hidden] * { visibility: hidden !important; pointer-events: none !important }'
@@ -118,6 +119,8 @@ export const DESIGN_RUNTIME = `(() => {
 
   let selectMode = true
   let playMode = false
+  // The text or square tool is armed: a click does not select, it says where the new piece goes.
+  let placeMode = null
   let selected = null
   let group = []
   let dots = []
@@ -730,6 +733,32 @@ export const DESIGN_RUNTIME = `(() => {
     if (!selectMode) return
     if (e.target && e.target.closest && e.target.closest('[data-orbit-ui]')) return
     if (editing && editing.el.contains(e.target)) return
+    if (placeMode) {
+      // Where the click landed, inside the element under it, in the coordinates an absolutely
+      // positioned child of that element would use.
+      if (e.type === 'pointerdown' && e.button === 0) {
+        let el = e.target && e.target.nodeType === 1 ? e.target : document.body
+        if (el === document.documentElement) el = document.body
+        // A picture, an input or an svg part cannot hold the piece: the nearest element that can does.
+        while (el !== document.body && el.parentElement && (/^(img|input|br|hr|video|audio|canvas|select|textarea|iframe|svg)$/i.test(el.tagName) || el.namespaceURI === 'http://www.w3.org/2000/svg')) el = el.parentElement
+        const style = getComputedStyle(el)
+        const positioned = style.position !== 'static'
+        let x
+        let y
+        if (el === document.body && !positioned) {
+          x = e.clientX + window.scrollX
+          y = e.clientY + window.scrollY
+        } else {
+          const box = el.getBoundingClientRect()
+          x = e.clientX - box.left - el.clientLeft + el.scrollLeft
+          y = e.clientY - box.top - el.clientTop + el.scrollTop
+        }
+        post({ type: 'place', path: pathOf(el) || [], x: Math.round(x), y: Math.round(y), px: Math.round(e.clientX), py: Math.round(e.clientY), positioned })
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
     if (e.type === 'pointerdown') {
       suppressClick = false
       pendingDown = null
@@ -1654,6 +1683,8 @@ export const DESIGN_RUNTIME = `(() => {
     if (msg.type === 'mode') {
       selectMode = Boolean(msg.select)
       playMode = Boolean(msg.play)
+      placeMode = msg.place === 'text' || msg.place === 'rect' ? msg.place : null
+      document.documentElement.classList.toggle('__orbit-place', placeMode !== null)
       document.documentElement.classList.toggle('__orbit-select', selectMode)
       if (!selectMode) {
         if (drag) endDrag(false)
