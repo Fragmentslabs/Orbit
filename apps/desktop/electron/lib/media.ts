@@ -281,6 +281,8 @@ export interface SaveVideoMeta {
   durationMs?: number
   /** Player URL (orbit-video://) that the gallery viewer plays. */
   videoUrl?: string
+  /** Author and license, for a clip found in an open collection. */
+  credit?: MediaCredit
 }
 
 /**
@@ -315,6 +317,7 @@ export async function saveVideoMedia(poster: Buffer | null, meta: SaveVideoMeta)
       height: meta.height ?? existing?.height,
       durationMs: meta.durationMs ?? existing?.durationMs,
       videoUrl: meta.videoUrl ?? existing?.videoUrl,
+      ...(meta.credit ? { credit: meta.credit } : {}),
       thumb: thumb ?? existing?.thumb,
     }
     if (existing) entries[entries.indexOf(existing)] = next

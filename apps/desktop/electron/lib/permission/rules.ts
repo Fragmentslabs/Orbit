@@ -239,6 +239,9 @@ const NATIVE_TOOLS = new Set([
   // network traffic to two known providers, and the file lands in the app's storage.
   'image_search',
   'image_import',
+  // The same for video clips (Internet Archive, Commons): known providers, the file lands in the app's storage.
+  'video_search',
+  'video_import',
   // References from the open web (the hidden browser reads the search page; the picture
   // is cached, never saved to the gallery or the project) and the picture list of an open page.
   'web_image_search',

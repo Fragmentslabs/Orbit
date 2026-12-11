@@ -72,6 +72,7 @@ import { mailboxOf } from '../orchestration/mailbox'
 import { createTeammateTool } from './teammates'
 import { createPanelTools } from './panel'
 import { createGalleryShowImageTool, createImageSearchTools } from './image-search'
+import { createVideoSearchTools } from './video-search'
 import { createWebImageTools } from './web-images'
 import { createFontTools } from './fonts'
 import { resolveFfmpeg } from '../video/ffmpeg'
@@ -211,6 +212,7 @@ export function buildToolSet(
       // In the chat `ctx` is null by construction: the turn's vision comes from the
       // `modelVision` parameter (that is why it exists — see the comment above).
       Object.assign(tools, createImageSearchTools({ sessionId: input.sessionId, modelVision: modelVision !== false }))
+      Object.assign(tools, createVideoSearchTools({ sessionId: input.sessionId, modelVision: modelVision !== false }))
       Object.assign(tools, createWebImageTools({ sessionId: input.sessionId, modelVision: modelVision !== false }))
       tools.browser_open = createBrowserOpenTool(input.sessionId)
       tools.browser_links = createBrowserLinksTool(input.sessionId)
@@ -435,6 +437,7 @@ export function buildToolSet(
     tools.websearch = createWebSearchTool()
     tools.webfetch = createWebFetchTool()
     Object.assign(tools, createImageSearchTools({ sessionId: input.sessionId, modelVision: ctx?.modelVision !== false }))
+    Object.assign(tools, createVideoSearchTools({ sessionId: input.sessionId, modelVision: ctx?.modelVision !== false }))
     Object.assign(tools, createWebImageTools({ sessionId: input.sessionId, modelVision: ctx?.modelVision !== false }))
   }
   if (ctx) {

@@ -24,7 +24,7 @@ export interface MediaCredit {
   licenseUrl?: string
   /** Source page of the image (where the author and the license are confirmed). */
   sourceUrl: string
-  provider: "commons" | "openverse"
+  provider: "commons" | "openverse" | "archive"
   /** The ready credit line, to put in a caption or on the final screen. */
   attribution: string
 }

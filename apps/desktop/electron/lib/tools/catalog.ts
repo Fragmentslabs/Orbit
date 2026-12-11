@@ -270,6 +270,7 @@ const FAMILIES: readonly FamilyDecl[] = [
     label: 'research',
     description: 'Search and read on the web, and look for images.',
     prefixes: ['web', 'image_search'],
+    exact: ['video_search', 'video_import'],
     unavailable: (i) => (i.options.research ? undefined : 'the Research toggle is off in this conversation'),
   },
   {
