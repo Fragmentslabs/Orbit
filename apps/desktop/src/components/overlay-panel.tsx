@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Command, Eye, Globe, Monitor, Shield, Volume2 } from "lucide-react"
+import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Command, Eye, Monitor, Search, Shield, Volume2 } from "lucide-react"
 import { modelSupportsVision, type PermissionMode } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlayPosition, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
@@ -157,7 +157,7 @@ export function OverlayPanel() {
       <SettingsSection title={t("overlaySettings.modes.title")} description={t("overlaySettings.modes.description")}>
         {(
           [
-            { key: "web", icon: Globe },
+            { key: "web", icon: Search },
             { key: "memory", icon: BrainCircuit },
           ] as const
         ).map(({ key, icon }) => (

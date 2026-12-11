@@ -108,7 +108,7 @@ function ModesPreview({
   const webOn = visible.includes("search") || visible.includes("browser")
   const shown = options
     .filter((o) => (o.id === "browser" ? false : o.id === "search" ? webOn : visible.includes(o.id)))
-    .map((o) => (o.id === "search" ? { ...o, label: t("input.modes.web.label"), icon: Globe } : o))
+    .map((o) => (o.id === "search" ? { ...o, label: t("input.modes.web.label"), icon: Search } : o))
   return (
     <div className="@container rounded-lg border border-border p-3">
       <p className="mb-2 text-[11px] text-muted-foreground">{t("appearance.bottomModes.preview")}</p>
@@ -206,7 +206,7 @@ export function AppearancePanel() {
           >
             {group.ids.map((id) => {
               if (id === "web") {
-                return <SettingRow key="web" icon={Globe} title={t("input.modes.web.label")}><SettingSwitch checked={webOn} onChange={toggleWeb} label={t("input.modes.web.label")} /></SettingRow>
+                return <SettingRow key="web" icon={Search} title={t("input.modes.web.label")}><SettingSwitch checked={webOn} onChange={toggleWeb} label={t("input.modes.web.label")} /></SettingRow>
               }
               const option = modeRowOptions.find((o) => o.id === id)
               if (!option) return null

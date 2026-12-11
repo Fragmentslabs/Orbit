@@ -200,7 +200,7 @@
     "selected": "selecionado",
     "modes": {
       "search": {
-        "description": "Libera websearch e webfetch para consultar documentação online."
+        "description": "Pesquisa na web e lê páginas para consultar documentação online."
       },
       "plan": {
         "label": "Modo Plano",

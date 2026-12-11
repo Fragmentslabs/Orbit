@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { voiceCallApi } from "@/src/lib/voice-call-ipc"
 import { useTranslation } from "react-i18next"
-import { AlignLeft, BrainCircuit, Clapperboard, Eye, Globe, LayoutGrid, Monitor, PlusIcon, Quote, X } from "lucide-react"
+import { AlignLeft, BrainCircuit, Clapperboard, Eye, LayoutGrid, Monitor, PlusIcon, Quote, Search, X } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -155,7 +155,7 @@ export function ChatInput({ onSubmit, status, onStop, sessionId, draftKey, onPro
   const actionCommands = useSlashActionCommands("chat")
 
   const modeToggleItems = useMemo<ModeToggleDef[]>(() => [
-    { icon: Globe, label: t("input.modes.web.label"), active: web, onChange: setWeb },
+    { icon: Search, label: t("input.modes.web.label"), active: web, onChange: setWeb },
     { icon: AlignLeft, label: t("input.modes.simple.label"), active: simple, onChange: (v: boolean) => setSimple(sessionId, v) },
     { icon: BrainCircuit, label: t("input.modes.brain.label"), active: brain, onChange: (v: boolean) => setBrainEnabled(sessionId, v) },
     {
@@ -472,7 +472,7 @@ export function ChatInput({ onSubmit, status, onStop, sessionId, draftKey, onPro
         <div className="mt-2 flex flex-wrap items-center gap-1">
           {(modesInRow.includes("search") || modesInRow.includes("browser")) && (
             <ModeToggle
-              icon={Globe}
+              icon={Search}
               label={t("input.modes.web.label")}
               description={t("input.modes.web.description")}
               active={web}

@@ -200,7 +200,7 @@
     "selected": "selected",
     "modes": {
       "search": {
-        "description": "Enables websearch and webfetch to look up documentation online."
+        "description": "Searches the web and reads pages to look up documentation online."
       },
       "plan": {
         "label": "Plan Mode",
