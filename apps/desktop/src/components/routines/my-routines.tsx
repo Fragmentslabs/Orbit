@@ -23,7 +23,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { formatWhen } from "@/src/lib/format"
+import { unreadByRoutine } from "@/src/lib/routine-unread"
 import { useRoutinesStore } from "@/src/stores/routines-store"
+import { useSessionStore } from "@/src/stores/session-store"
 import { AgentAvatars } from "./agent-avatars"
 import { describeWhen } from "./schedule"
 import { RescheduleDialog } from "./reschedule-dialog"
@@ -53,6 +55,9 @@ export function RoutineList({ routines, query, selectedId, onSelect, onCreateNew
   onCreateNew: () => void
 }) {
   const { t } = useTranslation()
+  const runs = useRoutinesStore((s) => s.runs)
+  const unreadCounts = useSessionStore((s) => s.unreadCounts)
+  const unread = useMemo(() => unreadByRoutine(routines, runs, unreadCounts), [routines, runs, unreadCounts])
 
   const sorted = useMemo(
     () => routines.filter((r) => routineMatches(r, query, t)).sort((a, b) => b.createdAt - a.createdAt),
@@ -96,6 +101,7 @@ export function RoutineList({ routines, query, selectedId, onSelect, onCreateNew
           key={routine.id}
           routine={routine}
           selected={routine.id === selectedId}
+          unread={unread[routine.id] ?? 0}
           onOpen={() => onSelect(routine.id)}
         />
       ))}
@@ -113,9 +119,11 @@ type RoutineState = "running" | "failed" | "finished" | "paused" | "ok"
  * the pill stays and the row shifts left to make room (the button acts on the row, it does not
  * open it).
  */
-function RoutineRow({ routine, selected, onOpen }: {
+function RoutineRow({ routine, selected, unread = 0, onOpen }: {
   routine: Routine
   selected?: boolean
+  /** Results of this routine nobody has read yet (opening the routine zeroes them). */
+  unread?: number
   onOpen: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -186,6 +194,15 @@ function RoutineRow({ routine, selected, onOpen }: {
           )}
         </div>
       </div>
+
+      {unread > 0 && (
+        <span
+          title={t("routines.list.unreadHint")}
+          className="pointer-events-none relative z-10 shrink-0 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-950"
+        >
+          {t("routines.list.unread", { count: unread })}
+        </span>
+      )}
 
       {members.length > 0 && (
         <AgentAvatars names={members} size={20} className="pointer-events-none relative z-10" />

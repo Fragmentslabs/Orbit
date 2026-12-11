@@ -99,6 +99,7 @@ import { useMessageQueueStore, startMessageScheduler } from "@/src/stores/messag
 import { useSessionStore } from "@/src/stores/session-store"
 import { useFragmentsStore } from "@/src/stores/fragments-store"
 import { useRoutinesStore } from "@/src/stores/routines-store"
+import { unreadByRoutine } from "@/src/lib/routine-unread"
 import { FragmentIcon } from "@/src/components/fragments/fragment-icon"
 import { useVoiceActivity } from "@/src/stores/voice-activity"
 import { useSettingsUi } from "@/src/stores/settings-ui"
@@ -389,6 +390,11 @@ function RoutinesButton() {
     if (!current || run.startedAt > current.startedAt) lastRun.set(run.routineId, run)
   }
 
+  // Results nobody has read: the yellow dot on the button says there is something to read
+  // even with the list closed, and the row of the routine says which one.
+  const news = unreadByRoutine(routines, runs, unread)
+  const hasNews = Object.keys(news).length > 0
+
   const listed = routines
     .filter((routine) => {
       if (routine.active || running.has(routine.id)) return true
@@ -425,6 +431,12 @@ function RoutinesButton() {
         >
           <CalendarClock className="size-4" />
           {t("routines.title")}
+          {hasNews && (
+            <>
+              <span aria-hidden className="ml-auto size-2 shrink-0 rounded-full bg-amber-400" />
+              <span className="sr-only">{t("routines.list.unreadHint")}</span>
+            </>
+          )}
         </SidebarMenuButton>
         {listed.length > 0 && (
           <SectionToggle
@@ -453,7 +465,13 @@ function RoutinesButton() {
                 open(routine.id)
                 setView("routines")
               }}
-              trailing={running.has(routine.id) ? <Loader2 className="size-3 shrink-0 animate-spin text-primary" /> : null}
+              trailing={
+                running.has(routine.id) ? (
+                  <Loader2 className="size-3 shrink-0 animate-spin text-primary" />
+                ) : news[routine.id] ? (
+                  <span className="size-2 shrink-0 rounded-full bg-amber-400" title={t("routines.list.unreadHint")} />
+                ) : null
+              }
             />
           ))}
         </SidebarMenuSub>
