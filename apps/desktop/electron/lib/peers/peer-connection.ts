@@ -204,7 +204,7 @@ export class PeerConnection {
     else if (payload.type === 'pipeline:event') ctx.hooks?.emit({ type: 'pipeline', peerId: this.peer.peerId, event: payload.event as PipelineEvent })
     else if (payload.type === 'design:presence' && typeof payload.id === 'string' && typeof payload.from === 'string') {
       const files = Array.isArray(payload.files) ? payload.files.filter((f): f is string => typeof f === 'string') : []
-      ctx.hooks?.emit({ type: 'designPresence', peerId: this.peer.peerId, id: payload.id, from: payload.from, name: typeof payload.name === 'string' ? payload.name : '', files })
+      ctx.hooks?.emit({ type: 'designPresence', peerId: this.peer.peerId, id: payload.id, from: payload.from, name: typeof payload.name === 'string' ? payload.name : '', files, element: payload.element as never })
     } else if (payload.type === 'motion:event' && typeof payload.id === 'string') ctx.hooks?.emit({ type: 'motion', peerId: this.peer.peerId, id: payload.id })
     else if (payload.type === 'motion:render-done' && typeof payload.id === 'string') {
       ctx.hooks?.emit({

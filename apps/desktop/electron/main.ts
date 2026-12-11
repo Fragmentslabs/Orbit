@@ -57,7 +57,7 @@ import {
 } from './lib/slides/slides-store'
 import { reopenSlides } from './lib/slides/slides-open'
 import { isRemoteSessionId } from '@shared/peers'
-import { DESIGN_REMOTE_MAX_ASSET_BYTES } from '@shared/design-remote'
+import { DESIGN_REMOTE_MAX_ASSET_BYTES, type PresenceElement } from '@shared/design-remote'
 import {
   isRemotePiece,
   openRemotePiece,
@@ -1841,10 +1841,10 @@ app.whenReady().then(async () => {
     seenVersion.set(key, designContentHash(input.html))
   })
   // The artboards this window has selected, for whoever else has the canvas open.
-  ipcMain.handle('design:setPresence', async (_event, input: { id: string; files: string[] }) => {
+  ipcMain.handle('design:setPresence', async (_event, input: { id: string; files: string[]; element?: PresenceElement }) => {
     if (typeof input?.id !== 'string' || !Array.isArray(input.files)) return
     const files = input.files.filter((f): f is string => typeof f === 'string').slice(0, 50)
-    await announceDesignPresence(input.id, files, !(await remoteDesign(input.id)))
+    await announceDesignPresence(input.id, files, !(await remoteDesign(input.id)), input.element)
   })
   ipcMain.handle(
     'design:updateBoard',

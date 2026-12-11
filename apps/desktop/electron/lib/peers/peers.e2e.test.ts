@@ -56,6 +56,8 @@ describe('peers end to end', () => {
   let storage: typeof import('../storage')
   let discoverable = true
   let peerId = ''
+  /** What the client side would tell its windows (the `emit` hook of the peers client). */
+  const emitted: Array<{ type: string; [key: string]: unknown }> = []
 
   beforeAll(async () => {
     identityMod = await import('./identity')
@@ -68,7 +70,7 @@ describe('peers end to end', () => {
     const b = identityMod.generateIdentity()
     const a = identityMod.generateIdentity()
     server.startPeerServer({ identity: b, port, selfName: () => 'Machine B', isDiscoverable: () => discoverable, onChange: () => {} })
-    await client.initPeerClient({ identity: a, selfName: () => 'Machine A', hooks: { emit: () => {}, changed: () => {} } })
+    await client.initPeerClient({ identity: a, selfName: () => 'Machine A', hooks: { emit: (event) => void emitted.push(event), changed: () => {} } })
     await new Promise((r) => setTimeout(r, 200))
   }, 60_000)
 
@@ -176,6 +178,34 @@ describe('peers end to end', () => {
     expect(file.content).toBe('# hello')
     await expect(client.peerRequest(peerId, { type: 'fs:read', sessionId: 's_e2e', root: 0, path: '.env' })).rejects.toThrow()
     await expect(client.peerRequest(peerId, { type: 'fs:read', sessionId: 's_e2e', root: 0, path: '../peer-identity.json' })).rejects.toThrow()
+  }, 60_000)
+
+  it('tells the other desktops who is on a design canvas, and who left', async () => {
+    const designStore = await import('../design/design-store')
+    const folder = path.join(tmp, 'design-presence-canvas')
+    fs.mkdirSync(folder, { recursive: true })
+    fs.writeFileSync(path.join(folder, 'canvas.json'), JSON.stringify({ v: 1, boards: { 'Main.html': { x: 0, y: 0, w: 800, h: 600 } }, order: ['Main.html'] }))
+    fs.writeFileSync(path.join(folder, 'Main.html'), '<p>a</p>')
+    const { id } = await designStore.registerDesign(folder, { sessionId: 's_presence' })
+
+    // Needs the control grant: one request per IP every 5 s, so wait out the previous pairing.
+    await new Promise((r) => setTimeout(r, 5200))
+    await pair({ control: true, send: false, files: false })
+    emitted.length = 0
+
+    await client.peerRequest(peerId, { type: 'design:presence', id, from: 'peer-other', name: 'MacBook', files: ['Main.html'] })
+    await wait(() => emitted.some((e) => e.type === 'designPresence'))
+    expect(emitted.find((e) => e.type === 'designPresence')).toMatchObject({ peerId, id, from: 'peer-other', name: 'MacBook', files: ['Main.html'] })
+
+    // Leaving the canvas is an empty list.
+    emitted.length = 0
+    await client.peerRequest(peerId, { type: 'design:presence', id, from: 'peer-other', name: 'MacBook', files: [] })
+    await wait(() => emitted.some((e) => e.type === 'designPresence'))
+    expect(emitted.find((e) => e.type === 'designPresence')).toMatchObject({ id, from: 'peer-other', files: [] })
+
+    // A canvas this machine never registered is nobody's to announce on.
+    await expect(client.peerRequest(peerId, { type: 'design:presence', id: 'dsg_unknown', from: 'peer-other', name: 'MacBook', files: ['x.html'] })).rejects.toThrow('not_found')
+    designStore.unwatchDesign(id)
   }, 60_000)
 
   it('revoke closes the connection and the token stops working', async () => {

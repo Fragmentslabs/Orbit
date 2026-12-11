@@ -24,7 +24,7 @@ import { DESIGN_CHANGED_CHANNEL } from '../design/design-store'
 import { showDesignPresence } from './design-presence'
 import { forwardDesignPresence } from '../companion-server'
 import { MOTION_CHANGED_CHANNEL, MOTION_PROGRESS_CHANNEL } from '../video/motion-store'
-import type { DesignRequest } from '@shared/design-remote'
+import type { DesignRequest, PresenceElement } from '@shared/design-remote'
 import type {
   MotionRemoteExportResponse,
   MotionRemoteRenderOptions,
@@ -104,7 +104,8 @@ function send(event: PeersEvent): void {
   // change uses. Only for an id that machine owns — a peer cannot name one of ours.
   // Someone else on a canvas of that machine: shown here unless it is us coming back around.
   if (event.type === 'designPresence' && event.from !== identity?.peerId && peerForAsset(event.id) === event.peerId) {
-    showDesignPresence({ id: event.id, from: event.from, name: event.name || event.peerId, files: event.files })
+    console.log(`[Presence] ${event.name || event.from} has ${event.files.length} artboard(s) of ${event.id} selected`)
+    showDesignPresence({ id: event.id, from: event.from, name: event.name || event.peerId, files: event.files, element: event.element })
   }
   if (event.type === 'motionRenderDone' && peerForAsset(event.id) === event.peerId) {
     const wait = renderWaits.get(event.id)
@@ -503,18 +504,39 @@ export async function remoteMotionExport(id: string, saveAs: string): Promise<{ 
  * shows it and tells the rest. Presence is best effort: a peer that cannot receive it (no `control`,
  * offline) simply does not, and it never blocks editing.
  */
-export async function announceDesignPresence(id: string, files: string[], ownedHere: boolean): Promise<void> {
+export async function announceDesignPresence(id: string, files: string[], ownedHere: boolean, element?: PresenceElement): Promise<void> {
   const from = identity?.peerId
   if (!from) return
-  const presence = { id, from, name: selfName(), files }
+  const presence = { id, from, name: selfName(), files, ...(element ? { element } : {}) }
+  // One line per CHANGE of selection (the heartbeat repeats it every 10 s and would drown the log).
+  const key = files.join('|')
+  const changed = lastAnnounced.get(id) !== key
+  lastAnnounced.set(id, key)
   if (ownedHere) {
+    if (changed) console.log(`[Presence] announcing ${files.length} artboard(s) of my canvas ${id} to the paired desktops`)
     forwardDesignPresence(presence)
     return
   }
   const peerId = peerForAsset(id)
-  if (!peerId || !peerGrants(peerId).control) return
-  await peerRequest(peerId, { type: 'design:presence', ...presence } satisfies DesignRequest).catch(() => {})
+  if (!peerId) {
+    if (changed) console.log(`[Presence] not announced: ${id} is not known to belong to a paired desktop`)
+    return
+  }
+  if (!peerGrants(peerId).control) {
+    if (changed) console.log('[Presence] not announced: this pairing has no control grant')
+    return
+  }
+  try {
+    await peerRequest(peerId, { type: 'design:presence', ...presence } satisfies DesignRequest)
+    if (changed) console.log(`[Presence] announced ${files.length} artboard(s) of ${id} to its owner`)
+  } catch (err) {
+    // The owner answers "unknown_request" when it still runs a build without presence.
+    if (changed) console.warn(`[Presence] the owner refused the announcement: ${(err as Error).message}`)
+  }
 }
+
+/** The last selection announced per canvas, to log only when it changes. */
+const lastAnnounced = new Map<string, string>()
 
 export async function remoteDesignBoard(id: string, file: string): Promise<string> {
   const peerId = peerForAsset(id)

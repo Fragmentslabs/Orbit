@@ -2506,15 +2506,27 @@ function DesignEditor({
   const presenceKey = selection
     ? [...new Set([selection.file, ...(selection.path === null ? extraBoards : [])])].sort().join("\n")
     : ""
+  // With ONE element selected, the others see that element outlined, not the whole artboard.
+  const presenceElement = useMemo(
+    () => (selection?.path && selRect ? { file: selection.file, x: selRect.x, y: selRect.y, w: selRect.w, h: selRect.h } : undefined),
+    [selection?.file, selection?.path, selRect?.x, selRect?.y, selRect?.w, selRect?.h], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const presenceElementRef = useRef(presenceElement)
+  presenceElementRef.current = presenceElement
+  const presenceElementKey = presenceElement ? `${presenceElement.file}|${presenceElement.x}|${presenceElement.y}|${presenceElement.w}|${presenceElement.h}` : ""
   useEffect(() => {
     if (!designId) return
     const files = presenceKey ? presenceKey.split("\n") : []
-    const announce = () => void designApi.setPresence(designId, files).catch(() => {})
-    announce()
-    if (files.length === 0) return
+    const announce = () => void designApi.setPresence(designId, files, presenceElementRef.current).catch(() => {})
+    // A resize or a drag fires this on every frame: let it settle before telling anyone.
+    const first = window.setTimeout(announce, presenceElementKey ? 120 : 0)
+    if (files.length === 0) return () => window.clearTimeout(first)
     const timer = window.setInterval(announce, DESIGN_PRESENCE_HEARTBEAT_MS)
-    return () => window.clearInterval(timer)
-  }, [designId, presenceKey])
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(timer)
+    }
+  }, [designId, presenceKey, presenceElementKey])
   // Leaving the canvas (or the tab) lets go of every artboard at once.
   useEffect(() => {
     if (!designId) return
@@ -3492,12 +3504,26 @@ function DesignEditor({
                   {/* Other machines on this artboard: a coloured ring and a tag under it, same scale as the canvas. */}
                   {presenceList.some((p) => p.files.includes(board.file)) && (
                     <>
-                      <div
-                        className="pointer-events-none absolute inset-0"
-                        style={{
-                          boxShadow: `0 0 0 ${3 / zoom}px ${presenceColor(presenceList.find((p) => p.files.includes(board.file))!.name)}`,
-                        }}
-                      />
+                      {presenceList
+                        .filter((p) => p.files.includes(board.file))
+                        .map((p) => (
+                          <div
+                            key={`ring-${p.from}`}
+                            className="pointer-events-none absolute"
+                            style={
+                              p.element?.file === board.file
+                                ? {
+                                    left: p.element.x,
+                                    top: p.element.y,
+                                    width: p.element.w,
+                                    height: p.element.h,
+                                    outline: `${2 / zoom}px solid ${presenceColor(p.name)}`,
+                                    outlineOffset: 1 / zoom,
+                                  }
+                                : { inset: 0, boxShadow: `0 0 0 ${3 / zoom}px ${presenceColor(p.name)}` }
+                            }
+                          />
+                        ))}
                       <div
                         className="pointer-events-none absolute left-0 flex flex-wrap justify-end"
                         style={{ top: "100%", marginTop: 6 / zoom, width: board.w, gap: 4 / zoom, fontSize: 11 / zoom, lineHeight: 1.2 }}

@@ -18,6 +18,7 @@ export function showDesignPresence(presence: DesignPresence): void {
  * machines on one canvas all see one another.
  */
 export function relayDesignPresence(presence: DesignPresence): void {
+  console.log(`[Presence] ${presence.name} has ${presence.files.length} artboard(s) of ${presence.id} selected`)
   showDesignPresence(presence)
   forwardDesignPresence(presence)
 }

@@ -32,7 +32,7 @@ export type DesignRequest =
   /** `data` is base64: the peers channel carries JSON. */
   | { type: "design:save-asset"; id: string; name: string; data: string }
   /** Which artboards this machine has selected on that canvas (none = left it): heartbeat while selected. */
-  | { type: "design:presence"; id: string; from: string; name: string; files: string[] }
+  | { type: "design:presence"; id: string; from: string; name: string; files: string[]; element?: PresenceElement }
 
 export const DESIGN_REQUEST_TYPES: ReadonlySet<string> = new Set<DesignRequest["type"]>([
   "design:write-board",
@@ -62,6 +62,15 @@ export const DESIGN_REMOTE_MAX_ASSET_BYTES = 1_400_000
 /** An artboard's source, in characters. */
 export const DESIGN_REMOTE_MAX_HTML = 1_500_000
 
+/** The element a machine has selected: its box in the artboard's own coordinates. */
+export interface PresenceElement {
+  file: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 /** Who else has artboards of a canvas selected, as the renderer shows it. */
 export interface DesignPresence {
   id: string
@@ -71,6 +80,8 @@ export interface DesignPresence {
   name: string
   /** The artboards it has selected; empty = it left the canvas. */
   files: string[]
+  /** Set when it has a single element selected: the outline is drawn on it instead of the whole artboard. */
+  element?: PresenceElement
 }
 
 /** A presence is forgotten when its heartbeat stops this long. */

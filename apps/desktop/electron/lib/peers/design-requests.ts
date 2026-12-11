@@ -4,6 +4,7 @@ import {
   type DesignBoardPatch,
   type DesignNewBoard,
   type DesignPresence,
+  type PresenceElement,
 } from '@shared/design-remote'
 import {
   addDesignBoard,
@@ -72,6 +73,16 @@ export function cleanAssetData(raw: unknown): Buffer {
   return bytes
 }
 
+/** The selected element's box: finite numbers, on an artboard the peer also says it has selected. */
+function cleanElement(raw: unknown, files: string[]): { element?: PresenceElement } {
+  if (!raw || typeof raw !== 'object') return {}
+  const e = raw as Record<string, unknown>
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6 ? v : null)
+  const [x, y, w, h] = [n(e.x), n(e.y), n(e.w), n(e.h)]
+  if (typeof e.file !== 'string' || !files.includes(e.file) || x === null || y === null || w === null || h === null || w <= 0 || h <= 0) return {}
+  return { element: { file: e.file, x, y, w, h } }
+}
+
 /** Who is on the canvas, as a peer says it: bounded and free of control characters. */
 export function cleanPresence(req: Req): DesignPresence {
   const files = Array.isArray(req.files)
@@ -80,7 +91,7 @@ export function cleanPresence(req: Req): DesignPresence {
   // eslint-disable-next-line no-control-regex
   const name = need(req.name, 200).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40)
   if (!name) throw new Error('invalid')
-  return { id: need(req.id, 200), from: need(req.from, 80), name, files }
+  return { id: need(req.id, 200), from: need(req.from, 80), name, files, ...cleanElement(req.element, files) }
 }
 
 export async function handleDesignRequest(req: Req): Promise<unknown> {

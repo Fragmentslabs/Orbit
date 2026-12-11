@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { DESIGN_PRESENCE_TTL_MS, type DesignPresence } from "@shared/design-remote"
+import { DESIGN_PRESENCE_TTL_MS, type DesignPresence, type PresenceElement } from "@shared/design-remote"
 
 /**
  * Who else has artboards of an open design canvas selected, by canvas and by machine.
@@ -10,6 +10,7 @@ import { DESIGN_PRESENCE_TTL_MS, type DesignPresence } from "@shared/design-remo
 export interface PresenceEntry {
   name: string
   files: string[]
+  element?: PresenceElement
   at: number
 }
 
@@ -28,7 +29,7 @@ export const useDesignPresence = create<DesignPresenceState>((set) => ({
       const current = state.byDesign[presence.id] ?? {}
       const next = { ...current }
       if (presence.files.length === 0) delete next[presence.from]
-      else next[presence.from] = { name: presence.name, files: presence.files, at: now }
+      else next[presence.from] = { name: presence.name, files: presence.files, element: presence.element, at: now }
       const byDesign = { ...state.byDesign }
       if (Object.keys(next).length === 0) delete byDesign[presence.id]
       else byDesign[presence.id] = next
