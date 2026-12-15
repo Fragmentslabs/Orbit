@@ -39,9 +39,10 @@ class ComputerErrorForMock extends Error {
   }
 }
 vi.mock('../computer/recording', () => ({ isRecording: () => false, noteRecordedAction: vi.fn(), markRecording: vi.fn(), startRecording: vi.fn(), stopRecording: vi.fn() }))
+const settingsOverride = { pointer: 'directed' as 'directed' | 'global' }
 vi.mock('../app-settings', async () => {
   const { DEFAULT_APP_SETTINGS } = await import('@shared/app-settings')
-  return { getAppSettings: () => ({ ...DEFAULT_APP_SETTINGS, computer: { ...DEFAULT_APP_SETTINGS.computer, enabled: true } }) }
+  return { getAppSettings: () => ({ ...DEFAULT_APP_SETTINGS, computer: { ...DEFAULT_APP_SETTINGS.computer, enabled: true, pointer: settingsOverride.pointer } }) }
 })
 vi.mock('../vision', () => ({ describeImage: vi.fn() }))
 vi.mock('../video/video-gallery', () => ({ addVideoToGallery: vi.fn() }))
@@ -57,6 +58,7 @@ beforeAll(async () => {
 
 let driver: ReturnType<typeof createFakeDriver>
 beforeEach(() => {
+  settingsOverride.pointer = 'directed'
   driver = createFakeDriver(png)
   setComputerDriver(driver)
 })
@@ -190,7 +192,7 @@ describe('expect', () => {
     const tools = createComputerTools({ sessionId: 'e1', modelVision: true })
     await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
     const out = await call(tools, 'cu_computer', { action: 'left_click', app: 'com.apple.TextEdit', element: 2, expect: { text: 'Olá 1' } })
-    expect(out).toContain('✓ Expected "Olá 1" on screen: confirmed.')
+    expect(out).toContain('✓ Verified ("Olá 1" on screen)')
   })
 
   it('when it does not come, it says it did not see it — and the batch stops there', async () => {
@@ -203,9 +205,159 @@ describe('expect', () => {
         { action: 'key', key: 'return' },
       ],
     })
-    expect(out).toContain('✗ "Documento salvo" on screen NOT seen after 0.5s')
+    expect(out).toContain('✗ NOT verified after 0.5s ("Documento salvo" on screen)')
     expect(out).toContain('steps 2–2 were not run')
     expect(driver.actions.some((a) => a.op === 'keys')).toBe(false)
+  })
+})
+
+const FAST = { verify: { pollMs: 20 } }
+const pressesOf = () => driver.actions.filter((a) => a.op === 'element')
+const mouseOf = () => driver.actions.filter((a) => a.op === 'mouse')
+
+describe('structured expect', () => {
+  it('element_appears / element_vanishes / label_matches verify against the live tree', async () => {
+    const tools = createComputerTools({ sessionId: 'x1', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    driver.mutate = (tree, acted) => {
+      if (acted > 0) tree.nodes[3].title = 'Salvo'
+    }
+    const out = await call(tools, 'cu_computer', {
+      action: 'left_click',
+      app: 'com.apple.TextEdit',
+      find: { role: 'button', text: 'Salvar' },
+      expect: { element_appears: { role: 'button', text: 'Salvo' }, label_matches: { find: { role: 'button' }, equals: 'Salvo' } },
+    })
+    expect(out).toContain('✓ Verified')
+    expect(out).toContain('"Salvo"')
+    expect(out).toMatch(/\(delivery: accessibility · cursor and focus untouched · verified · \d+ ms\)/)
+  })
+
+  it('element_vanishes holds once the element is gone from the tree', async () => {
+    const tools = createComputerTools({ sessionId: 'x2', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    driver.mutate = (tree, acted) => {
+      if (acted > 0) tree.nodes.splice(3, 1)
+    }
+    const out = await call(tools, 'cu_computer', {
+      action: 'left_click',
+      app: 'com.apple.TextEdit',
+      find: { role: 'button', text: 'Salvar' },
+      expect: { element_vanishes: { role: 'button', text: 'Salvar' } },
+    })
+    expect(out).toContain('✓ Verified')
+    expect(out).toContain('no element matches any more')
+  })
+
+  it('without expect the result is the old one plus the delivery line, with no verification', async () => {
+    const tools = createComputerTools({ sessionId: 'x3', modelVision: true })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    const out = await call(tools, 'cu_computer', { action: 'left_click', app: 'com.apple.TextEdit', element: 2 })
+    expect(out).not.toContain('Verified')
+    expect(out).toContain('not verified')
+    expect(out).toContain('delivery: accessibility')
+  })
+})
+
+describe('retry policy', () => {
+  const aim = { action: 'left_click', app: 'com.apple.TextEdit', find: { role: 'button', text: 'Salvar' } }
+
+  it('retries once through accessibility when nothing changed, and says so', async () => {
+    const tools = createComputerTools({ sessionId: 'r1', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    // The first press is swallowed; the second one lands.
+    driver.mutate = (tree) => {
+      if (pressesOf().length >= 2) tree.nodes[3].title = 'Salvo'
+    }
+    const out = await call(tools, 'cu_computer', { ...aim, expect: { element_appears: { text: 'Salvo' }, timeout: 0.5 } })
+    expect(pressesOf()).toHaveLength(2)
+    expect(out).toContain('✓ Verified')
+    expect(out).toContain('attempt 2: re-observed, re-resolved the target and retried through accessibility')
+    expect(out).toContain('attempt 2')
+    expect(mouseOf()).toHaveLength(0)
+  })
+
+  it('never uses the real pointer when it is off, and reports the final failure honestly', async () => {
+    const tools = createComputerTools({ sessionId: 'r2', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    const out = await call(tools, 'cu_computer', { ...aim, expect: { text: 'Nunca', timeout: 0.5 } })
+    expect(pressesOf()).toHaveLength(2)
+    expect(mouseOf()).toHaveLength(0)
+    expect(out).toContain('✗ NOT verified')
+    expect(out).toContain('the real pointer is off')
+    expect(out).toContain('may have taken effect')
+  })
+
+  it('falls back to the real pointer as the last step when the user enabled it, within the budget', async () => {
+    settingsOverride.pointer = 'global'
+    const tools = createComputerTools({ sessionId: 'r3', modelVision: true, retry: { hidMovesPerSession: 1 }, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    const first = await call(tools, 'cu_computer', { ...aim, expect: { text: 'Nunca', timeout: 0.5 } })
+    expect(pressesOf()).toHaveLength(2)
+    expect(mouseOf()).toHaveLength(1)
+    expect(mouseOf()[0]).toMatchObject({ mode: 'global' })
+    expect(first).toContain('used the real pointer')
+    expect(first).toContain('the attempt budget (3) is spent')
+    expect(first).toContain('delivery: HID pointer · moved the cursor · NOT verified')
+    // The session's pointer budget (1) is spent: the next failing action stops after accessibility.
+    driver.actions.length = 0
+    const second = await call(tools, 'cu_computer', { ...aim, expect: { text: 'Nunca', timeout: 0.5 } })
+    expect(mouseOf()).toHaveLength(0)
+    expect(second).toContain('already moved the real pointer 1× (budget 1)')
+  })
+
+  it('never repeats typing or keys: they may already have happened', async () => {
+    const tools = createComputerTools({ sessionId: 'r4', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    const out = await call(tools, 'cu_computer', { action: 'type', app: 'com.apple.TextEdit', element: 1, text: 'abc', expect: { text: 'abc?', timeout: 0.5 } })
+    expect(driver.actions.filter((a) => a.op === 'keys')).toHaveLength(1)
+    expect(out).toContain('never repeated automatically')
+  })
+
+  it('does not repeat a click that changed the screen, even if the expectation is unmet', async () => {
+    const tools = createComputerTools({ sessionId: 'r5', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    const out = await call(tools, 'cu_computer', { ...aim, expect: { text: 'Nunca', timeout: 0.5 } })
+    expect(pressesOf()).toHaveLength(1)
+    expect(out).toContain('the screen did change after the action')
+  })
+
+  it('does not repeat a press the app did not confirm', async () => {
+    const tools = createComputerTools({ sessionId: 'r6', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    driver.elementResult = { done: 'press', action: 'AXPress', unconfirmed: true }
+    const out = await call(tools, 'cu_computer', { ...aim, expect: { text: 'Nunca', timeout: 0.5 } })
+    expect(pressesOf()).toHaveLength(1)
+    expect(out).toContain('did not confirm the action in time')
+  })
+
+  it('a coordinate target is not guessed again', async () => {
+    const tools = createComputerTools({ sessionId: 'r7', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    const out = await call(tools, 'cu_computer', { action: 'left_click', app: 'com.apple.TextEdit', x: 100, y: 100, expect: { text: 'Nunca', timeout: 0.5 } })
+    expect(out).toContain('x/y, which cannot be re-resolved')
+  })
+
+  it('in a batch, a step that stays unverified stops the rest', async () => {
+    const tools = createComputerTools({ sessionId: 'r8', modelVision: true, ...FAST })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    driver.changeAfterAction = false
+    const out = await call(tools, 'cu_batch', {
+      app: 'com.apple.TextEdit',
+      steps: [{ ...aim, expect: { text: 'Nunca', timeout: 0.5 } }, { action: 'key', key: 'return' }],
+    })
+    expect(out).toContain('✗ NOT verified')
+    expect(out).toContain('steps 2–2 were not run')
+    expect(driver.actions.some((a) => a.op === 'keys')).toBe(false)
+    expect(out).toContain('(delivery:')
   })
 })
 
