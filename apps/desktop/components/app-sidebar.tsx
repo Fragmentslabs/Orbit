@@ -11,11 +11,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowRight,
-  BarChart3,
   Bot,
-  BrainCircuit,
-  CalendarClock,
-  Layers,
   Check,
   CheckSquare,
   ChevronDown,
@@ -23,7 +19,6 @@ import {
   ExternalLink,
   Folder,
   FolderPlus,
-  AppWindow,
   GitFork,
   Heart,
   Loader2,
@@ -31,7 +26,6 @@ import {
   MessagesSquare,
   Monitor,
   Moon,
-  Puzzle,
   Pencil,
   Phone,
   Pin,
@@ -71,6 +65,8 @@ import { useWorkspace, WorkspaceMode } from "@/lib/workspace-context"
 import { DeleteChatDialog } from "@/src/components/delete-chat-dialog"
 import { NewFolderDialog } from "@/src/components/new-folder-dialog"
 import { usePanelStore } from "@/src/stores/panel-store"
+import { VIEW_ICONS } from "@/lib/view-icons"
+import { useLabStore } from "@/src/stores/lab-store"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -274,6 +270,12 @@ function NewChatButton() {
  * toggle — it is another way of working (a task pipeline, without a chat), so it
  * lives in the navigation, not among the modes of a conversation.
  */
+/** A page's icon in its sidebar row; the map is shared with the standard header. */
+function NavIcon({ view }: { view: keyof typeof VIEW_ICONS }) {
+  const Icon = VIEW_ICONS[view]
+  return Icon ? <Icon className="size-4" /> : null
+}
+
 function PipelineButton() {
   const { t } = useTranslation()
   const { mode, view, setView } = useWorkspace()
@@ -281,7 +283,7 @@ function PipelineButton() {
   if (mode !== "code") return null
   return (
     <SidebarMenuButton isActive={active} onClick={() => setView(active ? "chat" : "pipeline")}>
-      <Layers className="size-4" />
+      <NavIcon view="pipeline" />
       {t("pipeline.title")}
     </SidebarMenuButton>
   )
@@ -429,7 +431,7 @@ function RoutinesButton() {
             setView("routines")
           }}
         >
-          <CalendarClock className="size-4" />
+          <NavIcon view="routines" />
           {t("routines.title")}
           {hasNews && (
             <>
@@ -486,7 +488,7 @@ function MemoriesButton() {
   const active = view === "memories"
   return (
     <SidebarMenuButton isActive={active} onClick={() => setView(active ? "chat" : "memories")}>
-      <BrainCircuit className="size-4" />
+      <NavIcon view="memories" />
       {t("sidebar.memories")}
     </SidebarMenuButton>
   )
@@ -535,7 +537,7 @@ function FragmentsButton() {
             setView("fragments")
           }}
         >
-          <AppWindow className="size-4" />
+          <NavIcon view="fragments" />
           {t("fragments.title")}
         </SidebarMenuButton>
         {pinned.length > 0 && (
@@ -587,7 +589,7 @@ function McpSkillsButton() {
   const active = view === "tools"
   return (
     <SidebarMenuButton isActive={active} onClick={() => setView(active ? "chat" : "tools")}>
-      <Puzzle className="size-4" />
+      <NavIcon view="tools" />
       {t("sidebar.tools")}
     </SidebarMenuButton>
   )
@@ -599,8 +601,29 @@ function UsageButton() {
   const active = view === "analytics"
   return (
     <SidebarMenuButton isActive={active} onClick={() => setView(active ? "chat" : "analytics")}>
-      <BarChart3 className="size-4" />
+      <NavIcon view="analytics" />
       {t("sidebar.usage")}
+    </SidebarMenuButton>
+  )
+}
+
+function LabButton() {
+  const { t } = useTranslation()
+  const { view, setView } = useWorkspace()
+  const load = useLabStore((s) => s.load)
+  const subscribe = useLabStore((s) => s.subscribe)
+  useEffect(() => {
+    void load()
+    return subscribe()
+  }, [load, subscribe])
+  const { mode } = useWorkspace()
+  const active = view === "lab"
+  // The Lab exists only in chat mode (like Pipeline is code-only).
+  if (mode !== "chat") return null
+  return (
+    <SidebarMenuButton isActive={active} onClick={() => setView(active ? "chat" : "lab")}>
+      <NavIcon view="lab" />
+      {t("lab.title")}
     </SidebarMenuButton>
   )
 }
@@ -2599,6 +2622,7 @@ export function AppSidebar() {
             </div>
             <div className="space-y-1 px-2 pb-2">
               <FragmentsButton />
+              <LabButton />
               <RoutinesButton />
               <PipelineButton />
               <MemoriesButton />

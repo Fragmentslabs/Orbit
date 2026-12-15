@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react"
 import { Archive, ArchiveRestore, Ellipsis, PanelLeft, PanelRightClose, PanelRightOpen, Pencil, Pin, PinOff, Search, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -32,6 +33,8 @@ import { AgentSelector } from "@/src/components/agent-selector"
 
 interface ChatHeaderProps {
   title?: string
+  /** The page's icon, shown (as a plain glyph, not a control) before the title. */
+  titleIcon?: LucideIcon
   /** Replaces the plain title (a page that needs more than text there, e.g. a fragment's back/icon/name). */
   titleSlot?: React.ReactNode
   hasMenu?: boolean
@@ -98,7 +101,7 @@ export function RenameDialog({ open, onOpenChange, initialValue, onSubmit }: {
   )
 }
 
-export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sessionId, rightPanelOpen, onToggleSidebar, onToggleRightPanel, repoPath, workspaceMode, onRequestAgentAction, folders, onFoldersChange, titleExtra, agentSlot, extra, endActions }: ChatHeaderProps) {
+export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sessionId, rightPanelOpen, onToggleSidebar, titleIcon: TitleIcon, onToggleRightPanel, repoPath, workspaceMode, onRequestAgentAction, folders, onFoldersChange, titleExtra, agentSlot, extra, endActions }: ChatHeaderProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -139,6 +142,12 @@ export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sess
           trapped inside it and the gradient at the top of the chat (z-10, in a later
           sibling) passes over the whole header. */}
       <div className="@container relative z-20 flex items-center gap-1 min-w-0 flex-1">
+        {TitleIcon && !titleSlot && (
+          <>
+            <span aria-hidden className="mr-1.5 h-4 w-px shrink-0 bg-border" />
+            <TitleIcon aria-hidden className="mr-1 size-4 shrink-0 select-none text-muted-foreground" />
+          </>
+        )}
         {titleSlot ?? (
           <Truncate text={title ?? t("header.newChat")}>
             <span className="truncate text-sm font-medium text-foreground">{title ?? t("header.newChat")}</span>

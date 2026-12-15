@@ -3618,6 +3618,219 @@
       "removePage": "Remove the empty page"
     }
   },
+  "imageStudio": {
+    "title": "Images",
+    "models": "Models",
+    "model": "Model",
+    "generators": "Image models",
+    "upscalers": "Enlargers",
+    "modelsHint": "Models run on this computer, with no internet after the download. Keep one installed, or try several and compare.",
+    "recommended": "Recommended",
+    "custom": "Yours",
+    "onDisk": "On your disk",
+    "nonCommercial": "non-commercial",
+    "fit": {
+      "comfortable": "Runs comfortably",
+      "tight": "Runs, but tight on memory",
+      "too-heavy": "Too heavy for this computer"
+    },
+    "download": "Download",
+    "resume": "Resume",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "use": "Use",
+    "inUse": "In use",
+    "notInstalled": "not installed",
+    "search": "Search by prompt",
+    "dismiss": "Dismiss",
+    "filters": {
+      "all": "All",
+      "favorites": "Favorites",
+      "generated": "Generated",
+      "upscaled": "Enlarged"
+    },
+    "empty": "Nothing here yet. Describe an image below.",
+    "noMatch": "No image matches.",
+    "setup": {
+      "title": "Create images on this computer",
+      "body": "Pick a model to download once. After that everything runs offline, on your machine.",
+      "canWrite": "You can already write your prompt while it downloads."
+    },
+    "promptPlaceholder": "Describe the image you want…",
+    "negativePlaceholder": "Avoid (negative prompt)",
+    "aspect": "Aspect ratio",
+    "resolution": "Size",
+    "count": "Count",
+    "countOption": "{{count}} per prompt",
+    "close": "Close",
+    "sizeTier": {
+      "0": "draft",
+      "1": "balanced",
+      "2": "detailed"
+    },
+    "generate": "Generate",
+    "estimate": "≈ {{seconds}} s per image",
+    "library": "{{count}} images",
+    "enlarged": "Enlarged",
+    "job": {
+      "queued": "Waiting…",
+      "loading": "Loading the model…",
+      "sampling": "Creating… {{done}}/{{total}}",
+      "decoding": "Finishing…",
+      "upscaling": "Enlarging…"
+    },
+    "customHint": "To try another model, list it in custom-models.json (files you already have can be used in place, no download). Copy the path, edit the file and reopen this window.",
+    "copyCustomPath": "Copy the path of custom-models.json",
+    "detail": {
+      "title": "Image",
+      "model": "Model",
+      "size": "Size",
+      "time": "Time",
+      "seed": "Seed",
+      "steps": "Steps",
+      "original": "See the original",
+      "enlarge": "Enlarge",
+      "noUpscaler": "Download an enlarger in Models to use this.",
+      "enlargeRun": "Enlarge {{scale}}×",
+      "newImage": "This creates a new image; the original stays.",
+      "copyPrompt": "Copy prompt",
+      "save": "Save",
+      "favorite": "Favorite",
+      "unfavorite": "Unfavorite",
+      "delete": "Delete",
+      "edit": "Edit",
+      "useAsReference": "Use as reference",
+      "stepsValue": "{{count}} steps",
+      "copyTitle": "Copy title",
+      "references": "Pictures used",
+      "openReference": "Open this picture",
+      "mentionReference": "Use in the composer and cite it as @{{n}}",
+      "recreate": "Recreate",
+      "usePrompt": "Use prompt",
+      "originalShort": "Original"
+    },
+    "attach": "Attach image",
+    "dropHere": "Drop the image here",
+    "cannotEdit": "{{model}} cannot edit images. Pick FLUX.2 Klein (full editing) or an SD model (simple editing).",
+    "tooManyPictures": "This model takes up to {{max}} images at once.",
+    "improve": "Improve prompt",
+    "improveOn": "{{model}} rewrites your request before generating",
+    "improveOff": "Use {{model}} to write a better prompt",
+    "improveNeedsModel": "Pick a text model in the chat to use this",
+    "improving": "Writing the prompt…",
+    "improveFailed": "Could not improve the prompt ({{reason}}). Your own text was used.",
+    "style": "Style",
+    "styleNone": "No style",
+    "styles": {
+      "photo": "Photo",
+      "cinematic": "Cinematic",
+      "watercolor": "Watercolor",
+      "oil": "Oil",
+      "anime": "Anime",
+      "render3d": "3D",
+      "pixel": "Pixel art",
+      "sketch": "Sketch",
+      "flat": "Flat illustration"
+    },
+    "origin": {
+      "upscaled": "Enlarged",
+      "edited": "Edited",
+      "imported": "Imported",
+      "generated": "Generated"
+    },
+    "editor": {
+      "back": "Back",
+      "versions": "Versions",
+      "select": "Select an area",
+      "expand": "Expand the image",
+      "brush": "Brush",
+      "eraser": "Eraser",
+      "brushSize": "Brush size",
+      "clear": "Clear selection",
+      "selectionHint": "Paint what you want to change. With no selection the whole image may change.",
+      "selectionOn": "Only the painted area changes.",
+      "around25": "+25% around",
+      "around50": "+50% around",
+      "expandHint": "The image gets new borders and the model fills only those.",
+      "placeholder": "What do you want to change?",
+      "placeholderExpand": "How should the scene continue? (optional)",
+      "noEditModel": "To edit, install FLUX.2 Klein in Models.",
+      "openModels": "Open Models",
+      "enlarge": "Enlarge",
+      "enlargeHint": "Makes a bigger version of the picture; this one stays.",
+      "enlargeTo": "{{from}} → {{to}} px"
+    },
+    "improveSettings": "Prompt improvement model",
+    "improveModel": "Model that writes the prompt",
+    "improveModelHint": "Any connected text model. If it can see pictures, it sees the image you are editing.",
+    "improveFollowChat": "Follow the chat model",
+    "improveUsing": "Using: {{model}}",
+    "mention": "Mention picture {{n}} in the prompt (@{{n}})",
+    "role": {
+      "label": "Picture role",
+      "reference": "Reference",
+      "character": "Character",
+      "environment": "Environment",
+      "style": "Style",
+      "object": "Object"
+    },
+    "advanced": {
+      "title": "Advanced options",
+      "variety": "Vary between pictures",
+      "varietyHint": "With more than one picture, each gets a different framing or mood.",
+      "promptStrength": "Prompt strength",
+      "promptStrengthNone": "This model already follows the text in a fixed way; there is nothing to adjust.",
+      "prompt": {
+        "free": "Free",
+        "balanced": "Balanced",
+        "strict": "Strict"
+      },
+      "referenceStrength": "Reference picture strength",
+      "reference": {
+        "loose": "Inspiration",
+        "balanced": "Balanced",
+        "faithful": "Faithful"
+      },
+      "stepsTitle": "Steps",
+      "stepsDefault": "The model's own number",
+      "stepsHint": "Steps per picture; this model is tuned for {{count}}. Fewer is quicker, more takes longer, and a distilled model may not look better with them."
+    },
+    "selection": {
+      "pick": "Select picture",
+      "clear": "Leave selection",
+      "count": "{{count}} selected",
+      "all": "Select all",
+      "delete": "Delete",
+      "confirmTitle": "Delete {{count}} picture(s)?",
+      "confirmBody": "The pictures are erased from this computer and this cannot be undone."
+    },
+    "tile": {
+      "menu": "Picture options",
+      "select": "Select"
+    },
+    "removeConfirm": "Remove?",
+    "manageModels": "Manage models",
+    "installed": "Installed",
+    "zoom": {
+      "title": "Zoom",
+      "open": "Zoom in on the picture",
+      "in": "Zoom in",
+      "out": "Zoom out",
+      "reset": "Fit to window"
+    },
+    "compare": {
+      "toggle": "Before / after",
+      "slider": "Before and after divider",
+      "before": "Before",
+      "after": "After"
+    },
+    "recreateNoModel": "{{model}} is not installed. Download it to recreate this picture.",
+    "machine": {
+      "memory": "This computer has little memory for local image generation. The recommended model may be very slow or fail to load; 16 GB of RAM is a comfortable minimum.",
+      "cpu": "On Windows and Linux, image generation runs on the processor only for now, so each picture can take minutes. A Mac with Apple silicon is much faster.",
+      "both": "This computer has little memory and no GPU support for local image generation: pictures may take many minutes, or the model may fail to load. 16 GB of RAM and a Mac with Apple silicon are the comfortable setup."
+    }
+  },
   "fragments": {
     "reload": "Reload",
     "model": "Model",
@@ -5381,5 +5594,163 @@
       "title": "New hook",
       "starter": "I want a hook that, [before or after which action], [what it should do]."
     }
+  },
+  "lab": {
+    "title": "Lab",
+    "switcher": "Lab section",
+    "sections": {
+      "image": "Image",
+      "voice": "Voice",
+      "video": "Video",
+      "sounds": "Sound effects",
+      "music": "Music"
+    },
+    "soon": "Soon",
+    "activate": {
+      "voice": {
+        "title": "Speech and voice cloning on this computer",
+        "body": "Turn on Voice to read texts aloud with a model that runs here, offline and private, and to clone voices you have the right to use. Models are downloaded only when you choose them.",
+        "chat": "Once a model is installed, the chat agent also gets a tool to speak texts aloud. It can never clone a voice by itself."
+      },
+      "button": "Turn on Voice"
+    }
+  },
+  "voiceLab": {
+    "title": "Voice",
+    "models": "Models",
+    "model": "Model",
+    "modelsHint": "Models run on this computer, with no internet after the download. Each one says what it can do and under which licence.",
+    "setup": {
+      "title": "Speak on this computer",
+      "body": "Pick a model to download once. After that everything runs offline, on your machine.",
+      "canWrite": "You can already write your text while it downloads."
+    },
+    "recommended": "Recommended",
+    "download": "Download",
+    "resume": "Resume",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "use": "Use",
+    "inUse": "In use",
+    "fit": {
+      "comfortable": "Runs comfortably",
+      "tight": "Runs, but tight on memory",
+      "too-heavy": "Too heavy for this computer"
+    },
+    "capabilities": {
+      "clone": "Voice cloning",
+      "noClone": "No voice cloning",
+      "design": "Voice design from a description",
+      "tags": "Tags: {{tags}}",
+      "noTags": "No emotion tags (the voice carries the expression)",
+      "languages": "Languages: {{languages}}",
+      "manyLanguages": "Hundreds of languages",
+      "unverified": "Not yet checked by ear: {{languages}}",
+      "reference": "Reference up to {{seconds}} s"
+    },
+    "license": {
+      "label": "Licence",
+      "commercial": "commercial use allowed",
+      "nonCommercial": "NOT for commercial use",
+      "unknown": "commercial use unknown",
+      "openText": "Read the licence",
+      "notes": "Other terms",
+      "accept": "I have read the licence and accept it for this model",
+      "acceptTitle": "Licence of {{name}}",
+      "acceptBody": "This model is under {{license}}, which does not allow commercial use. Downloading it means you accept that.",
+      "confirm": "Accept and download"
+    },
+    "placeholder": "Write what should be spoken…",
+    "voice": "Voice",
+    "defaultVoice": "Model's own voice",
+    "cloned": "cloned",
+    "language": "Language",
+    "languageAuto": "Automatic",
+    "instruct": "Describe a voice (English)",
+    "instructPlaceholder": "female, young adult, moderate pitch",
+    "instructHint": "Replaces the voice above. Leave empty to use it.",
+    "insertTag": "Insert a tag",
+    "advanced": "Advanced",
+    "seed": "Seed",
+    "seedHint": "Empty = a new one each time",
+    "temperature": "Variation",
+    "topP": "Top P",
+    "topK": "Top K",
+    "generate": "Speak",
+    "stop": "Stop",
+    "charCount": "{{count}} / {{max}}",
+    "empty": "Nothing here yet. Write a text below.",
+    "history": {
+      "play": "Play",
+      "pause": "Pause",
+      "save": "Save as WAV",
+      "favorite": "Favorite",
+      "unfavorite": "Remove favorite",
+      "delete": "Delete",
+      "reuse": "Use this text",
+      "fromChat": "chat",
+      "seconds": "{{seconds}} s",
+      "made": "made in {{seconds}} s"
+    },
+    "job": {
+      "queued": "Waiting…",
+      "loading": "Loading the model…",
+      "synthesizing": "Speaking…"
+    },
+    "engine": {
+      "running": "Engine running",
+      "idle": "Engine stopped",
+      "free": "Free memory",
+      "freeHint": "Stops the engine now; it starts again on the next text."
+    },
+    "voices": {
+      "manage": "Voices",
+      "title": "Your voices",
+      "hint": "Cloned voices are kept on this computer. Only one's own voice, or one whose owner agreed, may be cloned.",
+      "empty": "No cloned voices yet.",
+      "clone": "Clone a voice",
+      "delete": "Delete voice",
+      "deleteTitle": "Delete \"{{name}}\"?",
+      "deleteBody": "The recording and the declaration are removed from this computer.",
+      "consentOn": "declared {{date}}",
+      "reference": "{{seconds}} s reference"
+    },
+    "clone": {
+      "title": "Clone a voice",
+      "hint": "Use about 10 seconds of clean speech from one person, up to {{seconds}} s. The transcript must be exactly what is said.",
+      "name": "Name",
+      "namePlaceholder": "Ana",
+      "file": "Choose a recording",
+      "record": "Record",
+      "stopRecord": "Stop recording",
+      "recording": "Recording…",
+      "recorded": "Recording ready",
+      "noFile": "No recording chosen",
+      "transcript": "Exact transcript",
+      "transcriptPlaceholder": "Type exactly what is said in the recording",
+      "basisSelf": "It is my own voice",
+      "basisAuthorized": "It is another person's voice and they agreed",
+      "consent": "I declare that I am cloning my own voice, or the voice of a person who gave me permission, and that I will not use it to impersonate anyone or to deceive.",
+      "save": "Register voice",
+      "saving": "Converting…",
+      "close": "Close",
+      "errors": {
+        "mic": "The microphone is not available.",
+        "needFile": "Choose or record a recording.",
+        "needName": "Give the voice a name.",
+        "needTranscript": "Write the exact transcript.",
+        "needConsent": "The declaration is required."
+      }
+    },
+    "notice": {
+      "engine": "The voice engine is not installed in this build. Run `npm run audiocpp:build` and restart."
+    },
+    "errors": {
+      "engine-unavailable": "The voice engine is not installed in this build.",
+      "license-not-accepted": "Accept the licence first.",
+      "model-not-installed": "Download a model first."
+    },
+    "turnOff": "Turn off Voice",
+    "turnOffHint": "Turning it off hides the Voice tools from the chat; your models and voices stay."
   }
 }

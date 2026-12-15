@@ -43,6 +43,8 @@ import { useRoutinesStore } from "@/src/stores/routines-store"
 import { ToolsView } from "@/src/components/tools-view"
 import { UsageView } from "@/src/components/usage/usage-view"
 import { FragmentsView } from "@/src/components/fragments/fragments-view"
+import { VIEW_ICONS } from "@/lib/view-icons"
+import { LabView, LabHeaderActions } from "@/src/components/lab/lab-view"
 import { FragmentDetailsButton, FragmentHeaderActions } from "@/src/components/fragments/fragment-header-actions"
 import { FragmentHeaderTitle } from "@/src/components/fragments/fragment-header"
 import { useFragmentsStore } from "@/src/stores/fragments-store"
@@ -295,8 +297,13 @@ function Layout() {
   // Fragments belong to the machine you are sitting at; another desktop offers chats,
   // memories, routines, the pipeline, tools (MCP, skills, hooks) and usage.
   useEffect(() => {
-    if (remoteEnv && view === "fragments") setView("chat")
+    if (remoteEnv && (view === "fragments" || view === "lab")) setView("chat")
   }, [remoteEnv, view, setView])
+
+  // The Lab belongs to the chat part only: code mode has no Lab either.
+  useEffect(() => {
+    if (workspaceMode !== "chat" && view === "lab") setView("chat")
+  }, [workspaceMode, view, setView])
 
   useEffect(() => {
     if (workspaceMode !== "code" && workspaceMode !== "chat") setRightPanelOpen(false)
@@ -409,6 +416,7 @@ function Layout() {
               <main className="relative flex h-full min-w-0 flex-col">
                 <RemoteEnvBanner />
                 <ChatHeader
+                  titleIcon={VIEW_ICONS[view]}
                   titleSlot={
                     peeking ? (
                       <PeekedChatTitle title={peekedSession?.title ?? peekedRunTitle} peerName={peekedPeerName} />
@@ -436,6 +444,8 @@ function Layout() {
                               ? t("analytics.title")
                               : view === "fragments"
                                 ? t("fragments.title")
+                                : view === "lab"
+                                ? t("lab.title")
                                 : remoteEnv
                                 ? chatSession?.title ?? (workspaceMode === "chat" ? t("header.newChat") : t("header.newCode"))
                                 : activeSession?.title ?? (workspaceMode === "chat" ? t("header.newChat") : t("header.newCode"))
@@ -453,7 +463,7 @@ function Layout() {
                   rightPanelOpen={rightPanelOpen && !peeking}
                   onToggleSidebar={handleToggleSidebar}
                   onToggleRightPanel={!peeking && (workspaceMode === "code" || workspaceMode === "chat") ? () => setRightPanelOpen(!rightPanelOpen) : undefined}
-                  repoPath={remoteEnv || peeking ? undefined : view === "pipeline" || view === "routines" || view === "memories" || view === "analytics" || view === "fragments" ? undefined : folders[0]}
+                  repoPath={remoteEnv || peeking ? undefined : view === "pipeline" || view === "routines" || view === "memories" || view === "analytics" || view === "fragments" || view === "lab" ? undefined : folders[0]}
                   workspaceMode={workspaceMode}
                   onRequestAgentAction={onRequestAgentAction}
                   // On the Pipeline page the header follows the OPEN pipeline,
@@ -469,7 +479,7 @@ function Layout() {
                       ? pipelineFolders.length
                         ? pipelineFolders
                         : undefined
-                      : view === "routines" || view === "memories" || view === "analytics" || view === "fragments"
+                      : view === "routines" || view === "memories" || view === "analytics" || view === "fragments" || view === "lab"
                         ? undefined
                         : workspaceMode === "code"
                           ? folders
@@ -506,6 +516,8 @@ function Layout() {
                       <PageScopeToggle page="memories" workspaceMode={workspaceMode} />
                     ) : view === "analytics" ? (
                       <UsageHeaderControls />
+                    ) : view === "lab" ? (
+                      <LabHeaderActions />
                     ) : fragmentFullscreen && openFragmentId ? (
                       <FragmentHeaderActions fragmentId={openFragmentId} />
                     ) : view === "pipeline" && openPipeline ? (
@@ -528,14 +540,14 @@ function Layout() {
                     ) : undefined
                   }
                   onFoldersChange={
-                    remoteEnv || peeking || view === "pipeline" || view === "routines" || view === "memories" || view === "analytics" || view === "fragments"
+                    remoteEnv || peeking || view === "pipeline" || view === "routines" || view === "memories" || view === "analytics" || view === "fragments" || view === "lab"
                       ? undefined
                       : workspaceMode === "code"
                         ? setFolders
                         : undefined
                   }
                 />
-                <div className={`flex min-w-0 flex-1 flex-col overflow-hidden ${fragmentFullscreen || routineScreen || view === "routines" ? "" : "p-4"}`} style={{ '--panel-bg': 'var(--background)' } as React.CSSProperties}>
+                <div className={`flex min-w-0 flex-1 flex-col overflow-hidden ${fragmentFullscreen || routineScreen || view === "routines" || view === "lab" ? "" : "p-4"}`} style={{ '--panel-bg': 'var(--background)' } as React.CSSProperties}>
                   {remoteEnv || peeking ? null : <MissingFoldersBanner />}
                   {remoteEnv && remotePeer && !remotePeer.online && view !== "chat" ? (
                     <RemoteOffline name={remotePeer.name} error={remotePeer.error} />
@@ -565,6 +577,8 @@ function Layout() {
                     <UsageView />
                   ) : view === "fragments" ? (
                     <FragmentsView />
+                  ) : view === "lab" ? (
+                    <LabView />
                   ) : (
                     <ChatView />
                   )}

@@ -2879,6 +2879,8 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
             // like the image from show_image.
             if (
               part.toolName === 'audio_generate' ||
+              // Lab → Voice: spoken with a local model, plays here like the other generated audio.
+              part.toolName === 'speak' ||
               part.toolName === 'sfx_generate' ||
               part.toolName === 'media_compress' ||
               // Download by link: the audio extracted from a video plays here.
@@ -2972,7 +2974,7 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
             // appear in the answer, one part for each. They stay OUT of turnMediaUrls
             // on purpose: that set is the ladder steps of an edit, which
             // vanish at the end of the turn — and a chosen photo is not a step.
-            if (part.toolName === 'image_import') {
+            if (part.toolName === 'image_import' || part.toolName === 'image_generate' || part.toolName === 'image_redraw') {
               const output = part.output as { images?: Array<{ mediaUrl: string; alt?: string }> } | string
               if (typeof output === 'object' && Array.isArray(output?.images)) {
                 output.images.forEach((image, index) => {

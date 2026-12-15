@@ -3644,6 +3644,219 @@
       "removePage": "Remover a página vazia"
     }
   },
+  "imageStudio": {
+    "title": "Imagens",
+    "models": "Modelos",
+    "model": "Modelo",
+    "generators": "Modelos de imagem",
+    "upscalers": "Ampliadores",
+    "modelsHint": "Os modelos rodam neste computador, sem internet depois do download. Deixe um instalado ou teste vários e compare.",
+    "recommended": "Recomendado",
+    "custom": "Seu",
+    "onDisk": "No seu disco",
+    "nonCommercial": "não comercial",
+    "fit": {
+      "comfortable": "Roda com folga",
+      "tight": "Roda, mas apertado de memória",
+      "too-heavy": "Pesado demais para este computador"
+    },
+    "download": "Baixar",
+    "resume": "Continuar",
+    "cancel": "Cancelar",
+    "remove": "Remover",
+    "use": "Usar",
+    "inUse": "Em uso",
+    "notInstalled": "não instalado",
+    "search": "Buscar pelo prompt",
+    "dismiss": "Dispensar",
+    "filters": {
+      "all": "Todas",
+      "favorites": "Favoritas",
+      "generated": "Geradas",
+      "upscaled": "Ampliadas"
+    },
+    "empty": "Nada por aqui ainda. Descreva uma imagem abaixo.",
+    "noMatch": "Nenhuma imagem corresponde.",
+    "setup": {
+      "title": "Crie imagens neste computador",
+      "body": "Escolha um modelo para baixar uma vez. Depois tudo roda offline, na sua máquina.",
+      "canWrite": "Você já pode escrever o prompt enquanto baixa."
+    },
+    "promptPlaceholder": "Descreva a imagem que você quer…",
+    "negativePlaceholder": "Evitar (prompt negativo)",
+    "aspect": "Proporção",
+    "resolution": "Tamanho",
+    "count": "Quantidade",
+    "countOption": "{{count}} por prompt",
+    "close": "Fechar",
+    "sizeTier": {
+      "0": "rascunho",
+      "1": "equilibrado",
+      "2": "detalhado"
+    },
+    "generate": "Gerar",
+    "estimate": "≈ {{seconds}} s por imagem",
+    "library": "{{count}} imagens",
+    "enlarged": "Ampliada",
+    "job": {
+      "queued": "Na fila…",
+      "loading": "Carregando o modelo…",
+      "sampling": "Criando… {{done}}/{{total}}",
+      "decoding": "Finalizando…",
+      "upscaling": "Ampliando…"
+    },
+    "customHint": "Para testar outro modelo, liste-o em custom-models.json (arquivos que você já tem são usados no lugar, sem download). Copie o caminho, edite o arquivo e reabra esta janela.",
+    "copyCustomPath": "Copiar o caminho de custom-models.json",
+    "detail": {
+      "title": "Imagem",
+      "model": "Modelo",
+      "size": "Tamanho",
+      "time": "Tempo",
+      "seed": "Seed",
+      "steps": "Passos",
+      "original": "Ver a original",
+      "enlarge": "Ampliar",
+      "noUpscaler": "Baixe um ampliador em Modelos para usar isto.",
+      "enlargeRun": "Ampliar {{scale}}×",
+      "newImage": "Isso cria uma nova imagem; a original continua.",
+      "copyPrompt": "Copiar prompt",
+      "save": "Salvar",
+      "favorite": "Favoritar",
+      "unfavorite": "Desfavoritar",
+      "delete": "Excluir",
+      "edit": "Editar",
+      "useAsReference": "Usar como referência",
+      "stepsValue": "{{count}} passos",
+      "copyTitle": "Copiar título",
+      "references": "Imagens usadas",
+      "openReference": "Abrir esta imagem",
+      "mentionReference": "Usar no composer e citar como @{{n}}",
+      "recreate": "Recriar",
+      "usePrompt": "Usar prompt",
+      "originalShort": "Original"
+    },
+    "attach": "Anexar imagem",
+    "dropHere": "Solte a imagem aqui",
+    "cannotEdit": "{{model}} não edita imagens. Escolha o FLUX.2 Klein (edição completa) ou um modelo SD (edição simples).",
+    "tooManyPictures": "Este modelo aceita até {{max}} imagens por vez.",
+    "improve": "Melhoria de prompt",
+    "improveOn": "{{model}} reescreve o seu pedido antes de gerar",
+    "improveOff": "Usar {{model}} para escrever um prompt melhor",
+    "improveNeedsModel": "Escolha um modelo de texto no chat para usar isto",
+    "improving": "Escrevendo o prompt…",
+    "improveFailed": "Não consegui melhorar o prompt ({{reason}}). Usei o seu texto.",
+    "style": "Estilo",
+    "styleNone": "Sem estilo",
+    "styles": {
+      "photo": "Foto",
+      "cinematic": "Cinema",
+      "watercolor": "Aquarela",
+      "oil": "Óleo",
+      "anime": "Anime",
+      "render3d": "3D",
+      "pixel": "Pixel art",
+      "sketch": "Esboço",
+      "flat": "Ilustração plana"
+    },
+    "origin": {
+      "upscaled": "Ampliada",
+      "edited": "Editada",
+      "imported": "Importada",
+      "generated": "Gerada"
+    },
+    "editor": {
+      "back": "Voltar",
+      "versions": "Versões",
+      "select": "Selecionar uma área",
+      "expand": "Expandir a imagem",
+      "brush": "Pincel",
+      "eraser": "Borracha",
+      "brushSize": "Tamanho do pincel",
+      "clear": "Limpar seleção",
+      "selectionHint": "Pinte o que quer mudar. Sem seleção, a imagem inteira pode mudar.",
+      "selectionOn": "Só a área pintada muda.",
+      "around25": "+25% em volta",
+      "around50": "+50% em volta",
+      "expandHint": "A imagem ganha bordas novas e o modelo preenche só elas.",
+      "placeholder": "O que você quer mudar?",
+      "placeholderExpand": "Como continuar a cena? (opcional)",
+      "noEditModel": "Para editar, instale o FLUX.2 Klein em Modelos.",
+      "openModels": "Abrir Modelos",
+      "enlarge": "Ampliar",
+      "enlargeHint": "Cria uma versão maior da imagem; a atual continua guardada.",
+      "enlargeTo": "{{from}} → {{to}} px"
+    },
+    "improveSettings": "Modelo da melhoria de prompt",
+    "improveModel": "Modelo que escreve o prompt",
+    "improveModelHint": "Qualquer modelo de texto conectado. Se ele enxergar imagens, vê a imagem que você está editando.",
+    "improveFollowChat": "Seguir o modelo do chat",
+    "improveUsing": "Usando: {{model}}",
+    "mention": "Citar a imagem {{n}} no prompt (@{{n}})",
+    "role": {
+      "label": "Papel da imagem",
+      "reference": "Referência",
+      "character": "Personagem",
+      "environment": "Ambiente",
+      "style": "Estilo",
+      "object": "Objeto"
+    },
+    "advanced": {
+      "title": "Opções avançadas",
+      "variety": "Variar entre as imagens",
+      "varietyHint": "Com mais de uma imagem, cada uma ganha um enquadramento ou clima diferente.",
+      "promptStrength": "Força do prompt",
+      "promptStrengthNone": "Este modelo já segue o texto de forma fixa; não há o que ajustar.",
+      "prompt": {
+        "free": "Livre",
+        "balanced": "Equilibrada",
+        "strict": "Fiel"
+      },
+      "referenceStrength": "Força da imagem de referência",
+      "reference": {
+        "loose": "Inspiração",
+        "balanced": "Equilibrada",
+        "faithful": "Fiel"
+      },
+      "stepsTitle": "Passos",
+      "stepsDefault": "O número do próprio modelo",
+      "stepsHint": "Passos por imagem; este modelo foi ajustado para {{count}}. Menos é mais rápido, mais demora mais, e um modelo destilado pode não ficar melhor com eles."
+    },
+    "selection": {
+      "pick": "Selecionar imagem",
+      "clear": "Sair da seleção",
+      "count": "{{count}} selecionada(s)",
+      "all": "Selecionar todas",
+      "delete": "Excluir",
+      "confirmTitle": "Excluir {{count}} imagem(ns)?",
+      "confirmBody": "As imagens são apagadas do computador e não dá para desfazer."
+    },
+    "tile": {
+      "menu": "Opções da imagem",
+      "select": "Selecionar"
+    },
+    "removeConfirm": "Remover?",
+    "manageModels": "Gerenciar modelos",
+    "installed": "Instalado",
+    "zoom": {
+      "title": "Zoom",
+      "open": "Ampliar a imagem na tela",
+      "in": "Aproximar",
+      "out": "Afastar",
+      "reset": "Ajustar à janela"
+    },
+    "compare": {
+      "toggle": "Antes / depois",
+      "slider": "Divisor de antes e depois",
+      "before": "Antes",
+      "after": "Depois"
+    },
+    "recreateNoModel": "{{model}} não está instalado. Baixe-o para recriar esta imagem.",
+    "machine": {
+      "memory": "Este computador tem pouca memória para gerar imagens localmente. O modelo recomendado pode ficar muito lento ou nem carregar; 16 GB de RAM é um mínimo confortável.",
+      "cpu": "No Windows e no Linux, a geração de imagens roda só no processador por enquanto, então cada imagem pode levar minutos. Um Mac com Apple silicon é bem mais rápido.",
+      "both": "Este computador tem pouca memória e não usa a GPU para gerar imagens localmente: cada imagem pode levar muitos minutos, ou o modelo pode nem carregar. O cenário confortável é 16 GB de RAM e um Mac com Apple silicon."
+    }
+  },
   "fragments": {
     "reload": "Recarregar",
     "model": "Modelo",
@@ -5407,5 +5620,163 @@
       "title": "Novo hook",
       "starter": "Quero um hook que, [antes ou depois de qual ação], [o que deve fazer]."
     }
+  },
+  "lab": {
+    "title": "Laboratório",
+    "switcher": "Seção do Laboratório",
+    "sections": {
+      "image": "Imagem",
+      "voice": "Voz",
+      "video": "Vídeo",
+      "sounds": "Sons e efeitos",
+      "music": "Música"
+    },
+    "soon": "Em breve",
+    "activate": {
+      "voice": {
+        "title": "Fala e clonagem de voz neste computador",
+        "body": "Ative a Voz para ler textos em voz alta com um modelo que roda aqui, offline e privado, e para clonar vozes que você tem o direito de usar. Os modelos só são baixados quando você escolher.",
+        "chat": "Com um modelo instalado, o agente do chat também ganha uma ferramenta para falar textos. Ele nunca clona uma voz por conta própria."
+      },
+      "button": "Ativar a Voz"
+    }
+  },
+  "voiceLab": {
+    "title": "Voz",
+    "models": "Modelos",
+    "model": "Modelo",
+    "modelsHint": "Os modelos rodam neste computador, sem internet depois do download. Cada um diz o que sabe fazer e sob qual licença.",
+    "setup": {
+      "title": "Falar neste computador",
+      "body": "Escolha um modelo para baixar uma vez. Depois tudo roda offline, na sua máquina.",
+      "canWrite": "Você já pode escrever o texto enquanto baixa."
+    },
+    "recommended": "Recomendado",
+    "download": "Baixar",
+    "resume": "Continuar",
+    "cancel": "Cancelar",
+    "remove": "Remover",
+    "use": "Usar",
+    "inUse": "Em uso",
+    "fit": {
+      "comfortable": "Roda com folga",
+      "tight": "Roda, mas apertado na memória",
+      "too-heavy": "Pesado demais para este computador"
+    },
+    "capabilities": {
+      "clone": "Clonagem de voz",
+      "noClone": "Sem clonagem de voz",
+      "design": "Cria voz a partir de uma descrição",
+      "tags": "Tags: {{tags}}",
+      "noTags": "Sem tags de emoção (a expressão vem da voz)",
+      "languages": "Idiomas: {{languages}}",
+      "manyLanguages": "Centenas de idiomas",
+      "unverified": "Ainda não conferido de ouvido: {{languages}}",
+      "reference": "Referência de até {{seconds}} s"
+    },
+    "license": {
+      "label": "Licença",
+      "commercial": "uso comercial permitido",
+      "nonCommercial": "NÃO é para uso comercial",
+      "unknown": "uso comercial desconhecido",
+      "openText": "Ler a licença",
+      "notes": "Outros termos",
+      "accept": "Li a licença e aceito para este modelo",
+      "acceptTitle": "Licença de {{name}}",
+      "acceptBody": "Este modelo está sob {{license}}, que não permite uso comercial. Baixá-lo significa aceitar isso.",
+      "confirm": "Aceitar e baixar"
+    },
+    "placeholder": "Escreva o que deve ser falado…",
+    "voice": "Voz",
+    "defaultVoice": "Voz própria do modelo",
+    "cloned": "clonada",
+    "language": "Idioma",
+    "languageAuto": "Automático",
+    "instruct": "Descreva uma voz (em inglês)",
+    "instructPlaceholder": "female, young adult, moderate pitch",
+    "instructHint": "Substitui a voz acima. Deixe vazio para usá-la.",
+    "insertTag": "Inserir uma tag",
+    "advanced": "Avançado",
+    "seed": "Semente",
+    "seedHint": "Vazio = uma nova a cada vez",
+    "temperature": "Variação",
+    "topP": "Top P",
+    "topK": "Top K",
+    "generate": "Falar",
+    "stop": "Parar",
+    "charCount": "{{count}} / {{max}}",
+    "empty": "Nada por aqui ainda. Escreva um texto abaixo.",
+    "history": {
+      "play": "Tocar",
+      "pause": "Pausar",
+      "save": "Salvar como WAV",
+      "favorite": "Favoritar",
+      "unfavorite": "Remover dos favoritos",
+      "delete": "Apagar",
+      "reuse": "Usar este texto",
+      "fromChat": "chat",
+      "seconds": "{{seconds}} s",
+      "made": "feito em {{seconds}} s"
+    },
+    "job": {
+      "queued": "Aguardando…",
+      "loading": "Carregando o modelo…",
+      "synthesizing": "Falando…"
+    },
+    "engine": {
+      "running": "Motor ligado",
+      "idle": "Motor parado",
+      "free": "Liberar memória",
+      "freeHint": "Para o motor agora; ele volta no próximo texto."
+    },
+    "voices": {
+      "manage": "Vozes",
+      "title": "Suas vozes",
+      "hint": "As vozes clonadas ficam neste computador. Só se pode clonar a própria voz, ou a de quem concordou.",
+      "empty": "Nenhuma voz clonada ainda.",
+      "clone": "Clonar uma voz",
+      "delete": "Apagar voz",
+      "deleteTitle": "Apagar \"{{name}}\"?",
+      "deleteBody": "A gravação e a declaração são removidas deste computador.",
+      "consentOn": "declarado em {{date}}",
+      "reference": "referência de {{seconds}} s"
+    },
+    "clone": {
+      "title": "Clonar uma voz",
+      "hint": "Use cerca de 10 segundos de fala limpa de uma só pessoa, até {{seconds}} s. A transcrição precisa ser exatamente o que se diz.",
+      "name": "Nome",
+      "namePlaceholder": "Ana",
+      "file": "Escolher uma gravação",
+      "record": "Gravar",
+      "stopRecord": "Parar a gravação",
+      "recording": "Gravando…",
+      "recorded": "Gravação pronta",
+      "noFile": "Nenhuma gravação escolhida",
+      "transcript": "Transcrição exata",
+      "transcriptPlaceholder": "Digite exatamente o que é dito na gravação",
+      "basisSelf": "É a minha própria voz",
+      "basisAuthorized": "É a voz de outra pessoa que concordou",
+      "consent": "Declaro que estou clonando a minha própria voz, ou a voz de uma pessoa que me deu permissão, e que não vou usá-la para me passar por alguém nem para enganar.",
+      "save": "Cadastrar voz",
+      "saving": "Convertendo…",
+      "close": "Fechar",
+      "errors": {
+        "mic": "O microfone não está disponível.",
+        "needFile": "Escolha ou grave uma gravação.",
+        "needName": "Dê um nome à voz.",
+        "needTranscript": "Escreva a transcrição exata.",
+        "needConsent": "A declaração é obrigatória."
+      }
+    },
+    "notice": {
+      "engine": "O motor de voz não está instalado neste build. Rode `npm run audiocpp:build` e reinicie."
+    },
+    "errors": {
+      "engine-unavailable": "O motor de voz não está instalado neste build.",
+      "license-not-accepted": "Aceite a licença primeiro.",
+      "model-not-installed": "Baixe um modelo primeiro."
+    },
+    "turnOff": "Desativar Voz",
+    "turnOffHint": "Desativar tira as ferramentas de Voz do chat; seus modelos e vozes continuam."
   }
 }

@@ -11,6 +11,10 @@ import { createSheetQueryTool } from './sheet'
 import { createDocumentAuthoringTools } from './document'
 import { createDocxEditTools } from './docx'
 import { createImageTools, type ImageToolHooks } from './image'
+import { createImageGenTools } from './image-gen'
+import { hasInstalledImageGenerator } from '../image-gen'
+import { createVoiceGenTools } from './voice-gen'
+import { speechToolsAvailable } from '../voice-gen/tool-state'
 import { createPdfOpsTools } from './pdf'
 import { createSvgTools } from './svg'
 import { createBrowserLinksTool, createBrowserOpenTool } from './browser'
@@ -255,6 +259,17 @@ export function buildToolSet(
       // adjust tone, remove the background). In the chat the source is always the gallery — every
       // image attachment is registered there —, which is why ctx goes in as null.
       Object.assign(tools, createImageTools({ sessionId: input.sessionId }, null, imageHooks))
+      // Drawing and redrawing with the models downloaded for the Images tab: only while one is
+      // installed, so the chat never offers what it could not do. This block is the main
+      // session's: it decides what is worth the minutes of a local model.
+      if (hasInstalledImageGenerator()) {
+        Object.assign(tools, createImageGenTools({ sessionId: input.sessionId }, imageHooks))
+      }
+      // Speaking with the Lab's Voice section: only while it is on and a model is installed.
+      // Cloning is never a tool; the user does it in the Lab, with their consent.
+      if (speechToolsAvailable()) {
+        Object.assign(tools, createVoiceGenTools({ sessionId: input.sessionId }))
+      }
       // SVG and image are separate tools because their nature is different: one
       // reprocesses pixels, the other rewrites text.
       Object.assign(tools, createSvgTools({ sessionId: input.sessionId }, null))

@@ -181,8 +181,8 @@ const FAMILIES: readonly FamilyDecl[] = [
   {
     id: 'image',
     label: 'image',
-    description: 'Edit an existing image: crop, resize, compress, colour, remove background, write text on it. Never say you cannot.',
-    tags: ['remover fundo', 'remove background', 'recortar imagem', 'crop image'],
+    description: 'Images: draw a new one or redraw an existing one with a local AI model (when one is installed), and edit an existing one: crop, resize, compress, colour, remove background, write text on it. Never say you cannot.',
+    tags: ['remover fundo', 'remove background', 'recortar imagem', 'crop image', 'gerar imagem', 'criar imagem', 'desenhar', 'generate image', 'draw an image', 'ilustração'],
     prefixes: ['image_', 'describe_image'],
     exact: ['show_image'],
   },
@@ -392,6 +392,15 @@ const FAMILIES: readonly FamilyDecl[] = [
     tags: ['tts', 'narracao', 'text to speech'],
     prefixes: ['audio_'],
     unavailable: () => '"Text to speech" is off in Preferences',
+  },
+  {
+    id: 'voice-lab',
+    label: 'voice-lab',
+    description: 'Speak a text aloud with a local speech model from the Lab → Voice section (and list its voices). Cloning is done by the user in the Lab.',
+    tags: ['ler em voz alta', 'falar este texto', 'read aloud', 'clonada', 'cloned voice', 'laboratorio de voz'],
+    prefixes: [],
+    exact: ['speak', 'list_voices'],
+    unavailable: () => 'the Lab → Voice section is off, or no speech model is installed',
   },
   {
     id: 'overlay',

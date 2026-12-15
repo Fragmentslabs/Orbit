@@ -82,14 +82,18 @@ export function ModelField({
   const selectedModel = value ? catalog[value.providerId]?.models[value.modelId] : undefined
   const { t } = useTranslation()
 
+  // Every way the selector closes (picking a model, "none", manage providers) must be told to
+  // the owner, or a popover holding it back would never be allowed to close.
+  const changeOpen = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
+
   const control = (
       <div className="flex items-center gap-1">
       <ModelSelector
         open={open}
-        onOpenChange={(next) => {
-          setOpen(next)
-          onOpenChange?.(next)
-        }}
+        onOpenChange={changeOpen}
         onOpenChangeComplete={(isOpen) => {
           if (isOpen) return
           setSkipFinalFocus(false)
@@ -115,7 +119,7 @@ export function ModelField({
             {nullLabel && (
               <ModelSelectorGroup>
               <ModelSelectorItem
-                onSelect={() => { onChange(null); setOpen(false) }}
+                onSelect={() => { onChange(null); changeOpen(false) }}
                 value={nullLabel}
                 selected={!value}
               >
@@ -131,7 +135,7 @@ export function ModelField({
                     key={`${provider.id}/${model.id}`}
                     onSelect={() => {
                       onChange({ providerId: provider.id, modelId: model.id })
-                      setOpen(false)
+                      changeOpen(false)
                     }}
                     value={`${provider.name} ${model.name} ${model.id}`}
                     selected={value?.providerId === provider.id && value.modelId === model.id}
@@ -161,7 +165,7 @@ export function ModelField({
                 // 100ms exit animation.
                 setSkipFinalFocus(true)
                 pendingSettings.current = true
-                setOpen(false)
+                changeOpen(false)
               }}
             >
               <SettingsIcon className="size-3.5" />
