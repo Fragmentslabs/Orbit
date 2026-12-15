@@ -411,6 +411,20 @@ export async function ttsStatus(): Promise<TtsStatus> {
   }
 }
 
+/**
+ * Brings the engine up ahead of the first sentence (spawn + model load take seconds). Never
+ * throws: a failure here only means the first sentence pays the cost.
+ */
+export async function warmTts(): Promise<void> {
+  if (!enginePresent() || !(await isModelDownloaded(TTS_MODEL_ID))) return
+  try {
+    await startEngine()
+    scheduleIdleShutdown()
+  } catch (err) {
+    console.warn("[voice] TTS warm-up failed:", err)
+  }
+}
+
 /** Is the bundled engine on disk? (the file comes with the build, it is not downloaded). */
 export function enginePresent(): boolean {
   return existsSync(engineFile())

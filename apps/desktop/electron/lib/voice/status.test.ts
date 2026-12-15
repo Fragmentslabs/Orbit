@@ -21,6 +21,10 @@ const state = vi.hoisted(() => ({
   progress: null as { error?: string } | null,
   prepare: { phase: 'idle' as 'idle' | 'preparing' | 'error', error: null as string | null },
   engine: true,
+  magpiePrepared: false,
+  magpiePhase: { phase: 'idle' as 'idle' | 'preparing' | 'error', error: null as string | null },
+  omnivoicePrepared: false,
+  omnivoicePhase: { phase: 'idle' as 'idle' | 'preparing' | 'error', error: null as string | null },
 }))
 
 vi.mock('electron', () => ({
@@ -36,6 +40,16 @@ vi.mock('./download', () => ({
 
 vi.mock('./models-store', () => ({
   parakeetPreparePhase: () => state.prepare,
+}))
+
+vi.mock('./magpie', () => ({
+  magpiePrepared: () => state.magpiePrepared,
+  magpiePreparePhase: () => state.magpiePhase,
+}))
+
+vi.mock('./omnivoice', () => ({
+  omnivoicePrepared: () => state.omnivoicePrepared,
+  omnivoicePreparePhase: () => state.omnivoicePhase,
 }))
 
 vi.mock('./tts', () => ({
@@ -70,6 +84,7 @@ const { modelInfo, VOICE_MODELS } = await import('./manifest')
 
 const PARAKEET = 'parakeet-tdt-0.6b-v3'
 const TTS = 'supertonic-3'
+const MAGPIE = 'magpie-tts'
 
 beforeEach(() => {
   // The reason sentences go through the main i18n now; the assertions below are the
@@ -82,6 +97,10 @@ beforeEach(() => {
   state.progress = null
   state.prepare = { phase: 'idle', error: null }
   state.engine = true
+  state.magpiePrepared = false
+  state.magpiePhase = { phase: 'idle', error: null }
+  state.omnivoicePrepared = false
+  state.omnivoicePhase = { phase: 'idle', error: null }
 })
 
 describe('voiceModelStatus', () => {
@@ -203,5 +222,85 @@ describe('voiceStatusSnapshot', () => {
     // The local state alone does not answer the "Voice model" preference: the UI
     // needs both halves to say who will speak.
     expect(snap.modelTts).toEqual({ available: false, reason: 'with no speech provider' })
+  })
+})
+
+describe('Magpie (optional voice)', () => {
+  it('is usable only with the files on disk AND the runtime prepared', async () => {
+    state.downloaded = true
+    state.magpiePrepared = false
+    const notPrepared = await voiceModelStatus(modelInfo(MAGPIE)!)
+    expect(notPrepared.state).toBe('downloaded')
+    expect(notPrepared.installed).toBe(false)
+    expect(notPrepared.reason?.length).toBeGreaterThan(0)
+
+    state.magpiePrepared = true
+    const prepared = await voiceModelStatus(modelInfo(MAGPIE)!)
+    expect(prepared.state).toBe('ready')
+    expect(prepared.installed).toBe(true)
+  })
+
+  it('shows the preparation phase and its failure (not the Parakeet one)', async () => {
+    state.downloaded = true
+    state.prepare = { phase: 'error', error: 'parakeet failure' }
+    state.magpiePhase = { phase: 'preparing', error: null }
+    expect((await voiceModelStatus(modelInfo(MAGPIE)!)).state).toBe('preparing')
+
+    state.magpiePhase = { phase: 'error', error: 'runtime download failed' }
+    const failed = await voiceModelStatus(modelInfo(MAGPIE)!)
+    expect(failed.state).toBe('error')
+    expect(failed.error).toBe('runtime download failed')
+  })
+
+  it('magpieReady in the snapshot follows the model, and does not change ttsReady', async () => {
+    state.downloaded = true
+    state.installed = true
+    state.magpiePrepared = true
+    state.engine = true
+    const snap = await voiceStatusSnapshot()
+    expect(snap.magpieReady).toBe(true)
+    expect(snap.ttsReady).toBe(true)
+
+    state.magpiePrepared = false
+    const without = await voiceStatusSnapshot()
+    expect(without.magpieReady).toBe(false)
+    expect(without.ttsReady).toBe(true)
+  })
+})
+
+describe('OmniVoice (temporary test voice)', () => {
+  const OMNI = 'omnivoice-tts'
+
+  it('is usable only with the files on disk AND the runtime and reference clips present', async () => {
+    state.downloaded = true
+    state.omnivoicePrepared = false
+    const notPrepared = await voiceModelStatus(modelInfo(OMNI)!)
+    expect(notPrepared.state).toBe('downloaded')
+    expect(notPrepared.installed).toBe(false)
+    expect(notPrepared.reason?.length).toBeGreaterThan(0)
+
+    state.omnivoicePrepared = true
+    expect((await voiceModelStatus(modelInfo(OMNI)!)).state).toBe('ready')
+  })
+
+  it('shows its own failure, not the Magpie or Parakeet one', async () => {
+    state.downloaded = true
+    state.magpiePhase = { phase: 'error', error: 'magpie failure' }
+    state.omnivoicePhase = { phase: 'error', error: 'runtime not found' }
+    const failed = await voiceModelStatus(modelInfo(OMNI)!)
+    expect(failed.state).toBe('error')
+    expect(failed.error).toBe('runtime not found')
+  })
+
+  it('omnivoiceReady in the snapshot follows the model and is independent of Magpie', async () => {
+    state.downloaded = true
+    state.installed = true
+    state.engine = true
+    state.omnivoicePrepared = true
+    state.magpiePrepared = false
+    const snap = await voiceStatusSnapshot()
+    expect(snap.omnivoiceReady).toBe(true)
+    expect(snap.magpieReady).toBe(false)
+    expect(snap.ttsReady).toBe(true)
   })
 })

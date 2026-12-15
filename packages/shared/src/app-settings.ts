@@ -2,7 +2,19 @@ import type { ReasoningConfig } from './chat'
 import { OVERLAY_DEFAULTS, normalizeOverlaySettings, type OverlaySettings } from './overlay'
 import { PERSONA_NOTE_MAX, type PersonaStyle } from './persona'
 import { USER_NAME_MAX } from './user-name'
-import { VOICE_CALL_SILENCE_OPTIONS, VOICE_DEFAULTS, type VoiceEngineId, type VoiceSettings, type VoiceTtsEngine } from './voice'
+import {
+  MAGPIE_VOICES,
+  OMNIVOICE_VOICES,
+  VOICE_CALL_SILENCE_OPTIONS,
+  VOICE_DEFAULTS,
+  VOICE_LOCAL_TTS_MODELS,
+  type MagpieVoice,
+  type OmnivoiceVoice,
+  type VoiceEngineId,
+  type VoiceLocalTtsModel,
+  type VoiceSettings,
+  type VoiceTtsEngine,
+} from './voice'
 
 /**
  * General app settings (Preferences → General and Browser).
@@ -273,6 +285,9 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
       // saved `false` from an older version no longer sticks).
       enabled: true,
       voice: VOICE_ID.test(voiceId) ? voiceId : d.tts.voice,
+      localModel: oneOfLocalTtsModel(tts.localModel, d.tts.localModel),
+      magpieVoice: oneOfMagpieVoice(tts.magpieVoice, d.tts.magpieVoice),
+      omnivoiceVoice: oneOfOmnivoiceVoice(tts.omnivoiceVoice, d.tts.omnivoiceVoice),
       lang: VOICE_LANG.test(lang) ? lang : d.tts.lang,
       speed,
       // Audio priority: a value outside the domain goes back to the default ("model").
@@ -313,6 +328,23 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
 
 function oneOfVoiceEngine(value: unknown, fallback: VoiceEngineId): VoiceEngineId {
   return value === 'parakeet' || value === 'whisper' ? value : fallback
+}
+
+/** Local speech model: only ids the app knows; anything else goes back to the default. */
+function oneOfLocalTtsModel(value: unknown, fallback: VoiceLocalTtsModel): VoiceLocalTtsModel {
+  return (VOICE_LOCAL_TTS_MODELS as readonly unknown[]).includes(value) ? (value as VoiceLocalTtsModel) : fallback
+}
+
+/** Magpie speaker: matched case-insensitively against the five the model ships. */
+function oneOfMagpieVoice(value: unknown, fallback: MagpieVoice): MagpieVoice {
+  if (typeof value !== 'string') return fallback
+  const wanted = value.trim().toLowerCase()
+  return MAGPIE_VOICES.find((voice) => voice.toLowerCase() === wanted) ?? fallback
+}
+
+/** TEMPORARY: OmniVoice fixed voice. */
+function oneOfOmnivoiceVoice(value: unknown, fallback: OmnivoiceVoice): OmnivoiceVoice {
+  return (OMNIVOICE_VOICES as readonly unknown[]).includes(value) ? (value as OmnivoiceVoice) : fallback
 }
 
 /** Audio priority of the TTS: `model` (route through the model) or `local`. */

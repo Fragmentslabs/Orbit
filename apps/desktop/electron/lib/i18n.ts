@@ -811,6 +811,22 @@ export const MESSAGES = {
     'pt-BR': 'os arquivos estão baixados; falta baixar o detector de voz (Silero VAD) antes de usar',
     en: 'the files are downloaded; the voice detector (Silero VAD) still has to be fetched before use',
   },
+  'voice.status.preparingMagpie': {
+    'pt-BR': 'preparando a voz (baixando o motor e testando uma fala)…',
+    en: 'preparing the voice (fetching the engine and testing a sentence)…',
+  },
+  'voice.status.notPreparedMagpie': {
+    'pt-BR': 'os arquivos estão baixados; falta baixar o motor de voz e testar uma fala antes de usar',
+    en: 'the files are downloaded; the voice engine still has to be fetched and a sentence tested before use',
+  },
+  'voice.status.preparingOmnivoice': {
+    'pt-BR': 'verificando o motor e as vozes de referência…',
+    en: 'checking the engine and the reference voices…',
+  },
+  'voice.status.notPreparedOmnivoice': {
+    'pt-BR': 'os arquivos estão baixados; falta o motor do OmniVoice (teste) e os clipes de referência das vozes',
+    en: 'the files are downloaded; the OmniVoice (test) engine and the voice reference clips are still missing',
+  },
   'voice.status.partial': {
     'pt-BR': 'download incompleto ({{received}} de {{total}} bytes)',
     en: 'incomplete download ({{received}} of {{total}} bytes)',

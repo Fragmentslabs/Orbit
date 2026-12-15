@@ -210,3 +210,35 @@ describe('worktrees settings — legacy saved format', () => {
     })
   })
 })
+
+describe('local speech model (Supertonic / Magpie)', () => {
+  it('defaults to Supertonic with Sofia as the Magpie speaker', () => {
+    const tts = normalizeAppSettings({}).voice.tts
+    expect(tts.localModel).toBe('supertonic-3')
+    expect(tts.magpieVoice).toBe('Sofia')
+  })
+
+  it('keeps a valid choice and matches the speaker case-insensitively', () => {
+    const tts = normalizeAppSettings({ voice: { tts: { localModel: 'magpie-tts', magpieVoice: 'john' } } }).voice.tts
+    expect(tts.localModel).toBe('magpie-tts')
+    expect(tts.magpieVoice).toBe('John')
+  })
+
+  it('values outside the domain go back to the defaults', () => {
+    const tts = normalizeAppSettings({ voice: { tts: { localModel: 'bark', magpieVoice: 'Nobody' } } }).voice.tts
+    expect(tts.localModel).toBe('supertonic-3')
+    expect(tts.magpieVoice).toBe('Sofia')
+  })
+
+  it('keeps the OmniVoice test voice and rejects an unknown one', () => {
+    const ok = normalizeAppSettings({ voice: { tts: { localModel: 'omnivoice-tts', omnivoiceVoice: 'male' } } }).voice.tts
+    expect(ok).toMatchObject({ localModel: 'omnivoice-tts', omnivoiceVoice: 'male' })
+    expect(normalizeAppSettings({}).voice.tts.omnivoiceVoice).toBe('female')
+    expect(normalizeAppSettings({ voice: { tts: { omnivoiceVoice: 'robot' } } }).voice.tts.omnivoiceVoice).toBe('female')
+  })
+
+  it('settings saved before Magpie existed still load', () => {
+    const old = normalizeAppSettings({ voice: { tts: { voice: 'M1', lang: 'pt', engine: 'local' } } }).voice.tts
+    expect(old).toMatchObject({ voice: 'M1', engine: 'local', localModel: 'supertonic-3', magpieVoice: 'Sofia' })
+  })
+})

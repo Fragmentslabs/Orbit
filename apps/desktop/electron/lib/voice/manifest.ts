@@ -1,5 +1,8 @@
 import type { VoiceModelInfo } from "@shared/voice"
+import { MAGPIE_MODEL_ID, OMNIVOICE_MODEL_ID } from "@shared/voice"
 import { STT_MODELS } from "./stt"
+import { MAGPIE_FILES, MAGPIE_LANGS } from "./magpie/constants"
+import { OMNIVOICE_FILES, OMNIVOICE_LANGS } from "./omnivoice/constants"
 
 /**
  * Manifest of the downloadable voice models.
@@ -106,6 +109,32 @@ export const TTS_MODELS: VoiceModelInfo[] = [
     bytes: TTS_BYTES,
     url: `${REPO}/tree/${REVISION}`,
     langs: TTS_LANGS,
+  },
+  {
+    // Optional, more natural voice. The two GGUF files come through the regular downloader (pinned
+    // to commits); the runtime and the tokenizer come in the "prepare" step (see ./magpie).
+    id: MAGPIE_MODEL_ID,
+    kind: "tts",
+    engine: "magpie",
+    label: "Magpie TTS (voz mais natural, ~0,7 GB de RAM) — 5 vozes, 12 idiomas",
+    bytes: MAGPIE_FILES.reduce((sum, file) => sum + file.bytes, 0),
+    url: "https://huggingface.co/nvidia/magpie_tts_multilingual_357m",
+    files: MAGPIE_FILES,
+    langs: Object.keys(MAGPIE_LANGS),
+    prepare: true,
+  },
+  {
+    // TEMPORARY (internal testing; the weights are CC-BY-NC, so this entry must go before a public
+    // release). The GGUF files come through the regular downloader; the runtime is placed by hand.
+    id: OMNIVOICE_MODEL_ID,
+    kind: "tts",
+    engine: "omnivoice",
+    label: "OmniVoice (TESTE, licença não comercial, ~1,4 GB de RAM) — 2 vozes fixas",
+    bytes: OMNIVOICE_FILES.reduce((sum, file) => sum + file.bytes, 0),
+    url: "https://huggingface.co/Serveurperso/OmniVoice-GGUF",
+    files: OMNIVOICE_FILES,
+    langs: Object.keys(OMNIVOICE_LANGS),
+    prepare: true,
   },
 ]
 

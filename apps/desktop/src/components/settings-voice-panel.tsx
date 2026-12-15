@@ -24,6 +24,11 @@ import {
   type VoiceSttMemory,
   type VoiceStatusSnapshot,
   type VoiceTtsEngine,
+  MAGPIE_MODEL_ID,
+  MAGPIE_VOICES,
+  OMNIVOICE_MODEL_ID,
+  OMNIVOICE_VOICES,
+  type VoiceLocalTtsModel,
 } from "@shared/voice"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -279,9 +284,20 @@ export function VoicePanel() {
     })),
     ...(micMissing ? [{ value: stt.micDeviceId as string, label: t("voice.settings.stt.micMissing") }] : []),
   ]
-  const ttsModel = models.find((model) => model.kind === "tts") ?? null
+  // The local speech models (Supertonic, and Magpie as the optional, more natural voice): the one
+  // chosen in the preferences is the one the status below talks about.
+  const ttsLocalModels = models.filter((model) => model.kind === "tts")
+  const ttsModel = ttsLocalModels.find((model) => model.id === tts.localModel) ?? ttsLocalModels[0] ?? null
+  const ttsIsMagpie = ttsModel?.id === MAGPIE_MODEL_ID
+  // TEMPORARY (internal testing): OmniVoice, with its two fixed voices.
+  const ttsIsOmnivoice = ttsModel?.id === OMNIVOICE_MODEL_ID
   const ttsDownloaded = downloadedOf(ttsModel?.id ?? null)
-  const ttsPhase: EnginePhase = status?.ttsReady ? "ready" : ttsDownloaded ? "preparing" : "missing"
+  const localTtsReady = ttsIsMagpie
+    ? status?.magpieReady === true
+    : ttsIsOmnivoice
+      ? status?.omnivoiceReady === true
+      : status?.ttsReady === true
+  const ttsPhase: EnginePhase = localTtsReady ? "ready" : ttsDownloaded ? "preparing" : "missing"
 
   // Audio priority: the MODEL route (provider) and the LOCAL engine are the
   // two halves of the state. "Voice model" speaks through the provider when the route
@@ -290,7 +306,7 @@ export function VoicePanel() {
   const modelTts = status?.modelTts
   const modelRouteReady = modelTts?.available === true
   const ttsViaModel = tts.engine === "model" && modelRouteReady
-  const ttsUsable = ttsViaModel || status?.ttsReady === true
+  const ttsUsable = ttsViaModel || localTtsReady
   const ttsPhaseNow: EnginePhase = ttsUsable ? "ready" : ttsPhase
 
   // Speech model list: the configured provider (nothing to download) and the local model.
@@ -304,7 +320,7 @@ export function VoicePanel() {
     builtIn: true,
     note: t("voice.settings.tts.providerNote"),
   }
-  const ttsRows: VoiceModelRow[] = [...(modelRouteReady ? [providerRow] : []), ...(ttsModel ? [ttsModel] : [])]
+  const ttsRows: VoiceModelRow[] = [...(modelRouteReady ? [providerRow] : []), ...ttsLocalModels]
   // Few providers can speak: the provider row only shows up when one really can (otherwise the
   // local model is the only choice and what speaks).
   const ttsValue = modelRouteReady && (tts.engine === "model" || !ttsModel) ? PROVIDER_ROW_ID : (ttsModel?.id ?? PROVIDER_ROW_ID)
@@ -320,7 +336,7 @@ export function VoicePanel() {
       if (!current || !model) return
       // A speech model downloaded from the list becomes the one that speaks.
       if (model.kind === "tts") {
-        updateVoice({ tts: { ...current.tts, engine: "local" }, stt: current.stt })
+        updateVoice({ tts: { ...current.tts, engine: "local", localModel: modelId as VoiceLocalTtsModel }, stt: current.stt })
         return
       }
       updateVoice({ tts: current.tts, stt: { ...current.stt, engine: model.engine as VoiceEngineId, modelId } })
@@ -331,6 +347,11 @@ export function VoicePanel() {
       if (!current) return
       // The local speech model is gone: back to the provider route instead of pointing at nothing.
       if (models.find((row) => row.id === modelId)?.kind === "tts") {
+        // Magpie removed: the reading goes back to Supertonic (the default local voice).
+        if ((modelId === MAGPIE_MODEL_ID || modelId === OMNIVOICE_MODEL_ID) && current.tts.localModel === modelId) {
+          updateVoice({ tts: { ...current.tts, localModel: "supertonic-3" }, stt: current.stt })
+          return
+        }
         if (current.tts.engine === "local") updateVoice({ tts: { ...current.tts, engine: "model" }, stt: current.stt })
         return
       }
@@ -542,7 +563,10 @@ export function VoicePanel() {
             value={ttsValue}
             onSelect={(modelId) =>
               updateVoice({
-                tts: { ...tts, engine: (modelId === PROVIDER_ROW_ID ? "model" : "local") as VoiceTtsEngine },
+                tts:
+                  modelId === PROVIDER_ROW_ID
+                    ? { ...tts, engine: "model" as VoiceTtsEngine }
+                    : { ...tts, engine: "local" as VoiceTtsEngine, localModel: modelId as VoiceLocalTtsModel },
                 stt,
               })
             }
@@ -563,16 +587,41 @@ export function VoicePanel() {
         <SettingRow
           icon={AudioLines}
           title={t("voice.settings.tts.voiceTitle")}
-          description={t("voice.settings.tts.voiceHint")}
+          description={
+            ttsIsMagpie
+              ? t("voice.settings.tts.voiceHintMagpie")
+              : ttsIsOmnivoice
+                ? t("voice.settings.tts.voiceHintOmnivoice")
+                : t("voice.settings.tts.voiceHint")
+          }
         >
           <div className="flex items-center gap-1.5">
-            <SettingSelect<string>
-              value={tts.voice}
-              onChange={(next) => updateVoice({ tts: { ...tts, voice: next }, stt })}
-              options={VOICE_IDS.map((id) => ({ value: id, label: t(`voice.settings.tts.voice${id}`) }))}
-            />
+            {ttsIsMagpie ? (
+              <SettingSelect<string>
+                value={tts.magpieVoice}
+                onChange={(next) => updateVoice({ tts: { ...tts, magpieVoice: next as typeof tts.magpieVoice }, stt })}
+                options={MAGPIE_VOICES.map((name) => ({ value: name, label: name }))}
+              />
+            ) : ttsIsOmnivoice ? (
+              <SettingSelect<string>
+                value={tts.omnivoiceVoice}
+                onChange={(next) => updateVoice({ tts: { ...tts, omnivoiceVoice: next as typeof tts.omnivoiceVoice }, stt })}
+                options={OMNIVOICE_VOICES.map((id) => ({ value: id, label: t(`voice.settings.tts.omnivoiceVoice.${id}`) }))}
+              />
+            ) : (
+              <SettingSelect<string>
+                value={tts.voice}
+                onChange={(next) => updateVoice({ tts: { ...tts, voice: next }, stt })}
+                options={VOICE_IDS.map((id) => ({ value: id, label: t(`voice.settings.tts.voice${id}`) }))}
+              />
+            )}
             {/* Listen before choosing: the sample comes out through the same path as the reading. */}
-            <VoicePreviewButton voice={tts.voice} lang={tts.lang} speed={tts.speed} engine={tts.engine} />
+            <VoicePreviewButton
+              voice={ttsIsMagpie ? tts.magpieVoice : ttsIsOmnivoice ? tts.omnivoiceVoice : tts.voice}
+              lang={tts.lang}
+              speed={tts.speed}
+              engine={tts.engine}
+            />
           </div>
         </SettingRow>
 
@@ -591,7 +640,7 @@ export function VoicePanel() {
         <SettingRow
           icon={Gauge}
           title={t("voice.settings.tts.speedTitle")}
-          description={t("voice.settings.tts.speedHint")}
+          description={(ttsIsMagpie || ttsIsOmnivoice) && !ttsViaModel ? t("voice.settings.tts.speedHintMagpie") : t("voice.settings.tts.speedHint")}
         >
           <SettingSelect<string>
             value={String(tts.speed)}

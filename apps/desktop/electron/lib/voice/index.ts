@@ -10,13 +10,24 @@ import type {
 import type { VoiceStatusResponse } from "@shared/companion"
 import type { AppSettings } from "@shared/app-settings"
 import { getAppSettings, onAppSettingsChange } from "../app-settings"
+import { MAGPIE_MODEL_ID, OMNIVOICE_MODEL_ID } from "@shared/voice"
 import { VOICE_MODELS, TTS_MODEL_ID, modelInfo } from "./manifest"
 import { cancelDownload, isModelDownloaded, removeModel, startDownload } from "./download"
 import { onParakeetPreparePhaseChange } from "./models-store"
 import { speakWithModel } from "./model-tts"
 import { downloadedModelIds, voiceStatusSnapshot } from "./status"
 import { detectHardware } from "./hardware"
-import { shutdownTts, speak, ttsStatus } from "./tts"
+import { shutdownTts, speak, ttsStatus, warmTts } from "./tts"
+import { magpiePrepared, magpieSupportsLanguage, onMagpiePhaseChange, prepareMagpie, shutdownMagpie, speakMagpie, warmMagpie } from "./magpie"
+import {
+  omnivoicePrepared,
+  omnivoiceSupportsLanguage,
+  onOmnivoicePhaseChange,
+  prepareOmnivoice,
+  shutdownOmnivoice,
+  speakOmnivoice,
+  warmOmnivoice,
+} from "./omnivoice"
 import { shutdownWhisperServers } from "./whisper"
 import { pickSpeechLang } from "./lang-detect"
 import { currentMainLocale } from "../i18n"
@@ -99,6 +110,13 @@ async function emitStatusChanged(): Promise<void> {
   emit("voice:status-changed", await voiceStatusSnapshot())
 }
 
+/** The preparation step of a model: Magpie fetches its runtime, the STT models their own extras. */
+async function prepareModel(modelId: string): Promise<void> {
+  if (modelId === MAGPIE_MODEL_ID) return await prepareMagpie()
+  if (modelId === OMNIVOICE_MODEL_ID) return await prepareOmnivoice()
+  return await prepareSttModel(modelId)
+}
+
 /**
  * After the end of a download: announces the new state and, when the model is a
  * model that needs PREPARING (Parakeet's Silero VAD), prepares it right away — "downloaded" never ends up
@@ -114,7 +132,7 @@ async function afterDownload(modelId: string, progress: VoiceDownloadProgress): 
   // Cancellation arrives as `done` without an error: it only prepares what is complete.
   if (!(await isModelDownloaded(modelId))) return
   if (model.prepare) {
-    await prepareSttModel(modelId).catch(() => {
+    await prepareModel(modelId).catch(() => {
       // the failure is already recorded in the preparation phase (it shows up in the next status)
     })
     await emitStatusChanged()
@@ -284,7 +302,25 @@ async function synthesize(
       console.warn("[voice] model unavailable, falling back to the local engine:", err)
     }
   }
-  // `local` — the Supertonic engine, offline.
+  // `local` — an engine on this machine, offline. Magpie only when the user chose it, it is ready
+  // and it speaks the language; in any other case the Supertonic engine speaks.
+  const voiceSettings = getAppSettings().voice.tts
+  if (voiceSettings.localModel === MAGPIE_MODEL_ID && magpieSupportsLanguage(lang)) {
+    // A light check (files and marker on disk), not the whole status snapshot, on every sentence.
+    if (magpiePrepared() && (await isModelDownloaded(MAGPIE_MODEL_ID))) {
+      await speakMagpie(text, { ...request, voice: voiceSettings.magpieVoice }, emitChunk, signal)
+      return
+    }
+    console.warn("[voice] Magpie is not ready, using the Supertonic engine")
+  }
+  // TEMPORARY (internal testing): OmniVoice with its fixed voices, same rules as Magpie.
+  if (voiceSettings.localModel === OMNIVOICE_MODEL_ID && omnivoiceSupportsLanguage(lang)) {
+    if (omnivoicePrepared() && (await isModelDownloaded(OMNIVOICE_MODEL_ID))) {
+      await speakOmnivoice(text, { ...request, voice: voiceSettings.omnivoiceVoice }, emitChunk, signal)
+      return
+    }
+    console.warn("[voice] OmniVoice is not ready, using the Supertonic engine")
+  }
   await speak(text, request, emitChunk, signal)
 }
 
@@ -354,6 +390,12 @@ export function registerVoiceIpc(): void {
   onParakeetPreparePhaseChange(() => {
     void emitStatusChanged()
   })
+  onMagpiePhaseChange(() => {
+    void emitStatusChanged()
+  })
+  onOmnivoicePhaseChange(() => {
+    void emitStatusChanged()
+  })
 
   ipcMain.handle("voice:hardware", () => hardware())
 
@@ -401,7 +443,7 @@ export function registerVoiceIpc(): void {
       const model = modelInfo(modelId)
       if (model?.prepare) {
         try {
-          await prepareSttModel(modelId)
+          await prepareModel(modelId)
         } catch (err) {
           // The error died here (`.catch(() => {})`): the preparation failed in
           // silence and the "Prepare now" button seemed to do nothing. The notice
@@ -439,6 +481,8 @@ export function registerVoiceIpc(): void {
     // The engine keeps the ONNX files open in memory: deleting the TTS with it up
     // would leave the process reading files that no longer exist.
     if (modelId === TTS_MODEL_ID) shutdownTts()
+    if (modelId === MAGPIE_MODEL_ID) shutdownMagpie()
+    if (modelId === OMNIVOICE_MODEL_ID) shutdownOmnivoice()
     await removeModel(modelId)
     await emitStatusChanged()
   })
@@ -705,6 +749,21 @@ export async function voiceTtsStatus(): Promise<Awaited<ReturnType<typeof ttsSta
 /** Shuts the TTS engine down now (the idle shutdown is automatic). */
 export function shutdownVoice(): void {
   shutdownTts()
+  shutdownMagpie()
+  shutdownOmnivoice()
+}
+
+/**
+ * Brings up the local speech engine the user chose, ahead of the first sentence. Called while the
+ * agent is thinking: that is the quiet moment, because the speech-to-text model is not decoding
+ * then, so the engine does not compete with it for memory. Fire-and-forget, never throws, and a
+ * no-op when the speech goes through a provider or the chosen voice is not installed.
+ */
+export function warmSpeech(): void {
+  const { engine, localModel } = getAppSettings().voice.tts
+  if (engine === "model") return
+  const warm = localModel === MAGPIE_MODEL_ID ? warmMagpie : localModel === OMNIVOICE_MODEL_ID ? warmOmnivoice : warmTts
+  void warm().catch((err: unknown) => console.warn("[voice] warm-up failed:", err))
 }
 
 // ------------------------------------------------- audio files (tools)

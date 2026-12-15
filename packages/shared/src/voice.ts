@@ -26,6 +26,32 @@ export type VoiceEngineId = "parakeet" | "whisper"
  */
 export type VoiceTtsEngine = "model" | "local"
 
+/**
+ * Local speech models the user can pick when the audio priority is `local` (or when the model
+ * route is unavailable). Supertonic is the default; Magpie is the optional, more natural voice.
+ */
+export const VOICE_LOCAL_TTS_MODELS = ["supertonic-3", "magpie-tts", "omnivoice-tts"] as const
+export type VoiceLocalTtsModel = (typeof VOICE_LOCAL_TTS_MODELS)[number]
+
+/** Id of the Magpie TTS package in the model catalog (it is also its folder name). */
+export const MAGPIE_MODEL_ID: VoiceLocalTtsModel = "magpie-tts"
+
+/**
+ * The five speakers of Magpie TTS Multilingual. They are English speakers that the model makes
+ * speak the 12 languages; there is no voice cloning (the v2607 release removed it on purpose).
+ */
+export const MAGPIE_VOICES = ["Sofia", "Jason", "Aria", "Leo", "John"] as const
+export type MagpieVoice = (typeof MAGPIE_VOICES)[number]
+
+/**
+ * TEMPORARY (internal testing build): OmniVoice, with two fixed voices cloned from reference
+ * clips that ship with the test setup. Its weights are CC-BY-NC, so this must be removed before
+ * a public release; see `electron/lib/voice/omnivoice/constants.ts`.
+ */
+export const OMNIVOICE_MODEL_ID: VoiceLocalTtsModel = "omnivoice-tts"
+export const OMNIVOICE_VOICES = ["female", "male"] as const
+export type OmnivoiceVoice = (typeof OMNIVOICE_VOICES)[number]
+
 /** Nature of the model: synthesizes speech (tts) or transcribes audio (stt). */
 export type VoiceModelKind = "tts" | "stt"
 
@@ -184,6 +210,10 @@ export interface VoiceStatusSnapshot {
   engines: VoiceEngineStatus[]
   /** The TTS engine is REALLY usable: model present/valid + engine in the build. */
   ttsReady: boolean
+  /** The optional Magpie voice is usable: model files, runtime and a real test synthesis. */
+  magpieReady?: boolean
+  /** TEMPORARY: the OmniVoice test voice is usable (model files, runtime and reference clips). */
+  omnivoiceReady?: boolean
   /**
    * Speech route THROUGH THE MODEL (AI provider). It is the half of the audio
    * priority that does not depend on the disk: with no provider configured with speech, the
@@ -208,6 +238,12 @@ export interface VoiceTtsSettings {
   enabled: boolean
   /** Supertonic voice: M1–M5 (male) or F1–F5 (female). */
   voice: string
+  /** Local speech model that speaks when the local engine is used (see `VOICE_LOCAL_TTS_MODELS`). */
+  localModel: VoiceLocalTtsModel
+  /** Magpie speaker, used only when `localModel` is Magpie. */
+  magpieVoice: MagpieVoice
+  /** TEMPORARY: OmniVoice fixed voice, used only when `localModel` is OmniVoice. */
+  omnivoiceVoice: OmnivoiceVoice
   /** Language code (`pt`, `en`, …) or `na` (agnostic). */
   lang: string
   /** Speed factor, 0.5–2.0 (1 = natural). */
@@ -296,7 +332,7 @@ export interface VoiceSettings {
  * audio priority on the MODEL (falls back to the local engine when there is no route).
  */
 export const VOICE_DEFAULTS: VoiceSettings = {
-  tts: { enabled: true, voice: "F2", lang: "auto", speed: 1, engine: "model" },
+  tts: { enabled: true, voice: "F2", localModel: "supertonic-3", magpieVoice: "Sofia", omnivoiceVoice: "female", lang: "auto", speed: 1, engine: "model" },
   stt: { enabled: true, engine: "parakeet", modelId: null, language: "auto", live: true, threads: 4, preload: true, memory: "auto", micDeviceId: null },
   call: { enabled: true, silenceMs: 1300, engine: "realtime", bargeIn: true, interruptSensitivity: "normal", smartTurn: false, noiseSuppressor: "off" },
 }
