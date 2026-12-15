@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Calculator, Command, PanelBottom, Sparkles, Eye, Monitor, Search, Shield, Volume2, Zap } from "lucide-react"
+import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Calculator, Command, Cpu, PanelBottom, Sparkles, Eye, Monitor, Search, Shield, Volume2, Zap } from "lucide-react"
 import { modelSupportsVision, type PermissionMode } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlayPosition, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
@@ -33,12 +33,12 @@ export function OverlayPanel() {
   const setVisionModel = useProviderStore((s) => s.setVisionModel)
   const openSettings = useSettingsUi((s) => s.openSettings)
   const [status, setStatus] = useState<{ shortcut: string; ok: boolean; error?: string } | null>(null)
-  const [routerModel, setRouterModel] = useState<{ installed: boolean; hosted: boolean; bytes: number } | null>(null)
+  const [routerModel, setRouterModel] = useState<Awaited<ReturnType<typeof overlayApi.routerModel>> | null>(null)
   const [routerDownload, setRouterDownload] = useState<"idle" | "busy" | "error">("idle")
 
   useEffect(() => {
-    if (overlay.router) void overlayApi.routerModel().then(setRouterModel)
-  }, [overlay.router, routerDownload])
+    void overlayApi.routerModel().then(setRouterModel)
+  }, [routerDownload])
 
   useEffect(() => {
     void overlayApi.status().then(setStatus)
@@ -190,18 +190,29 @@ export function OverlayPanel() {
             label={t("overlaySettings.router.title")}
           />
         </SettingRow>
-        {overlay.router && routerModel && !routerModel.installed && (
-          <SettingNotice>
-            <span>
+        {routerModel && routerModel.source !== "missing" && (
+          <SettingRow
+            icon={Cpu}
+            title={t("overlaySettings.router.model.title")}
+            description={t(`overlaySettings.router.model.${routerModel.source}`, {
+              size: Math.round(routerModel.bytes / 1_000_000),
+              dir: routerModel.dir,
+            })}
+          />
+        )}
+        {routerModel && routerModel.source === "missing" && (
+          <SettingNotice tone={overlay.router ? "warning" : "info"}>
+            <p className="font-medium">{t("overlaySettings.router.missing.title")}</p>
+            <p>
               {routerModel.hosted
-                ? t("overlaySettings.router.consent", { size: Math.round(routerModel.bytes / 1_000_000) })
-                : t("overlaySettings.router.notPublished")}
-            </span>
+                ? t("overlaySettings.router.consent", { size: Math.round(routerModel.downloadBytes / 1_000_000) })
+                : t("overlaySettings.router.missing.unavailable")}
+            </p>
             {routerModel.hosted && (
               <Button
                 size="sm"
                 variant="outline"
-                className="ml-2"
+                className="mt-2"
                 disabled={routerDownload === "busy"}
                 onClick={() => {
                   setRouterDownload("busy")

@@ -15,11 +15,11 @@ export interface BundleManifest {
 }
 export function sha256File(file: string): Promise<string>
 export function checkFile(file: string, spec: { bytes: number; sha256: string }): Promise<{ ok: boolean; reason?: string }>
-export function resolveSource(sourceConfig: { source?: string | null } | null | undefined, env?: NodeJS.ProcessEnv): string | null
+export function resolveSource(sourceConfig: { source?: string | null } | null | undefined, env?: Record<string, string | undefined>): string | null
 export function bundleRouterModel(options: {
   manifest: BundleManifest
   sourceConfig: { source?: string | null } | null
-  env?: NodeJS.ProcessEnv
+  env?: Record<string, string | undefined>
   dest: string
   soft?: boolean
   fetchImpl?: typeof fetch

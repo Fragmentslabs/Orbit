@@ -4,7 +4,7 @@ import { isDeniedApp, isDeniedQuery } from '../../computer/safety'
 import { tNow } from '../../i18n'
 import { MacAppCatalog, MacSystemActions } from './adapters/macos'
 import type { ResultLine } from './application/route-utterance'
-import { ROUTER_DOWNLOAD_BYTES, ROUTER_MANIFEST, downloadRouterModel, routerModelDir, routerModelInstalled } from './model/router-model'
+import { ROUTER_DOWNLOAD_BYTES, ROUTER_MANIFEST, downloadRouterModel, resolveRouterModel, type RouterModelSource } from './model/router-model'
 import { OverlayRouterService } from './service'
 
 /** One line for the panel, in the app's language. */
@@ -30,7 +30,10 @@ export function overlayRouter(): OverlayRouterService {
   if (!service) {
     service = new OverlayRouterService({
       settings: () => getAppSettings().overlay,
-      modelDir: () => (routerModelInstalled(app.getPath('userData')) ? routerModelDir(app.getPath('userData')) : null),
+      modelDir: () => {
+        const found = currentRouterModel()
+        return found.source === 'missing' ? null : found.dir
+      },
       model: ROUTER_MANIFEST,
       // macOS first. Windows and Linux plug in here: an AppCatalog (Start menu / desktop entries) and
       // SystemActions (Core Audio / pactl); until then the router never handles anything there.
@@ -44,9 +47,27 @@ export function overlayRouter(): OverlayRouterService {
   return service
 }
 
-/** What Preferences shows about the model: on disk, downloadable at all, and how big the download is. */
-export function routerModelStatus(): { installed: boolean; hosted: boolean; bytes: number } {
-  return { installed: routerModelInstalled(app.getPath('userData')), hosted: ROUTER_MANIFEST.hosted, bytes: ROUTER_DOWNLOAD_BYTES }
+function currentRouterModel() {
+  return resolveRouterModel({ userDataDir: app.getPath('userData'), resourcesPath: app.isPackaged ? process.resourcesPath : null })
+}
+
+export interface RouterModelStatus {
+  /** Where the model in use comes from; `missing` when none is found. */
+  source: RouterModelSource
+  /** The folder in use (or where a download would go when missing). */
+  dir: string
+  /** Size on disk, 0 when missing. */
+  bytes: number
+  /** A download source is configured in this build. */
+  hosted: boolean
+  /** Size of the download, for the consent text. */
+  downloadBytes: number
+}
+
+/** What Preferences shows about the model: where it is, how big, and whether it can be downloaded. */
+export function routerModelStatus(): RouterModelStatus {
+  const found = currentRouterModel()
+  return { source: found.source, dir: found.dir, bytes: found.bytes, hosted: ROUTER_MANIFEST.hosted, downloadBytes: ROUTER_DOWNLOAD_BYTES }
 }
 
 /** Runs only on the person's click in Preferences (the consent text names the size). */
