@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { getAppSettings } from '../../app-settings'
 import { isDeniedApp, isDeniedQuery } from '../../computer/safety'
 import { tNow } from '../../i18n'
-import { MacAppCatalog, MacSystemActions } from './adapters/macos'
+import { createPlatformAdapters } from './adapters/platform'
 import type { ResultLine } from './application/route-utterance'
 import { ROUTER_DOWNLOAD_BYTES, ROUTER_MANIFEST, downloadRouterModel, resolveRouterModel, type RouterModelSource } from './model/router-model'
 import { OverlayRouterService } from './service'
@@ -41,9 +41,8 @@ export function overlayRouter(): OverlayRouterService {
         return found.source === 'missing' ? null : found.dir
       },
       model: ROUTER_MANIFEST,
-      // macOS first. Windows and Linux plug in here: an AppCatalog (Start menu / desktop entries) and
-      // SystemActions (Core Audio / pactl); until then the router never handles anything there.
-      platform: process.platform === 'darwin' ? { catalog: new MacAppCatalog(), actions: new MacSystemActions() } : null,
+      // macOS is the verified one; Windows and Linux adapters exist but were only tested against fakes.
+      platform: createPlatformAdapters(process.platform),
       isDenied: (target) => ('query' in target ? isDeniedQuery(target.query) : isDeniedApp(target)),
       format: formatResultLine,
       log: (message) => console.warn(message),

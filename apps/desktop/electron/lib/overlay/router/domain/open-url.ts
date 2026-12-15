@@ -37,6 +37,7 @@ function strip(text: string): { rest: string; verbal: boolean } {
  */
 export function validateWebUrl(candidate: string): string | null {
   const raw = candidate.trim()
+  // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
   if (!raw || raw.length > MAX_URL_CHARS || /[\s\u0000-\u001f\u007f<>"'`\\^{|}]/.test(raw)) return null
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(raw)
   // "github.com:8080" has no scheme; "javascript:alert(1)" and "file:///x" do and are refused.

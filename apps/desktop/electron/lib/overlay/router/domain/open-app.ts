@@ -8,6 +8,8 @@ export interface InstalledApp {
   readonly bundleId: string | null
   /** Where it lives, handed back to the opener untouched. */
   readonly path: string
+  /** Other names people use for it (a Linux GenericName, the unlocalized name). Matched like the name. */
+  readonly aliases?: readonly string[]
 }
 
 export type AppMatch =
@@ -87,6 +89,10 @@ export class AppIndex {
       if (!name) continue
       this.forms.push({ form: name, app, alias: false })
       for (const alias of ALIASES[name] ?? []) this.forms.push({ form: alias, app, alias: true })
+      for (const own of app.aliases ?? []) {
+        const form = normalize(own)
+        if (form && form !== name) this.forms.push({ form, app, alias: true })
+      }
     }
   }
 

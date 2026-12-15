@@ -152,8 +152,7 @@ describe('routeUtterance', () => {
     it('prefers an installed app that has the same name as a site', async () => {
       const apps = [app('YouTube')]
       const { deps, actions } = setup({ 'abre o youtube': url })
-      deps.catalog = new FakeCatalog(apps)
-      expect(await routeUtterance('abre o youtube', deps)).toMatchObject({ handled: true, line: { kind: 'opened', app: 'YouTube' } })
+      expect(await routeUtterance('abre o youtube', { ...deps, catalog: new FakeCatalog(apps) })).toMatchObject({ handled: true, line: { kind: 'opened', app: 'YouTube' } })
       expect(actions.calls).toEqual(['open:YouTube'])
     })
 

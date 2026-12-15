@@ -4,6 +4,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MAC_TRANSPORT, MacAppCatalog, MacSystemActions, parseVolumeReading } from './macos'
 import type { Exec } from './exec'
+import { describeSystemActionsConformance } from '../testing/system-actions-conformance'
 
 describe('parseVolumeReading', () => {
   it('reads level and mute, tolerating the space AppleScript puts after the comma', () => {
@@ -94,4 +95,39 @@ describe('MacSystemActions.controlMedia', () => {
     const contested = fakeMac({ running: ['Spotify', 'Music'], playing: ['Spotify', 'Music'] })
     expect(await contested.actions.controlMedia('pause')).toBeNull()
   })
+})
+
+describeSystemActionsConformance('macOS (fake system)', ({ player }) => {
+  const calls: Call[] = []
+  let transport = 0
+  let level = 50
+  let muted = false
+  const exec: Exec = async (file, args) => {
+    calls.push({ file, args })
+    if (file === 'pgrep') {
+      if (player && args[1] === player) return { stdout: '1\n' }
+      throw Object.assign(new Error('no match'), { code: 1 })
+    }
+    if (file === 'osascript') {
+      const script = String(args[1])
+      if (/^tell application "\w+" to (play|pause|next track|previous track)$/.test(script)) {
+        transport++
+        return { stdout: '' }
+      }
+      const set = /set volume output volume (\d+)/.exec(script)
+      if (set) {
+        level = Number(set[1])
+        if (/without output muted/.test(script)) muted = false
+      }
+      if (/set volume with output muted/.test(script)) muted = true
+      const change = /\+ \((-?\d+)\)/.exec(script)
+      if (change) {
+        level = Math.min(100, Math.max(0, level + Number(change[1])))
+        if (level > 0) muted = false
+      }
+      return { stdout: `${level},${muted}\n` }
+    }
+    return { stdout: '' }
+  }
+  return { actions: new MacSystemActions(exec), started: () => calls, transportSent: () => transport, allowedExecutables: ['open', 'osascript', 'pgrep', 'mdls'] }
 })

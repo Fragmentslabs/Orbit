@@ -6,6 +6,7 @@ import type { MediaAction } from '../domain/media'
 import type { InstalledApp } from '../domain/open-app'
 import type { AppCatalog, MediaResult, SystemActions, VolumeState } from '../ports/system-actions'
 import { assertHttpUrl, defaultExec, type Exec } from './exec'
+import { parseVolumeReading } from './volume-reading'
 
 
 /** Where macOS keeps applications; one level of subfolders is read too (Utilities, vendor folders). */
@@ -57,12 +58,7 @@ async function bundleIds(paths: string[], exec: Exec): Promise<(string | null)[]
   }
 }
 
-/** What the script prints after acting: "<level>,<muted>". AppleScript may put a space after the comma. */
-export function parseVolumeReading(output: string): VolumeState {
-  const [level, muted] = output.trim().split(',').map((part) => part.trim())
-  const n = Number(level)
-  return { level: Number.isFinite(n) ? clampVolume(n) : 0, muted: muted === 'true' }
-}
+export { parseVolumeReading }
 
 const READ_BACK = 'set s to get volume settings\nreturn ((output volume of s) as string) & "," & ((output muted of s) as string)'
 
