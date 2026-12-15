@@ -1,0 +1,16 @@
+{
+  "name": "orbit-wakeword-poc",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Isolated PoC: local wake word 'Orbit' (pt-BR and English) for the Overlay 2.0 stand-by mode",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "download": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/download-models.ts",
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test test/*.test.ts"
+  },
+  "dependencies": {
+    "onnxruntime-node": "1.30.0",
+    "sherpa-onnx-node": "1.13.8"
+  }
+}
