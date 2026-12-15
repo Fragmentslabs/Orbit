@@ -12,6 +12,7 @@ export const SETTINGS_TAB_LABEL_KEY: Record<SettingsTab, string> = {
   providers: "settings.tabs.providers.label",
   autonomy: "settings.tabs.autonomy.label",
   "mcp-skills": "settings.tabs.mcp-skills.label",
+  storage: "settings.tabs.storage.label",
   data: "settings.tabs.data.label",
   howto: "settings.tabs.howto.label",
   appearance: "settings.tabs.appearance.label",

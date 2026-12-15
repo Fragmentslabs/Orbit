@@ -61,6 +61,10 @@
         "label": "System",
         "description": "Operating system integrations."
       },
+      "storage": {
+        "label": "Storage",
+        "description": "See what Orbit keeps on disk and free up space."
+      },
       "data": {
         "label": "Data",
         "description": "Export and import your data."
@@ -2423,6 +2427,103 @@
       "label": "Icon and text",
       "icon": "Icon only",
       "hint": "On narrow windows the bar switches to icons automatically."
+    }
+  },
+  "storage": {
+    "loadError": "Could not measure storage: {{message}}",
+    "measuring": "Measuring…",
+    "reveal": "Show in folder",
+    "remove": "Remove",
+    "clear": "Clear",
+    "freed": "{{size}} freed.",
+    "removeFailed": "{{count}} item(s) could not be removed: {{message}}",
+    "usage": {
+      "title": "Disk usage"
+    },
+    "category": {
+      "worktrees": "Worktrees",
+      "models": "Downloaded models",
+      "media": "Media",
+      "fragments": "Fragments",
+      "cache": "Cache",
+      "snapshots": "Snapshots",
+      "chats": "Chats"
+    },
+    "worktrees": {
+      "title": "Worktrees",
+      "description": "Working copies Orbit created for chats. Each one holds a full checkout and its dependencies.",
+      "empty": "No chat worktrees on disk.",
+      "clean": "nothing to lose",
+      "unsaved": "{{changes}} uncommitted file(s), {{ahead}} unmerged commit(s)",
+      "orphan": "Folder git no longer knows",
+      "removeClean": "Remove the {{count}} without pending work ({{size}})",
+      "summary": "Working copies Orbit made for chats."
+    },
+    "cache": {
+      "title": "Cache",
+      "description": "Rebuilt by Orbit when needed. Clearing it loses no data.",
+      "chromium": "Interface cache",
+      "chromiumHint": "Pages, scripts and shaders kept by the app window.",
+      "documents": "Extracted documents",
+      "documentsHint": "Text and pages read from PDFs, spreadsheets and documents.",
+      "summary": "Rebuilt by Orbit when needed.",
+      "webImages": "Web images",
+      "webImagesHint": "Copies of images shown in chats, fetched again when needed.",
+      "phoneVideo": "Phone-ready videos",
+      "phoneVideoHint": "H.264 copies made so videos play on the phone; rebuilt on demand."
+    },
+    "confirm": {
+      "title": "Remove {{count}} item(s)?",
+      "body": "This frees {{size}} and cannot be undone.",
+      "unsaved": "It holds {{changes}} uncommitted file(s) and {{ahead}} commit(s) not merged anywhere else, which will be lost."
+    },
+    "back": "Back",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items",
+    "empty": "Nothing here.",
+    "showMore": "Show {{count}} more",
+    "selectSafe": "Select without pending work",
+    "clearSelection": "Deselect",
+    "removeSelected": "Remove {{count}} selected ({{size}})",
+    "group": {
+      "image": "Image models",
+      "engine": "Image engine",
+      "voice": "Voice models",
+      "embeddings": "Embeddings",
+      "video": "Videos",
+      "audio": "Audio",
+      "artifact": "Artifacts",
+      "document": "Documents",
+      "motion": "Motion",
+      "design": "Design",
+      "slides": "Slides",
+      "active": "Projects still on disk",
+      "orphan": "Projects that no longer exist",
+      "archived": "Archived",
+      "chat": "Chats",
+      "code": "Code mode",
+      "orchestra": "Orchestra"
+    },
+    "models": {
+      "summary": "Image, voice and embedding models.",
+      "description": "Models downloaded to this computer. They download again when needed, so removing one only costs bandwidth."
+    },
+    "media": {
+      "summary": "Images, audio, videos and pieces from the gallery.",
+      "description": "Everything in the gallery. A chat that showed a removed file will show it as missing."
+    },
+    "fragments": {
+      "summary": "Live screens built by Orbit, each with its code and data.",
+      "description": "Each fragment counts as one item: its code, history and data go together. Removing one deletes it for good."
+    },
+    "orphan": "Its project is gone",
+    "snapshots": {
+      "summary": "Per-turn history that lets you revert a message.",
+      "description": "Orbit saves the state of a project before each turn so it can revert a message and show what changed. Removing a history never touches the project, but you lose reverting those past turns."
+    },
+    "chats": {
+      "summary": "Conversations and their messages.",
+      "description": "Sizes cover the conversation itself. Deleting a chat goes through the app, so its media, folder link and worktree are handled the same way as deleting it from the sidebar."
     }
   },
   "data": {

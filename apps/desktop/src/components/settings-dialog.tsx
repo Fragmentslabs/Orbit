@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppWindow, Bell, BookOpen, Database, Globe, KeyRound, Monitor, Palette, Settings2, Shield, Volume2, Info } from "lucide-react"
+import { AppWindow, Bell, BookOpen, Database, Globe, HardDrive, KeyRound, Monitor, Palette, Settings2, Shield, Volume2, Info } from "lucide-react"
 import { isComputerPlatform } from "@shared/computer"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { PreferencesPanel } from "@/src/components/preferences-panel"
+import { StoragePanel } from "@/src/components/storage-panel"
 import { DataPanel } from "@/src/components/data-panel"
 import { HowToPanel } from "@/src/components/how-to-panel"
 import { AppearancePanel } from "@/src/components/appearance-panel"
@@ -47,6 +48,7 @@ function useTabs(): TabDef[] {
     // Overlay: the global shortcut panel (⇧⌘space). It sits next to voice because
     // "open in call mode" depends on it.
     { id: "overlay", label: t(SETTINGS_TAB_LABEL_KEY.overlay), icon: AppWindow, description: t("overlaySettings.description") },
+    { id: "storage", label: t(SETTINGS_TAB_LABEL_KEY.storage), icon: HardDrive, description: t("settings.tabs.storage.description") },
     { id: "data", label: t(SETTINGS_TAB_LABEL_KEY.data), icon: Database, description: t("settings.tabs.data.description") },
     // System only has the Explorer's "Open with Orbit", which is exclusive to
     // Windows: on macOS/Linux the tab does not even appear (see the filter below).
@@ -148,7 +150,7 @@ export function SettingsDialog({ open, onOpenChange, initialTab = "providers" }:
               </div>
             </div>
             <div className="h-[520px] min-w-0">
-              {active.id === "providers" ? <ProvidersScreen searchInputRef={providerSearchRef} /> : active.id === "autonomy" ? <PreferencesPanel /> : active.id === "appearance" ? <AppearancePanel /> : active.id === "notifications" ? <NotificationsPanel /> : active.id === "voice" ? <VoicePanel /> : active.id === "system" ? <SystemPanel /> : active.id === "browser" ? <BrowserPanel /> : active.id === "computer" ? <ComputerPanel /> : active.id === "overlay" ? <OverlayPanel /> : active.id === "howto" ? <HowToPanel /> : active.id === "about" ? <AboutPanel /> : <DataPanel />}
+              {active.id === "providers" ? <ProvidersScreen searchInputRef={providerSearchRef} /> : active.id === "autonomy" ? <PreferencesPanel /> : active.id === "appearance" ? <AppearancePanel /> : active.id === "notifications" ? <NotificationsPanel /> : active.id === "voice" ? <VoicePanel /> : active.id === "storage" ? <StoragePanel /> : active.id === "system" ? <SystemPanel /> : active.id === "browser" ? <BrowserPanel /> : active.id === "computer" ? <ComputerPanel /> : active.id === "overlay" ? <OverlayPanel /> : active.id === "howto" ? <HowToPanel /> : active.id === "about" ? <AboutPanel /> : <DataPanel />}
             </div>
           </div>
         </div>

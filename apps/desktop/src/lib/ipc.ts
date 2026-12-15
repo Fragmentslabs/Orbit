@@ -31,6 +31,7 @@ import { AGENT_CHANNELS, type AgentDefinition, type AgentGenerationResult, type 
 import { ARTIFACT_CHATS_CHANNELS, type ArtifactChats, type ArtifactChatsEvent, type ArtifactRef } from "@shared/artifacts"
 import type { ComputerActivity, ComputerEvent, ComputerInstallResult, ComputerShot, ComputerStatus, ComputerTestResult } from "@shared/computer"
 import type { AppPreferences, ChatModeKey, MessageQueueOp, MessageQueueSnapshot, ModelReasoningPref, ReasoningPrefsMap, SessionModeOverrides, SessionPrefsSnapshot, SessionStateResponse, WorkerConfigSnapshot } from "@shared/companion"
+import type { StorageCategoryId, StorageListing, StorageRemoveResult } from "@shared/storage-usage"
 import type { CreateWorktreeResult, WorktreeList, ValidateWorktreesFolder } from "@shared/worktrees"
 import type { McpConfig, McpGenerationResult, McpServerStatus } from "@shared/mcp"
 import type { PeerGrants, PeersEvent, PeersSnapshot, RemoteFileContent, RemoteFileTree, RemoteSendExtras } from "@shared/peers"
@@ -712,6 +713,14 @@ export const panelApi = {
     const wrapper = window.ipcRenderer.on("panel:event", (event) => listener(event as PanelEvent))
     return () => window.ipcRenderer.off("panel:event", wrapper)
   },
+}
+
+/** Settings → Storage: sizes and clearing, by category. */
+export const storageUsageApi = {
+  list: (category: StorageCategoryId) =>
+    window.ipcRenderer.invoke("storage-usage:list", category) as Promise<StorageListing>,
+  remove: (category: StorageCategoryId, ids: string[]) =>
+    window.ipcRenderer.invoke("storage-usage:remove", category, ids) as Promise<StorageRemoveResult>,
 }
 
 /** Worktrees in the chats: the header selector and the sidebar. */

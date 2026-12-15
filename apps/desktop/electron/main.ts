@@ -57,6 +57,7 @@ import {
 } from './lib/slides/slides-store'
 import { reopenSlides } from './lib/slides/slides-open'
 import { isRemoteSessionId } from '@shared/peers'
+import type { StorageCategoryId } from '@shared/storage-usage'
 import { DESIGN_REMOTE_MAX_ASSET_BYTES, type PresenceElement } from '@shared/design-remote'
 import {
   isRemotePiece,
@@ -267,6 +268,7 @@ import { pruneMediaJournals } from './lib/session/media-journal'
 import * as pipeline from './lib/pipeline'
 import { createChatWorktree, listWorktrees, removeChatWorktree, validateWorktreesFolder } from './lib/worktrees/service'
 import { folderInMainRepository } from './lib/worktrees/main'
+import { listStorage, removeFromStorage } from './lib/storage-usage'
 import * as routines from './lib/routines'
 import { removeLegacyBackgroundAgent } from './lib/routines/legacy-agent'
 import { approveScript, removeScript, testScript } from './lib/routines/scripts/manage'
@@ -1468,6 +1470,12 @@ app.whenReady().then(async () => {
   )
   ipcMain.handle('worktree:main', (_event, folder: string) => folderInMainRepository(folder))
   ipcMain.handle('worktree:validateFolder', (_event, folder: string) => validateWorktreesFolder(folder))
+
+  // Settings → Storage: what Orbit keeps on disk, and clearing it.
+  ipcMain.handle('storage-usage:list', (_event, category: StorageCategoryId) => listStorage(category))
+  ipcMain.handle('storage-usage:remove', (_event, category: StorageCategoryId, ids: string[]) =>
+    removeFromStorage(category, ids),
+  )
 
   // Product sounds (app entrance, notifications)
   ipcMain.handle('sound:play', (_event, name: string) => playSound(name))

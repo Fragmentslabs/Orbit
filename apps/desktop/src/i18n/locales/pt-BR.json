@@ -61,6 +61,10 @@
         "label": "Sistema",
         "description": "Integrações com o sistema operacional."
       },
+      "storage": {
+        "label": "Armazenamento",
+        "description": "Veja o que o Orbit guarda no disco e libere espaço."
+      },
       "data": {
         "label": "Dados",
         "description": "Exportar e importar seus dados."
@@ -2449,6 +2453,103 @@
       "label": "Ícone e texto",
       "icon": "Só ícone",
       "hint": "Em janelas estreitas a barra muda para só ícones automaticamente."
+    }
+  },
+  "storage": {
+    "loadError": "Não foi possível medir o armazenamento: {{message}}",
+    "measuring": "Medindo…",
+    "reveal": "Mostrar na pasta",
+    "remove": "Remover",
+    "clear": "Limpar",
+    "freed": "{{size}} liberados.",
+    "removeFailed": "{{count}} item(ns) não puderam ser removidos: {{message}}",
+    "usage": {
+      "title": "Uso do disco"
+    },
+    "category": {
+      "worktrees": "Worktrees",
+      "models": "Modelos baixados",
+      "media": "Mídias",
+      "fragments": "Fragmentos",
+      "cache": "Cache",
+      "snapshots": "Snapshots",
+      "chats": "Chats"
+    },
+    "worktrees": {
+      "title": "Worktrees",
+      "description": "Cópias de trabalho que o Orbit criou para os chats. Cada uma guarda um checkout completo e as dependências.",
+      "empty": "Nenhuma worktree de chat no disco.",
+      "clean": "nada a perder",
+      "unsaved": "{{changes}} arquivo(s) sem commit, {{ahead}} commit(s) sem merge",
+      "orphan": "Pasta que o git não conhece mais",
+      "removeClean": "Remover as {{count}} sem trabalho pendente ({{size}})",
+      "summary": "Cópias de trabalho que o Orbit criou para os chats."
+    },
+    "cache": {
+      "title": "Cache",
+      "description": "O Orbit recria quando precisa. Limpar não perde nenhum dado.",
+      "chromium": "Cache da interface",
+      "chromiumHint": "Páginas, scripts e shaders guardados pela janela do app.",
+      "documents": "Documentos extraídos",
+      "documentsHint": "Texto e páginas lidos de PDFs, planilhas e documentos.",
+      "summary": "O Orbit recria quando precisa.",
+      "webImages": "Imagens da web",
+      "webImagesHint": "Cópias de imagens mostradas nos chats, buscadas de novo quando preciso.",
+      "phoneVideo": "Vídeos para o celular",
+      "phoneVideoHint": "Cópias H.264 para o vídeo tocar no celular; recriadas sob demanda."
+    },
+    "confirm": {
+      "title": "Remover {{count}} item(ns)?",
+      "body": "Isso libera {{size}} e não pode ser desfeito.",
+      "unsaved": "Há {{changes}} arquivo(s) sem commit e {{ahead}} commit(s) sem merge em outro lugar, que serão perdidos."
+    },
+    "back": "Voltar",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} itens",
+    "empty": "Nada por aqui.",
+    "showMore": "Mostrar mais {{count}}",
+    "selectSafe": "Selecionar sem trabalho pendente",
+    "clearSelection": "Desmarcar",
+    "removeSelected": "Remover {{count}} selecionado(s) ({{size}})",
+    "group": {
+      "image": "Modelos de imagem",
+      "engine": "Motor de imagem",
+      "voice": "Modelos de voz",
+      "embeddings": "Embeddings",
+      "video": "Vídeos",
+      "audio": "Áudios",
+      "artifact": "Artefatos",
+      "document": "Documentos",
+      "motion": "Motion",
+      "design": "Design",
+      "slides": "Slides",
+      "active": "Projetos ainda no disco",
+      "orphan": "Projetos que não existem mais",
+      "archived": "Arquivados",
+      "chat": "Chats",
+      "code": "Modo código",
+      "orchestra": "Orquestra"
+    },
+    "models": {
+      "summary": "Modelos de imagem, voz e embeddings.",
+      "description": "Modelos baixados neste computador. Baixam de novo quando preciso, então remover só custa banda."
+    },
+    "media": {
+      "summary": "Imagens, áudios, vídeos e peças da galeria.",
+      "description": "Tudo o que está na galeria. Um chat que mostrava um arquivo removido vai mostrá-lo como ausente."
+    },
+    "fragments": {
+      "summary": "Telas ao vivo feitas pelo Orbit, cada uma com código e dados.",
+      "description": "Cada fragmento conta como um item só: código, histórico e dados vão juntos. Remover apaga de vez."
+    },
+    "orphan": "O projeto não existe mais",
+    "snapshots": {
+      "summary": "Histórico por turno que permite reverter uma mensagem.",
+      "description": "O Orbit guarda o estado do projeto antes de cada turno para reverter uma mensagem e mostrar o que mudou. Remover um histórico nunca mexe no projeto, mas você perde a opção de reverter aqueles turnos antigos."
+    },
+    "chats": {
+      "summary": "Conversas e suas mensagens.",
+      "description": "Os tamanhos cobrem a conversa em si. Excluir um chat passa pelo app, então a mídia, o vínculo com a pasta e a worktree são tratados como ao excluir pela barra lateral."
     }
   },
   "data": {

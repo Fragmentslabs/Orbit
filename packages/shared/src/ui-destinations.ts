@@ -28,6 +28,7 @@ export type SettingsTab =
   | "autonomy"
   | "mcp-skills"
   | "data"
+  | "storage"
   | "howto"
   | "appearance"
   | "notifications"
@@ -174,6 +175,11 @@ export const UI_DESTINATIONS: readonly UiDestination[] = [
     desktop: "system",
     desktopPlatforms: ["win32"],
     keywords: ["sistema", "system", "abrir com orbit", "explorer", "integração com o sistema"],
+  },
+  {
+    id: "storage",
+    desktop: "storage",
+    keywords: ["armazenamento", "storage", "espaço em disco", "disk space", "limpar cache", "clear cache", "worktrees", "liberar espaço", "free up space"],
   },
   {
     id: "data",

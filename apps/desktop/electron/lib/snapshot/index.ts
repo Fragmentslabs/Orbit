@@ -1,11 +1,11 @@
 import { execFile, spawn } from 'node:child_process'
-import crypto from 'node:crypto'
 import { accessSync, constants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { app } from 'electron'
 import { perfSpan } from '../perf'
+import { snapshotKey } from './key'
 
 /**
  * Filesystem snapshot engine per message (opencode style): an auxiliary git
@@ -119,8 +119,7 @@ const GC_INTERVAL = 60 * 60 * 1000 // 1h
 const lastGc = new Map<string, number>()
 
 function gitDirFor(directory: string): string {
-  const hash = crypto.createHash('sha1').update(path.resolve(directory)).digest('hex').slice(0, 16)
-  return path.join(app.getPath('userData'), 'snapshots', hash)
+  return path.join(app.getPath('userData'), 'snapshots', snapshotKey(directory))
 }
 
 /**
