@@ -1105,8 +1105,9 @@ export interface ChatMessage {
    *  person). Absent = the user typed it in the worker's chat — that is how the
    *  orchestrator tells that you stepped into a worker and gave it a command.
    *  "subchat" = the result of a subchat that woke its parent up (subchat-wake.ts).
-   *  "computer" = the report of a computer task that ran in the background (computer/task-wake.ts). */
-  origin?: "orchestrator" | "subchat" | "computer"
+   *  "computer" = the report of a computer task that ran in the background (computer/task-wake.ts).
+   *  "background" = the outcome of a background task (shell command or tool call, see background/). */
+  origin?: "orchestrator" | "subchat" | "computer" | "background"
 }
 
 export interface ModelVariant {
@@ -1716,7 +1717,7 @@ export interface SendMessageInput {
   /** The user message of this turn was not typed by the person: a subchat finished and
    *  woke its parent up with its result (see subchat-wake.ts), or a computer task that kept running
    *  after the turn that started it reported back (see computer/task-wake.ts). */
-  messageOrigin?: "subchat" | "computer"
+  messageOrigin?: "subchat" | "computer" | "background"
   /** Session of the orchestrator that created this worker (filled by the main process) */
   parentSessionId?: string
   /** Short title of the worker task, for origin badges (filled by the main process) */
@@ -1728,6 +1729,28 @@ export interface SendMessageInput {
    * by default. The model may still follow the language of the user's own message
    * when it clearly differs from this (see IDENTITY in prompts.ts). */
   language?: string
+}
+
+/** In the message that wakes a conversation after a background task, what follows this is a note for the model only. */
+export const BACKGROUND_NOTE_MARKER = "\n\n---\n"
+
+/** Where a background task is in its life. `interrupted` = the app closed while it ran. */
+export type BackgroundTaskState = "running" | "done" | "failed" | "cancelled" | "interrupted"
+
+/** What the chat shows about one background task (the work itself never leaves the main process). */
+export interface BackgroundTaskInfo {
+  id: string
+  sessionId: string
+  title: string
+  /** What runs: a shell command, a tool call, or a tool call that outlived its time limit. */
+  kind: "shell" | "tool" | "adopted"
+  /** The command line, or the tool's name — shown as a hint under the title. */
+  label: string
+  state: BackgroundTaskState
+  startedAt: number
+  endedAt?: number
+  /** Why it failed, in the words of whatever failed. */
+  error?: string
 }
 
 export type ChatEvent =
@@ -1820,6 +1843,8 @@ export type ChatEvent =
   | { type: "folders"; folders: FolderInfo[] }
   /** Click on a native notification — the renderer opens the corresponding session */
   | { type: "notifications:open"; sessionId: string }
+  /** Full list of the background tasks of a conversation (running ones and the recent ended ones) */
+  | { type: "background"; sessionId: string; tasks: BackgroundTaskInfo[] }
 
 /** Modalities supported by a model (models.dev): text, image, audio, video, pdf */
 export interface ModelModalities {

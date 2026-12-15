@@ -45,6 +45,8 @@ import { createSubagentTool } from './orchestration'
 import { createPanelBrowserTools } from './panel-browser'
 import { createQuestionTool } from './question'
 import { createBackgroundTools } from './background'
+import { createBackgroundRunTools } from './background-run'
+import { mayAutoBackground, withAutoBackground } from './auto-background'
 import { createBashTool } from './shell'
 import { createTodoTool } from './todo'
 import { createSessionContextTool } from './session-context'
@@ -589,6 +591,8 @@ export function buildToolSet(
     if (ctx) Object.assign(tools, createWorktreeTools(ctx))
   }
   if (allowQuestion) tools.question = createQuestionTool(input, ctx?.abort)
+  // Background tasks: any shell command or tool call can run outside the turn (see background/).
+  if (mayAutoBackground(input)) Object.assign(tools, createBackgroundRunTools(input, ctx))
   // A worker of an orchestra plan can leave a short note for another worker of the same plan.
   if (input.orchestrationRole === 'worker' && mailboxOf(input.sessionId)) tools.message_teammate = createTeammateTool(input.sessionId)
   if (allowDelegation) tools.subagent = createSubagentTool(input, ctx)
@@ -608,5 +612,9 @@ export function buildToolSet(
   if (profile) restrictTools(tools, profile)
 
   // Last: the user's post_tool_call hooks wrap every tool assembled above, run_tools included.
-  return attachPostToolHooks(withArtifactTracking(withSpecialistOffer(tools, input, win), input), { sessionId: input.sessionId, directory: ctx?.directory ?? null })
+  // And outermost: a call that outlives the time limit moves to the background (see auto-background.ts).
+  return withAutoBackground(
+    attachPostToolHooks(withArtifactTracking(withSpecialistOffer(tools, input, win), input), { sessionId: input.sessionId, directory: ctx?.directory ?? null }),
+    input,
+  )
 }

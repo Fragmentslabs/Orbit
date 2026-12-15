@@ -1,7 +1,7 @@
 import { memo, useCallback, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronDown, GitBranch, PaperclipIcon } from "lucide-react"
-import type { ChatMessage, FilePart } from "@shared/chat"
+import { ChevronDown, ClockIcon, GitBranch, PaperclipIcon } from "lucide-react"
+import { BACKGROUND_NOTE_MARKER, type ChatMessage, type FilePart } from "@shared/chat"
 import { cn } from "@/lib/utils"
 import { Hint } from "@/components/ui/hint"
 import { Actions } from "@/src/components/ai/actions"
@@ -129,6 +129,10 @@ const MessageItem = memo(
   // so it does not get a user bubble (see electron/lib/subchat-wake.ts).
   if (msg.role === "user" && msg.origin === "subchat") {
     return <SubchatResultNotice message={msg} />
+  }
+  // The outcome of a background task that woke the conversation up: a notice, not a user bubble.
+  if (msg.role === "user" && msg.origin === "background") {
+    return <SubchatResultNotice message={msg} kind="background" />
   }
 
   if (msg.role === "user") {
@@ -260,10 +264,11 @@ const MessageItem = memo(
 export { MessageItem }
 
 /** The result a subchat sent back: its first line as the title, the rest folded. */
-function SubchatResultNotice({ message }: { message: ChatMessage }) {
+function SubchatResultNotice({ message, kind = "subchat" }: { message: ChatMessage; kind?: "subchat" | "background" }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const text = messageText(message)
+  // For a background task the text after the marker is an instruction to the model, not for the person.
+  const text = messageText(message).split(BACKGROUND_NOTE_MARKER)[0]
   const [head, ...rest] = text.split("\n")
   const body = rest.join("\n").trim()
   return (
@@ -274,14 +279,14 @@ function SubchatResultNotice({ message }: { message: ChatMessage }) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        <GitBranch className="size-3.5 shrink-0" />
+        {kind === "background" ? <ClockIcon className="size-3.5 shrink-0" /> : <GitBranch className="size-3.5 shrink-0" />}
         <span className="flex-1">{head}</span>
         {body && <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-180")} />}
       </button>
       {body && (
         <p className={cn("whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-2")}>{body}</p>
       )}
-      {!body && <p className="text-muted-foreground">{t("subchat.noResult")}</p>}
+      {!body && <p className="text-muted-foreground">{t(kind === "background" ? "background.noResult" : "subchat.noResult")}</p>}
     </div>
   )
 }

@@ -1591,6 +1591,27 @@
     "retrying": "Reconectando...",
     "failed": "Falha na conexão: {{error}}"
   },
+  "background": {
+    "running_one": "{{count}} tarefa em segundo plano",
+    "running_other": "{{count}} tarefas em segundo plano",
+    "state": {
+      "running": "Rodando",
+      "done": "Concluída",
+      "failed": "Falhou",
+      "cancelled": "Cancelada",
+      "interrupted": "Interrompida quando o app fechou"
+    },
+    "kind": {
+      "shell": "Comando",
+      "tool": "Ferramenta",
+      "adopted": "Ferramenta"
+    },
+    "title": "Tarefas em segundo plano",
+    "cancel": "Cancelar tarefa",
+    "dismiss": "Dispensar",
+    "resultNotice": "Tarefa em segundo plano concluída",
+    "noResult": "Sem resposta em texto."
+  },
   "taskProgress": {
     "rejoin": "Juntar de novo",
     "title": "Tarefas",

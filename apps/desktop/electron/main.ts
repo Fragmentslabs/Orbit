@@ -202,7 +202,8 @@ import { registerPanelWebContents, unregisterPanelWebContents } from './lib/pane
 import { registerPanelStateIpc } from './lib/panel-state'
 import { registerVoiceIpc, syncWhisperServer } from './lib/voice'
 import { registerPolishIpc } from './lib/voice/polish-ipc'
-import { registerVoiceCallIpc } from './lib/voice-call/ipc'
+import { announceToCall, registerVoiceCallIpc } from './lib/voice-call/ipc'
+import { startBackgroundTasks, stopBackgroundTasks } from './lib/background'
 import { registerGitIpc } from './lib/git'
 import { stopWorker as stopEmbeddingWorker } from './lib/memory/embedding'
 import { setupMemoryScheduler } from './lib/memory/scheduler'
@@ -1059,6 +1060,18 @@ app.whenReady().then(async () => {
   // Persisted renderer language: loaded before any native notification, which
   // can fire (scheduled routine) without any request coming from the UI.
   void loadMainLocale()
+
+  // Background tasks: what was running when the app last closed is marked interrupted, and the
+  // chip's channels open. The engines come in here to keep the module free of import cycles.
+  void startBackgroundTasks({
+    runningSessionIds: getRunningSessionIds,
+    speak: announceToCall,
+    lastOpener: lastSendInput,
+    send: async (input) => {
+      if (!win) throw new Error('There is no window to start the turn in.')
+      await dispatchSend(win, input)
+    },
+  })
 
   // Memory/timing instrumentation (ORBIT_PERF=1): samples the main process, the
   // Electron helpers and the children a check starts (tsc/vitest), which is where
@@ -2940,6 +2953,8 @@ app.whenReady().then(async () => {
     void disposeComputerUse()
     destroyTray()
     killAllProcesses()
+    // Background tasks stop without an outcome: the next start reports them as interrupted.
+    void stopBackgroundTasks()
     // Agent CLIs (cli:*): each process ends; the session bindings stay for the next start.
     void shutdownRuntimes()
     stopWatchingNodaraBridge()

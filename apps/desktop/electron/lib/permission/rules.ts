@@ -164,6 +164,10 @@ const NATIVE_TOOLS = new Set([
   'bash_list',
   'bash_kill',
   'bash_output',
+  // Background tasks: cancelling and listing are bookkeeping; `background_run` is judged as the
+  // call it wraps (see backgroundTarget).
+  'background_cancel',
+  'background_list',
   // Chat worktrees: listing, creating and switching the folder are reversible (the
   // worktree_remove stays out: it always asks for confirmation — see assess)
   'worktree_list',
@@ -600,8 +604,22 @@ function assessFileWrite(tool: string, filePath: string): Assessment | null {
   return null
 }
 
+/**
+ * `background_run` is no new power: it runs a command or a tool call the agent could make directly.
+ * So the rules look through it — the same hard blocks and the same questions as the wrapped call.
+ */
+function backgroundTarget(args: Record<string, unknown>): { tool: string; input: unknown } | null {
+  if (typeof args.command === 'string') return { tool: 'bash', input: { command: args.command } }
+  if (typeof args.tool === 'string') return { tool: args.tool, input: args.input ?? {} }
+  return null
+}
+
 export function assess(toolName: string, input: unknown, dir: string | null): Assessment | null {
   const args = (input ?? {}) as Record<string, unknown>
+  if (toolName === 'background_run') {
+    const target = backgroundTarget(args)
+    return target ? assess(target.tool, target.input, dir) : null
+  }
   // "Never ask": allowlist of native tools + the user's configurable list
   // (permissions.json → neverAsk). The check comes before the risk rules:
   // whoever put the tool here wants execution without a question — isForbidden
@@ -721,6 +739,10 @@ export function assess(toolName: string, input: unknown, dir: string | null): As
 
 export function isForbidden(toolName: string, input: unknown, dir: string | null): boolean {
   const args = (input ?? {}) as Record<string, unknown>
+  if (toolName === 'background_run') {
+    const target = backgroundTarget(args)
+    return target ? isForbidden(target.tool, target.input, dir) : false
+  }
 
   if (toolName === 'bash' && typeof args.command === 'string') {
     const command = args.command

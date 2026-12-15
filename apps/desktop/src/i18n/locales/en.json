@@ -1591,6 +1591,27 @@
     "retrying": "Reconnecting...",
     "failed": "Connection failed: {{error}}"
   },
+  "background": {
+    "running_one": "{{count}} task in the background",
+    "running_other": "{{count}} tasks in the background",
+    "state": {
+      "running": "Running",
+      "done": "Finished",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "interrupted": "Interrupted when the app closed"
+    },
+    "kind": {
+      "shell": "Command",
+      "tool": "Tool",
+      "adopted": "Tool"
+    },
+    "title": "Background tasks",
+    "cancel": "Cancel task",
+    "dismiss": "Dismiss",
+    "resultNotice": "Background task finished",
+    "noResult": "No text answer."
+  },
   "taskProgress": {
     "rejoin": "Merge again",
     "title": "Tasks",
