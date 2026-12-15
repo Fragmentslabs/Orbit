@@ -31,8 +31,12 @@ export interface WakeWordDetector {
   readonly id: string
   /** Samples consumed since construction or the last `reset()`. */
   readonly samplesConsumed: number
-  /** Feed one frame (any length, including 0) and get the detections it completed. */
-  accept(frame: Int16Array): WakeWordDetection[]
+  /**
+   * Feed one frame (any length, including 0) and get the detections it completed.
+   * Async because ONNX Runtime for Node is; synchronous engines resolve immediately.
+   * Calls must be awaited one at a time (the stream is ordered).
+   */
+  accept(frame: Int16Array): Promise<WakeWordDetection[]>
   /** Forget all audio context; the stream clock restarts at 0. */
   reset(): void
   /** Release native resources. Idempotent; `accept` after `dispose` throws. */

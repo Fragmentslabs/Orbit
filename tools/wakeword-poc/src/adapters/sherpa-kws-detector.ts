@@ -73,7 +73,7 @@ export class SherpaKwsDetector implements WakeWordDetector {
     return this.consumed
   }
 
-  accept(frame: Int16Array): WakeWordDetection[] {
+  async accept(frame: Int16Array): Promise<WakeWordDetection[]> {
     if (this.disposed) throw new Error("detector disposed")
     if (frame.length === 0) return []
     this.consumed += frame.length

@@ -26,3 +26,22 @@ for (const m of MODELS) {
   execFileSync("tar", ["xjf", arc, "-C", dir, "--strip-components=1"])
   console.log("ok", m.name)
 }
+
+// Silero VAD (MIT), the same file the app downloads next to Parakeet.
+const silero = path.join(root, "models/silero_vad.onnx")
+if (!fs.existsSync(silero)) {
+  const res = await fetch("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx")
+  if (!res.ok) throw new Error(`silero_vad.onnx: HTTP ${res.status}`)
+  fs.writeFileSync(silero, Buffer.from(await res.arrayBuffer()))
+}
+
+// openWakeWord feature models (Apache-2.0 code; licence of these two files: see REPORT.md).
+const OWW = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
+fs.mkdirSync(path.join(root, "models/openwakeword"), { recursive: true })
+for (const f of ["melspectrogram.onnx", "embedding_model.onnx"]) {
+  const dst = path.join(root, "models/openwakeword", f)
+  if (fs.existsSync(dst)) continue
+  const res = await fetch(`${OWW}/${f}`)
+  if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`)
+  fs.writeFileSync(dst, Buffer.from(await res.arrayBuffer()))
+}

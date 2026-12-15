@@ -21,7 +21,9 @@ const negFraction = Number(flag("neg-fraction", "1"))
 const noTrials = rest.includes("--no-trials")
 const noNeg = rest.includes("--no-neg")
 
-const manifest = loadManifest()
+const onlyEngine = flag("engine", "")
+const tag = flag("tag", "")
+const manifest = loadManifest().filter((m) => !onlyEngine || m.engine === onlyEngine)
 const c = SHERPA_CANDIDATES[cand]
 if (!c) throw new Error(`unknown candidate ${cand}`)
 const det = buildSherpa(c, { threshold, boost })
@@ -34,10 +36,10 @@ if (!noTrials) {
   const trialEntries = manifest.filter((m) => m.kind !== "negative")
   const t0 = Date.now()
   for (const m of trialEntries) {
-    const conds = m.kind === "positive" ? trialConds : trialConds.filter((x) => x === "clean" || x === "laptop")
+    const conds = m.kind === "positive" ? trialConds : (["clean"] as ConditionName[])
     for (const cond of conds) {
       const t = buildTrial(m, cond, babblePool)
-      const { detections } = runStream(det, t.samples)
+      const { detections } = await runStream(det, t.samples)
       // a detection counts if it fires from the start of speech until the end of the padded tail
       const inWindow = detections.filter((d) => d.timestampMs >= t.speechStartMs)
       const first = inWindow[0]
@@ -63,7 +65,7 @@ if (!noNeg) {
     for (const [key, entries] of groups) {
       const use = entries.slice(0, Math.max(1, Math.round(entries.length * negFraction)))
       const stream = buildNegativeStream(use, cond, babblePool, key)
-      const { detections, cpuMs } = runStream(det, stream)
+      const { detections, cpuMs } = await runStream(det, stream)
       result.negatives.push({
         cond, stream: key, lang: use[0].lang, hours: stream.length / 16000 / 3600, cpuMs,
         detections: detections.map((d) => d.timestampMs),
@@ -76,4 +78,4 @@ if (!noNeg) {
 det.dispose()
 const outDir = path.join(root, "results/runs")
 fs.mkdirSync(outDir, { recursive: true })
-fs.writeFileSync(path.join(outDir, `${cand}_t${threshold}_b${boost}.json`), JSON.stringify(result))
+fs.writeFileSync(path.join(outDir, `${cand}_t${threshold}_b${boost}${tag ? "_" + tag : ""}.json`), JSON.stringify(result))

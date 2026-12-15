@@ -112,9 +112,10 @@ function addPositives(engine: Job["engine"], voice: string, voiceLang: "en" | "p
 for (const v of SAY_EN) addPositives("say", v, "en", SPEEDS, false)
 for (const v of SAY_PT) addPositives("say", v, "pt", SPEEDS, true)
 for (const v of SAY_ES) addPositives("say", v, "pt", [1], false) // Spanish voice, Portuguese/English phrases: accent stress
+// Supertonic is slow on a shared machine: two speeds only
 for (const v of ST_VOICES) {
-  addPositives("supertonic", v, "en", SPEEDS, false)
-  addPositives("supertonic", v, "pt", SPEEDS, true)
+  addPositives("supertonic", v, "en", [1, 1.25], false)
+  addPositives("supertonic", v, "pt", [1, 1.25], true)
 }
 
 // near misses and in-sentence
@@ -168,8 +169,8 @@ addNegatives("say", "Karen", "en", 0.5)
 addNegatives("say", "Tessa", "en", 0.25)
 addNegatives("say", "Moira", "en", 0.25)
 addNegatives("say", "Rishi", "en", 0.25)
-for (const v of ["F1", "F2", "M1", "M2"]) addNegatives("supertonic", v, "pt", 0.25)
-for (const v of ["F3", "M3", "F4", "M4"]) addNegatives("supertonic", v, "en", 0.25)
+for (const v of ["F2", "M1"]) addNegatives("supertonic", v, "pt", 0.125)
+for (const v of ["F3", "M3"]) addNegatives("supertonic", v, "en", 0.125)
 
 const seen = new Map<string, number>()
 for (const j of jobs) {

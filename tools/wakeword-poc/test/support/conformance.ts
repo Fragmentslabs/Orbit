@@ -34,37 +34,37 @@ function padded(speech: Int16Array, leadMs = 800, tailMs = 1500): Int16Array {
   return x
 }
 
-function feed(d: WakeWordDetector, x: Int16Array, frame: number): WakeWordDetection[] {
+async function feed(d: WakeWordDetector, x: Int16Array, frame: number): Promise<WakeWordDetection[]> {
   const out: WakeWordDetection[] = []
-  for (let i = 0; i < x.length; i += frame) out.push(...d.accept(x.subarray(i, Math.min(x.length, i + frame))))
+  for (let i = 0; i < x.length; i += frame) out.push(...(await d.accept(x.subarray(i, Math.min(x.length, i + frame)))))
   return out
 }
 
-export function wakeWordConformance(name: string, make: () => WakeWordDetector, opts: { positive: { voice: string; text: string } }): void {
+export function wakeWordConformance(name: string, make: () => WakeWordDetector | Promise<WakeWordDetector>, opts: { positive: { voice: string; text: string } }): void {
   describe(`WakeWordDetector conformance: ${name}`, () => {
     const positive = say(opts.positive.voice, opts.positive.text)
 
-    it("reports no detection for silence and counts consumed samples", () => {
-      const d = make()
-      const out = feed(d, new Int16Array(WAKE_WORD_SAMPLE_RATE * 5), 512)
+    it("reports no detection for silence and counts consumed samples", async () => {
+      const d = await make()
+      const out = await feed(d, new Int16Array(WAKE_WORD_SAMPLE_RATE * 5), 512)
       assert.equal(out.length, 0)
       assert.equal(d.samplesConsumed, WAKE_WORD_SAMPLE_RATE * 5)
       d.dispose()
     })
 
-    it("accepts empty frames and tiny frames", () => {
-      const d = make()
-      assert.deepEqual(d.accept(new Int16Array(0)), [])
-      assert.equal(d.accept(new Int16Array(1)).length, 0)
+    it("accepts empty frames and tiny frames", async () => {
+      const d = await make()
+      assert.deepEqual(await d.accept(new Int16Array(0)), [])
+      assert.equal((await d.accept(new Int16Array(1))).length, 0)
       assert.equal(d.samplesConsumed, 1)
       d.dispose()
     })
 
-    it("detects the wake word regardless of the frame size", { skip: positive === null }, () => {
+    it("detects the wake word regardless of the frame size", { skip: positive === null }, async () => {
       const x = padded(positive!)
       for (const frame of [160, 512, 1600, 4000]) {
-        const d = make()
-        const out = feed(d, x, frame)
+        const d = await make()
+        const out = await feed(d, x, frame)
         assert.ok(out.length >= 1, `frame ${frame}: expected a detection`)
         for (const e of out) {
           assert.equal(e.keyword, "orbit")
@@ -75,28 +75,28 @@ export function wakeWordConformance(name: string, make: () => WakeWordDetector, 
       }
     })
 
-    it("does not fire before the word has been spoken", { skip: positive === null }, () => {
-      const d = make()
-      const out = feed(d, padded(positive!), 512)
+    it("does not fire before the word has been spoken", { skip: positive === null }, async () => {
+      const d = await make()
+      const out = await feed(d, padded(positive!), 512)
       assert.ok(out[0].timestampMs >= 800, `fired at ${out[0].timestampMs} ms, before the word`)
       d.dispose()
     })
 
-    it("reset() restarts the stream clock and forgets context", { skip: positive === null }, () => {
-      const d = make()
-      feed(d, padded(positive!), 512)
+    it("reset() restarts the stream clock and forgets context", { skip: positive === null }, async () => {
+      const d = await make()
+      await feed(d, padded(positive!), 512)
       d.reset()
       assert.equal(d.samplesConsumed, 0)
-      const again = feed(d, padded(positive!), 512)
+      const again = await feed(d, padded(positive!), 512)
       assert.ok(again.length >= 1)
       d.dispose()
     })
 
-    it("dispose() is idempotent and accept() afterwards throws", () => {
-      const d = make()
+    it("dispose() is idempotent and accept() afterwards rejects", async () => {
+      const d = await make()
       d.dispose()
       d.dispose()
-      assert.throws(() => d.accept(new Int16Array(160)))
+      await assert.rejects(() => d.accept(new Int16Array(160)))
     })
   })
 }
