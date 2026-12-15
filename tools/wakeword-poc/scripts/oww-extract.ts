@@ -15,9 +15,12 @@ const out = path.join(root, "models/oww-train")
 fs.mkdirSync(out, { recursive: true })
 const models = await loadFeatureModels(path.join(root, "models/openwakeword/melspectrogram.onnx"), path.join(root, "models/openwakeword/embedding_model.onnx"), 2)
 const fx = new FeatureExtractor(models)
-const manifest = loadManifest().filter(isTrainVoice)
-const babble = shuffle(manifest.filter((m) => m.kind === "negative"), mulberry32(3)).slice(0, 8).map((m) => loadClip(m.id))
-const fd = fs.openSync(path.join(out, "features.f32"), "w")
+const shard = Number(process.argv[2] ?? 0)
+const shards = Number(process.argv[3] ?? 1)
+const all = loadManifest().filter(isTrainVoice)
+const manifest = all.filter((_, i) => i % shards === shard)
+const babble = shuffle(all.filter((m) => m.kind === "negative"), mulberry32(3)).slice(0, 8).map((m) => loadClip(m.id))
+const fd = fs.openSync(path.join(out, `features-${shard}.f32`), "w")
 const index: any[] = []
 let offset = 0 // in embeddings
 
@@ -37,14 +40,14 @@ function write(meta: any, embs: Float32Array[]) {
   offset += embs.length
 }
 
-const POS_CONDS: ConditionName[] = ["clean", "laptop", "pink10", "babble10", "music10", "far"]
+const POS_CONDS: ConditionName[] = ["clean", "laptop", "pink10", "babble10"]
 let k = 0
 for (const m of manifest) {
   if (m.kind === "in-sentence") continue // contains the real word: neither positive nor negative
   if (m.kind === "positive" && !m.orbitLast) continue // word end not labelled
   const rnd = mulberry32(hashSeed(m.id))
   if (m.kind === "negative") {
-    const conds: ConditionName[] = ["clean", rnd() < 0.5 ? "laptop" : rnd() < 0.5 ? "pink10" : "music10"]
+    const conds: ConditionName[] = rnd() < 0.4 ? ["clean", rnd() < 0.5 ? "laptop" : "pink10"] : ["clean"]
     for (const cond of conds) {
       const clip = loadClip(m.id)
       const y = applyCondition(clip, cond, hashSeed(m.id + cond), { speechRms: Math.max(1e-4, rms(clip)), babbleSources: babble })
@@ -53,7 +56,7 @@ for (const m of manifest) {
       write({ id: m.id, kind: "negative", cond, speechStartMs: 0, speechEndMs: 0 }, await embed(pcm))
     }
   } else {
-    const conds = m.kind === "positive" ? POS_CONDS : (["clean", "laptop", "pink10"] as ConditionName[])
+    const conds = m.kind === "positive" ? POS_CONDS : (["clean", "laptop"] as ConditionName[])
     for (const cond of conds) {
       const t = buildTrial(m, cond, babble)
       write({ id: m.id, kind: m.kind, cond, speechStartMs: t.speechStartMs, speechEndMs: t.speechEndMs, lang: m.lang, category: m.category }, await embed(t.samples))
@@ -63,5 +66,5 @@ for (const m of manifest) {
 }
 fs.closeSync(fd)
 const sil = await silenceEmbedding(models)
-fs.writeFileSync(path.join(out, "index.json"), JSON.stringify({ silence: Array.from(sil), clips: index }))
+fs.writeFileSync(path.join(out, `index-${shard}.json`), JSON.stringify({ silence: Array.from(sil), clips: index }))
 console.log("done", index.length, "sequences", offset, "embeddings")

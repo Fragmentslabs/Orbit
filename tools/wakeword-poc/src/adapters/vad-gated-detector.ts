@@ -26,7 +26,8 @@ export class VadGatedDetector implements WakeWordDetector {
   private vad: any
   private win = new Int16Array(WINDOW)
   private winFill = 0
-  private consumed = 0
+  private consumed = 0 // samples in complete VAD windows (the gate clock)
+  private fed = 0 // every sample accepted, for samplesConsumed
   private open = false
   private lastSpeechSample = 0
   private openedAtSample = 0
@@ -57,7 +58,7 @@ export class VadGatedDetector implements WakeWordDetector {
   }
 
   get samplesConsumed(): number {
-    return this.consumed
+    return this.fed
   }
 
   private pushRing(x: Int16Array) {
@@ -75,6 +76,7 @@ export class VadGatedDetector implements WakeWordDetector {
   async accept(frame: Int16Array): Promise<WakeWordDetection[]> {
     if (this.disposed) throw new Error("detector disposed")
     const out: WakeWordDetection[] = []
+    this.fed += frame.length
     let pos = 0
     while (pos < frame.length) {
       const take = Math.min(WINDOW - this.winFill, frame.length - pos)
@@ -120,6 +122,7 @@ export class VadGatedDetector implements WakeWordDetector {
     this.o.inner.reset()
     this.winFill = 0
     this.consumed = 0
+    this.fed = 0
     this.open = false
     this.ringFill = 0
     this.lastSpeechSample = 0

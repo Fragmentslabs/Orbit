@@ -18,9 +18,20 @@ SEED = 7
 
 src = Path(sys.argv[1])
 dst = Path(sys.argv[2])
-index = json.loads((src / "index.json").read_text())
-silence = np.array(index["silence"], dtype=np.float32)
-raw = np.fromfile(src / "features.f32", dtype=np.float32).reshape(-1, DIM)
+# shards written by scripts/oww-extract.ts: index-K.json + features-K.f32
+clips_all, raws, base = [], [], 0
+silence = None
+for idx_file in sorted(src.glob("index-*.json")):
+    part = json.loads(idx_file.read_text())
+    silence = np.array(part["silence"], dtype=np.float32)
+    feats = np.fromfile(src / idx_file.name.replace("index-", "features-").replace(".json", ".f32"), dtype=np.float32).reshape(-1, DIM)
+    for c in part["clips"]:
+        c["offset"] += base
+        clips_all.append(c)
+    raws.append(feats)
+    base += len(feats)
+index = {"clips": clips_all}
+raw = np.concatenate(raws)
 rng = np.random.default_rng(SEED)
 
 windows, labels, weights, clip_ids = [], [], [], []
@@ -105,7 +116,21 @@ def val_report():
         fp = ((p >= thr) & (y == 0)).sum()
         print(f"   val thr {thr}: recall {tp / max(1, (y == 1).sum()):.3f}  fp windows {fp} / {(y == 0).sum()}")
 
-for epoch in range(25):
+def mine_hard_negatives():
+    """Hard-example mining: up-weight training negatives the current head scores above 0.2."""
+    global weights
+    count = 0
+    for i in range(0, len(tr), 4096):
+        sel = tr[i : i + 4096]
+        p = forward((gather(sel) - mean) / std)[1]
+        hard = (labels[sel] == 0) & (p > 0.2)
+        weights[sel[hard]] *= 2.0
+        count += int(hard.sum())
+    print(f"   mined {count} hard negative windows")
+
+for epoch in range(35):
+    if epoch in (12, 20, 28):
+        mine_hard_negatives()
     perm = rng.permutation(tr)
     total = 0.0
     for s in range(0, len(perm), 512):

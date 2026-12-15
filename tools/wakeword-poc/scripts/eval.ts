@@ -10,6 +10,7 @@ import { buildSherpa, root, SHERPA_CANDIDATES } from "../src/eval/candidates.ts"
 import { buildNegativeStream, buildTrial, loadClip, loadManifest, type ManifestEntry } from "../src/eval/audio-set.ts"
 import { runStream } from "../src/eval/run.ts"
 import { mulberry32, shuffle } from "./lib/rng.ts"
+import { VadGatedDetector } from "../src/adapters/vad-gated-detector.ts"
 
 const [cand, thrS, boostS, ...rest] = process.argv.slice(2)
 const flag = (n: string, d: string) => (rest.includes(`--${n}`) ? rest[rest.indexOf(`--${n}`) + 1] : d)
@@ -23,10 +24,15 @@ const noNeg = rest.includes("--no-neg")
 
 const onlyEngine = flag("engine", "")
 const tag = flag("tag", "")
+const gatedTag = rest.includes("--gated") ? "_gated" : ""
+const blanksTag = Number(flag("blanks", "1")) !== 1 ? `_nb${flag("blanks", "1")}` : ""
 const manifest = loadManifest().filter((m) => !onlyEngine || m.engine === onlyEngine)
 const c = SHERPA_CANDIDATES[cand]
 if (!c) throw new Error(`unknown candidate ${cand}`)
-const det = buildSherpa(c, { threshold, boost })
+const blanks = Number(flag("blanks", "1"))
+const gated = rest.includes("--gated")
+const inner = buildSherpa(c, { threshold, boost, numTrailingBlanks: blanks })
+const det = gated ? new VadGatedDetector({ inner, sileroModel: path.join(root, "models/silero_vad.onnx") }) : inner
 
 const rnd = mulberry32(5)
 const babblePool = shuffle(manifest.filter((m) => m.kind === "negative"), rnd).slice(0, 12).map((m) => loadClip(m.id))
@@ -67,7 +73,7 @@ if (!noNeg) {
       const stream = buildNegativeStream(use, cond, babblePool, key)
       const { detections, cpuMs } = await runStream(det, stream)
       result.negatives.push({
-        cond, stream: key, lang: use[0].lang, hours: stream.length / 16000 / 3600, cpuMs,
+        cond, stream: key, lang: use[0].lang, hours: stream.length / 16000 / 3600, cpuMs, gatedFraction: gated ? (det as any).gatedSamples / stream.length : null,
         detections: detections.map((d) => d.timestampMs),
       })
       const h = stream.length / 16000 / 3600
@@ -78,4 +84,4 @@ if (!noNeg) {
 det.dispose()
 const outDir = path.join(root, "results/runs")
 fs.mkdirSync(outDir, { recursive: true })
-fs.writeFileSync(path.join(outDir, `${cand}_t${threshold}_b${boost}${tag ? "_" + tag : ""}.json`), JSON.stringify(result))
+fs.writeFileSync(path.join(outDir, `${cand}_t${threshold}_b${boost}${blanksTag}${gatedTag}${tag ? "_" + tag : ""}.json`), JSON.stringify(result))

@@ -19,6 +19,8 @@ export interface OpenWakeWordOptions {
   threshold: number
   /** Minimum gap between two detections. */
   refractoryMs?: number
+  /** Called with every head score (one per 80 ms chunk); used by the evaluation to sweep thresholds offline. */
+  onScore?: (timestampMs: number, score: number) => void
 }
 
 export function loadHead(file: string): HeadWeights {
@@ -77,6 +79,7 @@ export class OpenWakeWordDetector implements WakeWordDetector {
       this.ring.shift()
       const score = this.score()
       const nowMs = Math.round((this.consumed / WAKE_WORD_SAMPLE_RATE) * 1000)
+      this.o.onScore?.(nowMs, score)
       if (score >= this.o.threshold && nowMs - this.lastDetectionMs >= (this.o.refractoryMs ?? 1500)) {
         this.lastDetectionMs = nowMs
         out.push({ keyword: "orbit", score, timestampMs: nowMs })

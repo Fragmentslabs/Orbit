@@ -20,6 +20,9 @@ export const KEYWORD_VARIANTS = {
   "zhen-all": ["AO1 R B AH0 T", "AO1 R B IH0 T", "AO1 R B IH0 CH IY0", "AO1 R B IY0 CH IY0"],
   "giga-en": ["▁OR B IT", "▁OR ▁BI T"],
   "giga-all": ["▁OR B IT", "▁OR ▁BI T", "▁OR B I T E", "▁OR ▁BI T E"],
+  // Added after decoding the Supertonic pt voices with the model as a plain ASR (scripts/probe-decode.ts):
+  // Brazilian "bit" ends in a "tchi" affricate and the model hears "BE A CH" / "BI CH".
+  "giga-pt": ["▁OR B IT", "▁OR ▁BI T", "▁OR B I T E", "▁OR ▁BI T E", "▁OR ▁BE A CH", "▁OR B E A CH", "▁OR ▁BI CH", "▁OR B I CH"],
 } as const
 export type VariantSet = keyof typeof KEYWORD_VARIANTS
 
@@ -79,4 +82,5 @@ export const SHERPA_CANDIDATES: Record<string, SherpaCandidate> = {
   "zhen-all-c8": { family: "sherpa", model: "zhen", chunk: 8, variants: "zhen-all" },
   "giga-en": { family: "sherpa", model: "giga", variants: "giga-en" },
   "giga-all": { family: "sherpa", model: "giga", variants: "giga-all" },
+  "giga-pt": { family: "sherpa", model: "giga", variants: "giga-pt" },
 }
