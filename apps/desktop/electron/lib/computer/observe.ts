@@ -225,10 +225,10 @@ export interface ElementQuery {
   role?: string
 }
 
-const roleWord = (role: string) => role.toLowerCase().replace(/^ax/, '').replace(/\s+/g, '')
+export const roleWord = (role: string) => role.toLowerCase().replace(/^ax/, '').replace(/\s+/g, '')
 
 /** The part of the line that describes the element — without actions or position, where "press" or "12" would match everything. */
-const searchable = (body: string) => body.replace(/ (actions: |@\d+,\d+ |offscreen\b).*$/, '').toLowerCase()
+export const searchable = (body: string) => body.replace(/ (actions: |@\d+,\d+ |offscreen\b).*$/, '').toLowerCase()
 
 /** Does any element of the observation show this text? (the `expect` of the actions) */
 export function treeMentions(record: ObservationRecord, text: string): boolean {

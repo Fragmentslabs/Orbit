@@ -1,10 +1,11 @@
+import { deliveryOf, NO_DELIVERY, type Delivery } from './ledger'
 import { frameCenter, shotToGlobal } from './geometry'
 import { parseKeys } from './keys'
 import type { ElementHandle, ObservationRecord, Registry } from './registry'
 import { resolveApp } from './observe'
 import { assertTargetAllowed } from './safety'
 import type { ShotTarget } from './shots'
-import { ComputerError, type AppInfo, type ComputerDriver, type DeliveryMode, type PointerMode } from './types'
+import { ComputerError, type AppInfo, type BridgeAction, type ComputerDriver, type DeliveryMode, type PointerMode } from './types'
 
 /**
  * Execution of a cu_computer action. The order of preference is always the least
@@ -53,6 +54,11 @@ export interface ActRequest {
   /** select_text: which occurrence of the text (1 = the first one) */
   occurrence?: number
   pointer: PointerMode
+  /**
+   * 'hid': skip the accessibility attempt and deliver through the real input events (only
+   * meaningful with pointer 'global'). It is the last step of the retry policy, never the default.
+   */
+  channel?: 'accessibility' | 'hid'
   signal?: AbortSignal
 }
 
@@ -66,6 +72,10 @@ export interface ActOutcome {
   reopen?: boolean
   /** Where the action aimed, in global points — the marker of the thumbnail in the panel */
   target?: ShotTarget
+  /** How the action actually reached the app — derived from the bridge operations sent */
+  delivery: Delivery
+  /** The app did not confirm in time: the action probably ran even if nothing shows yet */
+  unconfirmed?: boolean
 }
 
 const PRESS_ACTIONS = ['AXPress', 'AXConfirm', 'AXOpen', 'AXPick']
@@ -95,7 +105,7 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
   if (req.action === 'wait') {
     const seconds = Math.min(Math.max(req.seconds ?? 1, 0.1), 10)
     await sleep(seconds * 1000, req.signal)
-    return { summary: `Waited ${seconds}s.`, app: null, record: null }
+    return { summary: `Waited ${seconds}s.`, app: null, record: null, delivery: NO_DELIVERY }
   }
   if (!req.app) throw new ComputerError('badRequest', `Action "${req.action}" needs "app" (bundle id or name from cu_observe).`)
 
@@ -106,12 +116,20 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
     const snapshot = await driver.apps(req.signal)
     const app = resolveApp(snapshot, req.app)
     assertTargetAllowed(app)
-    return { summary: `Opened ${app.name} (brought to the front).`, app, record: null, reopen: true }
+    return { summary: `Opened ${app.name} (brought to the front).`, app, record: null, reopen: true, delivery: { channel: 'app-activate', pointerMoved: false, focusMoved: true } }
   }
 
   const snapshot = await driver.apps(req.signal)
   const app = resolveApp(snapshot, req.app)
   assertTargetAllowed(app)
+  // Every bridge operation of this action goes through `send`, so the ledger reports what
+  // was really delivered, not what was intended.
+  const sent: BridgeAction[] = []
+  let unconfirmed = false
+  const send = (action: BridgeAction, signal?: AbortSignal) => {
+    sent.push(action)
+    return driver.act(action, signal)
+  }
   const record = registry.forAction(req.sessionId, app.pid, req.observationId)
   const mode: DeliveryMode = req.pointer === 'global' ? 'global' : 'pid'
   const windowRef = { id: record.window.id, frame: record.window.frame, title: record.window.title }
@@ -140,12 +158,12 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
     kind: 'press' | 'focus' | 'setValue' | 'select',
     extra: { actions?: string[]; value?: string; find?: string; occurrence?: number } = {},
   ) =>
-    driver.act(
+    send(
       { op: 'element', pid: app.pid, window: windowRef, path: h.path, ...(h.ref ? { ref: h.ref } : {}), expect: expect(h), kind, ...extra },
       req.signal,
     )
   const mouse = (point: [number, number], button: 'left' | 'right' | 'middle', clicks = 1, kind: 'click' | 'move' = 'click') =>
-    driver.act({ op: 'mouse', pid: app.pid, windowId: record.window.id, x: point[0], y: point[1], button, clicks, kind, mode }, req.signal)
+    send({ op: 'mouse', pid: app.pid, windowId: record.window.id, x: point[0], y: point[1], button, clicks, kind, mode }, req.signal)
   // Target for the thumbnail marker: the element, or the requested x/y point.
   const aimed = (): ShotTarget | undefined => {
     if (handle?.frame && handle.frame[2] > 0 && handle.frame[3] > 0) return { frame: handle.frame }
@@ -156,19 +174,21 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
       return undefined
     }
   }
-  const done = (summary: string): ActOutcome => ({ summary, app, record, target: aimed() })
+  const done = (summary: string): ActOutcome => ({ summary, app, record, target: aimed(), delivery: deliveryOf(sent), ...(unconfirmed ? { unconfirmed } : {}) })
   const where = (point: [number, number]) => (handle ? `element ${handle.index} (${label(handle)})` : `(${req.x}, ${req.y}) → global (${point[0]}, ${point[1]})`)
-  const pressed = (r: { action?: string; unconfirmed?: boolean }, what: string) =>
-    `${what} via ${r.action}${r.unconfirmed ? ' (the app did not confirm in time — it probably ran; check the next observation)' : ''}.`
+  const pressed = (r: { action?: string; unconfirmed?: boolean }, what: string) => {
+    if (r.unconfirmed) unconfirmed = true
+    return `${what} via ${r.action}${r.unconfirmed ? ' (the app did not confirm in time — it probably ran; check the next observation)' : ''}.`
+  }
   // Directed mode: a mouse event by pid is ignored by AppKit (Phase 0) —
   // the point becomes an element through the AX hit-test and the action goes through accessibility.
   const hit = (point: [number, number], actions: string[], focusText: boolean) =>
-    driver.act({ op: 'hit', pid: app.pid, x: point[0], y: point[1], actions, focusText }, req.signal)
+    send({ op: 'hit', pid: app.pid, x: point[0], y: point[1], actions, focusText }, req.signal)
   // What stayed selected after dragging or a double/triple click — data,
   // not an assumption. No selection is an explicit warning: the drag missed the text.
   const selectionNote = async (): Promise<string> => {
     await sleep(150, req.signal)
-    const r = await driver.act({ op: 'selection', pid: app.pid }, req.signal).catch(() => null)
+    const r = await send({ op: 'selection', pid: app.pid }, req.signal).catch(() => null)
     const sel = r?.selection
     if (!sel) return ''
     if (sel.length === 0) {
@@ -190,7 +210,7 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
 
   switch (req.action) {
     case 'left_click': {
-      if (handle) {
+      if (handle && req.channel !== 'hid') {
         const r = await element(handle, 'press', { actions: PRESS_ACTIONS })
         if (r.done) return done(pressed(r, `Pressed element ${handle.index} (${label(handle)})`))
       }
@@ -257,7 +277,7 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
       const from = pointAt(handle, req.x, req.y)
       const toHandle = req.toElement !== undefined ? registry.element(record, req.toElement) : null
       const to = pointAt(toHandle, req.toX, req.toY)
-      await driver.act({ op: 'drag', pid: app.pid, windowId: record.window.id, from, to, mode }, req.signal)
+      await send({ op: 'drag', pid: app.pid, windowId: record.window.id, from, to, mode }, req.signal)
       return done(`Dragged from ${from.join(', ')} to ${to.join(', ')} (global points).${await selectionNote()}`)
     }
     case 'scroll': {
@@ -272,21 +292,21 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
       if (mode === 'pid') {
         // The wheel by pid is ignored too: it moves the scroll bar through AX and,
         // with no bar exposed, falls back to Page Up/Down (keyboard by pid works).
-        const r = await driver.act({ op: 'scrollAx', pid: app.pid, x: point[0], y: point[1], dx, dy }, req.signal)
+        const r = await send({ op: 'scrollAx', pid: app.pid, x: point[0], y: point[1], dx, dy }, req.signal)
         if (r.done) return done(`Scrolled ${direction} ~${pixels}px at ${point.join(', ')} (accessibility scroll bar).`)
         if (messageMouse) {
-          await driver.act({ op: 'scroll', pid: app.pid, x: point[0], y: point[1], dx, dy, mode }, req.signal)
+          await send({ op: 'scroll', pid: app.pid, x: point[0], y: point[1], dx, dy, mode }, req.signal)
           return done(`Scrolled ${direction} ${ticks} step(s) at ${point.join(', ')} via a window message (check the next observation).`)
         }
         if (dy !== 0) {
           const key = direction === 'up' ? 'pageup' : 'pagedown'
           const pages = Math.max(1, Math.round(ticks / 3))
-          await driver.act({ op: 'keys', pid: app.pid, combos: keys(Array(pages).fill(key).join(' ')), mode }, req.signal)
+          await send({ op: 'keys', pid: app.pid, combos: keys(Array(pages).fill(key).join(' ')), mode }, req.signal)
           return done(`Scrolled ${direction} with ${pages}× ${key} (no accessible scroll bar there; the keys go to the focused element).`)
         }
         throw needsGlobal('Horizontal scrolling here')
       }
-      await driver.act({ op: 'scroll', pid: app.pid, x: point[0], y: point[1], dx, dy, mode }, req.signal)
+      await send({ op: 'scroll', pid: app.pid, x: point[0], y: point[1], dx, dy, mode }, req.signal)
       return done(`Scrolled ${direction} ${ticks} step(s) at ${point.join(', ')} with the global pointer.`)
     }
     case 'type': {
@@ -295,16 +315,16 @@ export async function act(driver: ComputerDriver, registry: Registry, req: ActRe
         if (handle.secure) throw secureRefusal()
         await element(handle, 'focus')
       } else {
-        const focused = await driver.act({ op: 'focused', pid: app.pid }, req.signal)
+        const focused = await send({ op: 'focused', pid: app.pid }, req.signal)
         if (focused.node?.secure) throw secureRefusal()
       }
-      await driver.act({ op: 'keys', pid: app.pid, text: req.text, mode }, req.signal)
+      await send({ op: 'keys', pid: app.pid, text: req.text, mode }, req.signal)
       return done(`Typed ${req.text.length} character(s)${handle ? ` into element ${handle.index} (${label(handle)})` : ' into the focused element'}.`)
     }
     case 'key': {
       if (!req.key) throw new ComputerError('badRequest', 'Action "key" needs "key" (e.g. "cmd+s", "return", "ctrl+a ctrl+c").')
       const combos = keys(req.key)
-      await driver.act({ op: 'keys', pid: app.pid, combos, mode }, req.signal)
+      await send({ op: 'keys', pid: app.pid, combos, mode }, req.signal)
       return done(`Pressed ${req.key}.`)
     }
     case 'set_value': {
