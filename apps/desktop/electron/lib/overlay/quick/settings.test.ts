@@ -13,6 +13,13 @@ describe('overlay quick settings', () => {
     expect(normalizeOverlaySettings({ collapsible: 'yes' }).collapsible).toBe(false)
   })
 
+  it('keeps the local router opt-in', () => {
+    expect(OVERLAY_DEFAULTS.router).toBe(false)
+    expect(normalizeOverlaySettings({}).router).toBe(false)
+    expect(normalizeOverlaySettings({ router: true }).router).toBe(true)
+    expect(normalizeOverlaySettings({ router: 1 }).router).toBe(false)
+  })
+
   it('keeps explicit values and drops junk', () => {
     expect(normalizeOverlaySettings({ quick: { math: false, chips: 'x' } }).quick).toEqual({ math: false, chips: true })
   })
