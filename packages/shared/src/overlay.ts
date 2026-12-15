@@ -60,6 +60,11 @@ export interface OverlaySettings {
   permission: PermissionMode
   /** Instant local answers: no model, no chat turn. */
   quick: OverlayQuick
+  /**
+   * The panel shrinks to the persona alone while idle and opens on hover (or when there is
+   * something to show). It can be dragged either way; the position is remembered.
+   */
+  collapsible: boolean
 }
 
 export interface OverlayQuick {
@@ -111,6 +116,7 @@ export const OVERLAY_DEFAULTS: OverlaySettings = {
   // one-line surface. Critical actions still ask, so this is "Autonomy", not "Unrestricted".
   permission: "approve",
   quick: { math: true, chips: true },
+  collapsible: false,
 }
 
 /** Completes a partial/old block, discarding values outside the domain. */
@@ -144,6 +150,7 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
     permission: OVERLAY_PERMISSIONS.includes(value.permission as PermissionMode)
       ? (value.permission as PermissionMode)
       : OVERLAY_DEFAULTS.permission,
+    collapsible: typeof value.collapsible === "boolean" ? value.collapsible : OVERLAY_DEFAULTS.collapsible,
     quick: {
       math: typeof quick.math === "boolean" ? quick.math : OVERLAY_DEFAULTS.quick.math,
       chips: typeof quick.chips === "boolean" ? quick.chips : OVERLAY_DEFAULTS.quick.chips,

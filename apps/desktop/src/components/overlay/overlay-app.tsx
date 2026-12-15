@@ -1,3 +1,4 @@
+import type React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AudioLines, Check, Copy, HeadphoneOff, Headphones, Keyboard, ShieldAlert, X } from "lucide-react"
@@ -65,6 +66,10 @@ export function OverlayApp() {
   const [quickAnswer, setQuickAnswer] = useState<MathResult | null>(null)
   /** Focus was in an editable text field of the app behind the panel when it opened. */
   const [inTextInput, setInTextInput] = useState(false)
+  /** Pointer over the panel / window focused: either keeps the collapsed bar open. */
+  const [pointerInside, setPointerInside] = useState(false)
+  const [windowFocused, setWindowFocused] = useState(true)
+  const [collapsed, setCollapsed] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -78,12 +83,13 @@ export function OverlayApp() {
    * every OPENING — the ResizeObserver only speaks when the size changes, and reopening
    * the panel in the same state left the window at the floor.
    */
+  const collapsedRef = useRef(false)
   const reportHeight = useCallback(() => {
     const node = panelRef.current
     if (!node) return
     // +16 is the gap of the wrapper (p-2): 8 on top and 8 at the bottom. The window needs
     // all of it, otherwise the card touches the edges and loses the rounding.
-    void overlayApi.resize(Math.ceil(node.getBoundingClientRect().height) + 16)
+    void overlayApi.resize(Math.ceil(node.getBoundingClientRect().height) + 16, collapsedRef.current)
   }, [])
 
   const overlayModel = useAppSettingsModel()
@@ -289,6 +295,9 @@ export function OverlayApp() {
       setCopied(false)
       setQuickAnswer(null)
       setInTextInput(false)
+      // Opening shows the full card; a call opens without taking the focus but is "active" soon after.
+      setWindowFocused(true)
+      setCollapsed(false)
       // Opening clean: the answer from the previous use does not reappear on screen. The thread of the
       // conversation goes on in the history (the "and now translate this" still points
       // to what was said before), but the panel is born empty.
@@ -339,6 +348,18 @@ export function OverlayApp() {
     const handle = requestAnimationFrame(() => inputRef.current?.focus())
     return () => cancelAnimationFrame(handle)
   }, [context])
+
+  // Focus leaving the window lets an idle panel fold into the bar.
+  useEffect(() => {
+    const onFocus = () => setWindowFocused(true)
+    const onBlur = () => setWindowFocused(false)
+    window.addEventListener("focus", onFocus)
+    window.addEventListener("blur", onBlur)
+    return () => {
+      window.removeEventListener("focus", onFocus)
+      window.removeEventListener("blur", onBlur)
+    }
+  }, [])
 
   // Esc closes it in any mode; the panel is not a work window.
   useEffect(() => {
@@ -423,19 +444,57 @@ export function OverlayApp() {
   const showChips = chips.length > 0 && !quickAnswer && !answer && !busy && !call.active
   const showBody = Boolean(showChips || quickAnswer || selectionMath || answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
 
+  /** Nothing to show or do: the panel may fold into the persona. */
+  const idle =
+    !busy && !answer && !sectioned && !quickAnswer && !errorText && !notice && !text && !showChips && !pickingModel && !call.active && asks.length === 0
+  const wantCollapsed = look.collapsible && idle && !pointerInside && !windowFocused
+  useEffect(() => {
+    // Folds after a short grace (no flicker as the pointer crosses the edge); opens at once.
+    if (!wantCollapsed) {
+      setCollapsed(false)
+      return
+    }
+    const timer = setTimeout(() => setCollapsed(true), 700)
+    return () => clearTimeout(timer)
+  }, [wantCollapsed])
+  collapsedRef.current = collapsed
+  // The window follows the shape (width and height), including when only the mode changes.
+  useEffect(() => {
+    requestAnimationFrame(reportHeight)
+  }, [collapsed, reportHeight])
+
+  const drag = usePanelDrag()
+
   return (
-    <div className="flex h-full w-full items-end justify-center p-2">
+    <div
+      className="flex h-full w-full items-end justify-start p-2"
+      onPointerEnter={() => setPointerInside(true)}
+      onPointerLeave={() => setPointerInside(false)}
+    >
       <div
         ref={panelRef}
-        className="w-full overflow-hidden rounded-[18px] border border-border/70 shadow-[0_4px_12px_-6px_rgba(0,0,0,0.8)]"
+        className={cn(
+          "overflow-hidden border border-border/70 shadow-[0_4px_12px_-6px_rgba(0,0,0,0.8)] transition-[border-radius] duration-150",
+          collapsed ? "w-fit rounded-full p-1.5" : "w-full rounded-[18px]",
+        )}
         style={{ backgroundColor: `color-mix(in oklab, var(--card) ${opacity}%, transparent)` }}
       >
+        {collapsed ? (
+          <div {...drag} className="flex size-9 cursor-grab touch-none items-center justify-center" aria-label={t("overlay.bar")} title={t("overlay.bar")} role="button">
+            <Persona state={personaState} className="size-9" />
+          </div>
+        ) : (
+          <>
         {permissionAsks.map((ask) => (
           <OverlayPermission key={ask.requestId} ask={ask} />
         ))}
         {/* Header: persona + question OR live listening */}
         <div className="flex items-center gap-2.5 px-3 py-2.5">
-          <div className="flex size-9 shrink-0 items-center justify-center">
+          <div
+            {...(look.collapsible ? drag : {})}
+            className={cn("flex size-9 shrink-0 items-center justify-center", look.collapsible && "cursor-grab touch-none")}
+            title={look.collapsible ? t("overlay.drag") : undefined}
+          >
             <Persona state={personaState} className="size-9" />
           </div>
 
@@ -691,9 +750,46 @@ export function OverlayApp() {
             </div>
           </div>
         </div>
+          </>
+        )}
       </div>
     </div>
   )
+}
+
+/**
+ * Pointer drag of the window: the window is frameless and not natively movable, so the
+ * deltas go to the main process, which clamps them to the work area and remembers where
+ * the bar was dropped. A click without movement is left alone.
+ */
+function usePanelDrag() {
+  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  return {
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      start.current = { x: event.screenX, y: event.screenY, moved: false }
+    },
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+      const origin = start.current
+      if (!origin) return
+      const dx = event.screenX - origin.x
+      const dy = event.screenY - origin.y
+      if (!origin.moved) {
+        // A few pixels of slack so a click is not a drag.
+        if (Math.hypot(dx, dy) < 4) return
+        origin.moved = true
+        overlayApi.dragStart()
+      }
+      overlayApi.dragMove(dx, dy)
+    },
+    onPointerUp: (event: React.PointerEvent<HTMLElement>) => {
+      const origin = start.current
+      start.current = null
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+      if (origin?.moved) overlayApi.dragEnd()
+    },
+  }
 }
 
 /** Model chosen in Preferences → Overlay (null = the conversation model). */

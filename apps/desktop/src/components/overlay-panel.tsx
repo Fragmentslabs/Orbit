@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Calculator, Command, Sparkles, Eye, Monitor, Search, Shield, Volume2 } from "lucide-react"
+import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Calculator, Command, PanelBottom, Sparkles, Eye, Monitor, Search, Shield, Volume2 } from "lucide-react"
 import { modelSupportsVision, type PermissionMode } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlayPosition, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
@@ -150,6 +150,14 @@ export function OverlayPanel() {
             { value: "center", label: t("overlaySettings.position.center") },
             { value: "right", label: t("overlaySettings.position.right") },
           ]}
+        />
+      </SettingRow>
+
+      <SettingRow icon={PanelBottom} title={t("overlaySettings.collapsible.title")} description={t("overlaySettings.collapsible.description")}>
+        <SettingSwitch
+          checked={overlay.collapsible}
+          onChange={(collapsible) => set({ collapsible })}
+          label={t("overlaySettings.collapsible.title")}
         />
       </SettingRow>
       </SettingsSection>

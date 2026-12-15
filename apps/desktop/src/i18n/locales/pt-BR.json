@@ -4842,9 +4842,12 @@
       "summarize": "Resuma este texto em poucas palavras: {{text}}",
       "improveField": "Melhore a escrita do texto do campo em que estou digitando (leia do campo em foco)."
     },
+    "bar": "Barra do Orbit — passe o mouse para abrir, arraste para mover",
+    "drag": "Arraste para mover",
     "mathOf": "Calculado localmente"
   },
   "overlaySettings": {
+    "collapsible": { "title": "Barra recolhida", "description": "Reduz o painel só à persona quando está parado; abre ao passar o mouse ou quando há algo a mostrar. Arraste a persona para mover — a posição é lembrada." },
     "quick": {
       "title": "Respostas instantâneas",
       "description": "Respondidas neste computador, sem modelo e sem espera.",

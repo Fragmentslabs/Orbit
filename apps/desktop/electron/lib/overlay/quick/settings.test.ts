@@ -7,6 +7,12 @@ describe('overlay quick settings', () => {
     expect(normalizeOverlaySettings({}).quick).toEqual({ math: true, chips: true })
   })
 
+  it('keeps the collapsed bar opt-in', () => {
+    expect(OVERLAY_DEFAULTS.collapsible).toBe(false)
+    expect(normalizeOverlaySettings({ collapsible: true }).collapsible).toBe(true)
+    expect(normalizeOverlaySettings({ collapsible: 'yes' }).collapsible).toBe(false)
+  })
+
   it('keeps explicit values and drops junk', () => {
     expect(normalizeOverlaySettings({ quick: { math: false, chips: 'x' } }).quick).toEqual({ math: false, chips: true })
   })

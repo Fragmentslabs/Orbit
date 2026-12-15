@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, screen, type WebContents } from 'electron'
 import { floatAboveFullScreen } from '../float-above-fullscreen'
 import {
@@ -9,7 +10,9 @@ import {
 import { getAppSettings, onAppSettingsChange } from '../app-settings'
 import { getComputerDriver, isComputerAvailable } from '../computer'
 import { overlayOpenContext, setOverlayOpenContext } from './open-context'
+import { readBarAnchor, writeBarAnchor } from './bar-store'
 import { focusedInTextInput } from './focus'
+import { movedAnchor, placeWindow, validAnchor, type BarAnchor, type Rect } from './geometry'
 import { frontmostForeignWindow, readSelectedText } from './selection'
 
 /**
@@ -34,7 +37,6 @@ export interface OverlayHost {
 }
 
 export const OVERLAY_WIDTH = 660
-const MARGIN_BOTTOM = 0
 /** Gap to the left or right edge of the screen (the card's own 8 pt padding comes on top). */
 const MARGIN_SIDE = 8
 /**
@@ -44,6 +46,9 @@ const MARGIN_SIDE = 8
  */
 const MIN_HEIGHT = 74
 const MAX_HEIGHT = 520
+/** Collapsed bar: the persona alone in a round card (36 pt persona + 6 pt ring + the 8 pt gap each side). */
+export const COMPACT_WIDTH = 64
+const COMPACT_HEIGHT = 64
 /** Time of the "bye" before the window goes away (the final speech still plays). */
 const FAREWELL_MS = 1200
 
@@ -122,25 +127,83 @@ function targetDisplay() {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
 }
 
+/** Collapsed to the persona alone (the renderer decides and reports it with the height). */
+let compact = false
+/** Where the person dragged the bar (null = the preset position). Persisted across runs. */
+let barAnchor: BarAnchor | null = null
+let barAnchorLoaded = false
+/** Window bounds when the current drag began. */
+let dragStart: Rect | null = null
+
+function barFile(): string {
+  return join(app.getPath('userData'), 'overlay-bar.json')
+}
+
+function currentAnchor(): BarAnchor | null {
+  if (!barAnchorLoaded) {
+    barAnchorLoaded = true
+    barAnchor = validAnchor(
+      readBarAnchor(barFile()),
+      screen.getAllDisplays().map((display) => display.workArea),
+    )
+  }
+  return barAnchor
+}
+
 /** Keeps the bottom edge anchored: growing upwards cannot push the panel off screen. */
 function place(nextHeight: number): void {
   const target = getOverlayWindow()
   if (!target) return
-  const area = (anchorDisplay ?? targetDisplay()).workArea
-  height = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(nextHeight)))
-  const position = overlaySettings().position
-  const x =
-    position === 'left'
-      ? area.x + MARGIN_SIDE
-      : position === 'right'
-        ? area.x + area.width - OVERLAY_WIDTH - MARGIN_SIDE
-        : area.x + (area.width - OVERLAY_WIDTH) / 2
-  target.setBounds({
-    x: Math.round(x),
-    y: Math.round(area.y + area.height - height - MARGIN_BOTTOM),
-    width: OVERLAY_WIDTH,
-    height,
-  })
+  const anchor = currentAnchor()
+  // A dragged bar lives on the monitor it was dropped on; otherwise, the cursor's.
+  const display = anchor ? screen.getDisplayNearestPoint({ x: anchor.x + 8, y: anchor.bottom - 8 }) : (anchorDisplay ?? targetDisplay())
+  const floor = compact ? COMPACT_HEIGHT : MIN_HEIGHT
+  height = Math.min(MAX_HEIGHT, Math.max(floor, Math.round(nextHeight)))
+  target.setBounds(
+    placeWindow({
+      area: display.workArea,
+      width: compact ? COMPACT_WIDTH : OVERLAY_WIDTH,
+      height,
+      anchor,
+      preset: overlaySettings().position,
+      marginSide: MARGIN_SIDE,
+      presetWidth: OVERLAY_WIDTH,
+    }),
+  )
+}
+
+/** Drag of the bar, driven by the renderer's pointer: the window is not natively movable. */
+export function beginOverlayDrag(): void {
+  dragStart = getOverlayWindow()?.getBounds() ?? null
+}
+
+export function moveOverlayDrag(dx: number, dy: number): void {
+  const target = getOverlayWindow()
+  if (!target || !dragStart) return
+  barAnchor = movedAnchor(dragStart, dx, dy)
+  barAnchorLoaded = true
+  // Same size, new place: the bounds are clamped to the work area like any other placement.
+  place(height)
+}
+
+export function endOverlayDrag(): void {
+  if (!dragStart) return
+  dragStart = null
+  // Persist what the clamping actually produced, so the next run starts where the bar IS.
+  const target = getOverlayWindow()
+  if (target) {
+    const bounds = target.getBounds()
+    barAnchor = { x: bounds.x, bottom: bounds.y + bounds.height }
+  }
+  writeBarAnchor(barFile(), barAnchor)
+}
+
+/** Forgets the dragged position: back to the preset of Preferences → Overlay. */
+export function resetOverlayPosition(): void {
+  barAnchor = null
+  barAnchorLoaded = true
+  writeBarAnchor(barFile(), null)
+  if (getOverlayWindow()?.isVisible()) place(height)
 }
 
 function createWindow(): Promise<BrowserWindow> {
@@ -248,6 +311,8 @@ export async function openOverlay(options?: { call?: boolean }): Promise<void> {
   // than the card cuts its top and the top corners come out straight. After the first
   // measurement the last height applies; the renderer reports the exact one as soon as
   // it opens and the extra gap stays transparent (the window has no background).
+  // Opening always shows the full card; the renderer collapses it again when idle.
+  compact = false
   place(measured ? height : MIN_HEIGHT)
   if (!target.isVisible()) {
     if (call) target.showInactive()
@@ -321,9 +386,10 @@ export function toggleOverlay(options?: { call?: boolean }): void {
 }
 
 /** The renderer measures the content and asks for the height; the window follows. */
-export function resizeOverlay(nextHeight: number): void {
+export function resizeOverlay(nextHeight: number, collapsed = false): void {
   if (!getOverlayWindow()) return
   measured = true
+  compact = collapsed
   place(nextHeight)
 }
 
@@ -391,6 +457,8 @@ export function watchOverlaySettings(): void {
     if (next.overlay.enabled !== prev.overlay.enabled) syncOverlayShortcut()
     if (!getOverlayWindow()) return
     // The panel is open: it slides to the new side right away.
+    // Choosing a preset again drops the dragged position.
+    if (next.overlay.position !== prev.overlay.position) resetOverlayPosition()
     if (next.overlay.position !== prev.overlay.position && win?.isVisible()) place(height)
     // Any change in the block counts, including the MODEL: the window is
     // pre-warmed and does not reload on every opening, so without this relay it

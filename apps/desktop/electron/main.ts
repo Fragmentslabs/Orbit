@@ -7,6 +7,10 @@ import {
   overlayShortcutStatus,
   prewarmOverlay,
   resizeOverlay,
+  beginOverlayDrag,
+  moveOverlayDrag,
+  endOverlayDrag,
+  resetOverlayPosition,
   setupOverlay,
   syncOverlayShortcut,
   toggleOverlay,
@@ -2598,7 +2602,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay:toggle', () => toggleOverlay())
   ipcMain.handle('overlay:open', (_event, call?: boolean) => openOverlay({ call }))
   ipcMain.handle('overlay:close', () => hideOverlay())
-  ipcMain.handle('overlay:resize', (_event, height: number) => resizeOverlay(height))
+  ipcMain.handle('overlay:resize', (_event, height: number, collapsed?: boolean) => resizeOverlay(height, collapsed === true))
+  ipcMain.on('overlay:dragStart', () => beginOverlayDrag())
+  ipcMain.on('overlay:dragMove', (_event, dx: number, dy: number) => {
+    if (Number.isFinite(dx) && Number.isFinite(dy)) moveOverlayDrag(dx, dy)
+  })
+  ipcMain.on('overlay:dragEnd', () => endOverlayDrag())
+  ipcMain.handle('overlay:resetPosition', () => resetOverlayPosition())
   ipcMain.handle('overlay:status', () => overlayShortcutStatus())
   ipcMain.handle('overlay:settings', () => getAppSettings().overlay)
   // "Copy" of the panel: navigator.clipboard depends on a gesture/permission of the

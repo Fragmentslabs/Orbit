@@ -4816,9 +4816,12 @@
       "summarize": "Summarize this text briefly: {{text}}",
       "improveField": "Improve the writing of the text in the field I am typing in (read it from the focused field)."
     },
+    "bar": "Orbit bar — hover to open, drag to move",
+    "drag": "Drag to move",
     "mathOf": "Calculated locally"
   },
   "overlaySettings": {
+    "collapsible": { "title": "Collapsed bar", "description": "Shrinks the panel to the persona alone when idle; it opens on hover or when there is something to show. Drag the persona to move it — the position is remembered." },
     "quick": {
       "title": "Instant answers",
       "description": "Answered on this computer, with no model and no wait.",
