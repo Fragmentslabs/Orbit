@@ -1,29 +1,62 @@
 import { createRequire } from "node:module"
 import { pcm16ToFloat } from "../audio/resample.ts"
+import type { SpeechGate } from "./energy-gate.ts"
 import { WAKE_WORD_SAMPLE_RATE, type WakeWordDetection, type WakeWordDetector } from "../ports/wake-word-detector.ts"
 
 const require = createRequire(import.meta.url)
 const WINDOW = 512 // Silero window at 16 kHz
 
-export interface VadGateOptions {
+/** Silero VAD (through sherpa-onnx) as a SpeechGate: costs real CPU, understands speech. */
+export class SileroGate implements SpeechGate {
+  private vad: any
+  constructor(private readonly o: { model: string; threshold?: number }) {
+    this.vad = this.make()
+  }
+  private make() {
+    const sherpa = require("sherpa-onnx-node")
+    return new sherpa.Vad(
+      {
+        sileroVad: { model: this.o.model, threshold: this.o.threshold ?? 0.5, minSilenceDuration: 0.1, minSpeechDuration: 0.05, windowSize: WINDOW, maxSpeechDuration: 30 },
+        sampleRate: WAKE_WORD_SAMPLE_RATE,
+        numThreads: 1,
+        provider: "cpu",
+        debug: false,
+      },
+      30,
+    )
+  }
+  isSpeech(window: Int16Array): boolean {
+    this.vad.acceptWaveform(pcm16ToFloat(window))
+    const speech = this.vad.isDetected()
+    while (!this.vad.isEmpty()) this.vad.pop()
+    return speech
+  }
+  reset(): void {
+    this.vad = this.make()
+  }
+  dispose(): void {
+    this.vad = null
+  }
+}
+
+export interface GateOptions {
   inner: WakeWordDetector
-  sileroModel: string
-  /** Silero speech threshold. */
-  threshold?: number
-  /** Audio kept before the VAD fired and replayed into the detector when the gate opens. */
+  gate: SpeechGate
+  /** Short name used in the adapter id, e.g. "silero" or "energy". */
+  gateName: string
+  /** Audio kept before the gate fired and replayed into the detector when it opens. */
   preRollMs?: number
-  /** The gate stays open this long after the VAD stops reporting speech. */
+  /** The gate stays open this long after it stops reporting speech. */
   hangoverMs?: number
 }
 
 /**
- * Decorator: a cheap Silero VAD runs on every window; the wake word detector only sees audio while
- * the gate is open (speech, plus pre-roll and hangover). Detection timestamps are mapped back to the
+ * Decorator: a cheap gate (Silero VAD or an energy detector) runs on every window; the wake word detector only sees audio while
+ * the gate is open (activity, plus pre-roll and hangover). Detection timestamps are mapped back to the
  * outer stream clock.
  */
-export class VadGatedDetector implements WakeWordDetector {
+export class GatedDetector implements WakeWordDetector {
   readonly id: string
-  private vad: any
   private win = new Int16Array(WINDOW)
   private winFill = 0
   private consumed = 0 // samples in complete VAD windows (the gate clock)
@@ -37,24 +70,9 @@ export class VadGatedDetector implements WakeWordDetector {
   gatedSamples = 0
   private disposed = false
 
-  constructor(private readonly o: VadGateOptions) {
-    this.id = `${o.inner.id}+vad`
+  constructor(private readonly o: GateOptions) {
+    this.id = `${o.inner.id}+${o.gateName}`
     this.ring = new Int16Array(Math.round(((o.preRollMs ?? 400) / 1000) * WAKE_WORD_SAMPLE_RATE))
-    this.vad = this.makeVad()
-  }
-
-  private makeVad() {
-    const sherpa = require("sherpa-onnx-node")
-    return new sherpa.Vad(
-      {
-        sileroVad: { model: this.o.sileroModel, threshold: this.o.threshold ?? 0.5, minSilenceDuration: 0.1, minSpeechDuration: 0.05, windowSize: WINDOW, maxSpeechDuration: 30 },
-        sampleRate: WAKE_WORD_SAMPLE_RATE,
-        numThreads: 1,
-        provider: "cpu",
-        debug: false,
-      },
-      30,
-    )
   }
 
   get samplesConsumed(): number {
@@ -87,9 +105,7 @@ export class VadGatedDetector implements WakeWordDetector {
       this.winFill = 0
       const win = this.win.slice()
       this.consumed += WINDOW
-      this.vad.acceptWaveform(pcm16ToFloat(win))
-      const speech = this.vad.isDetected()
-      while (!this.vad.isEmpty()) this.vad.pop()
+      const speech = this.o.gate.isSpeech(win)
       if (speech) this.lastSpeechSample = this.consumed
       const hang = ((this.o.hangoverMs ?? 600) / 1000) * WAKE_WORD_SAMPLE_RATE
       if (!this.open && speech) {
@@ -118,7 +134,7 @@ export class VadGatedDetector implements WakeWordDetector {
 
   reset(): void {
     if (this.disposed) throw new Error("detector disposed")
-    this.vad = this.makeVad()
+    this.o.gate.reset()
     this.o.inner.reset()
     this.winFill = 0
     this.consumed = 0
@@ -133,6 +149,6 @@ export class VadGatedDetector implements WakeWordDetector {
     if (this.disposed) return
     this.disposed = true
     this.o.inner.dispose()
-    this.vad = null
+    this.o.gate.dispose()
   }
 }

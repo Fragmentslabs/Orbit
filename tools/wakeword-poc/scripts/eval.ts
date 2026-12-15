@@ -10,7 +10,8 @@ import { buildSherpa, root, SHERPA_CANDIDATES } from "../src/eval/candidates.ts"
 import { buildNegativeStream, buildTrial, loadClip, loadManifest, type ManifestEntry } from "../src/eval/audio-set.ts"
 import { runStream } from "../src/eval/run.ts"
 import { mulberry32, shuffle } from "./lib/rng.ts"
-import { VadGatedDetector } from "../src/adapters/vad-gated-detector.ts"
+import { GatedDetector, SileroGate } from "../src/adapters/gated-detector.ts"
+import { EnergyGate } from "../src/adapters/energy-gate.ts"
 
 const [cand, thrS, boostS, ...rest] = process.argv.slice(2)
 const flag = (n: string, d: string) => (rest.includes(`--${n}`) ? rest[rest.indexOf(`--${n}`) + 1] : d)
@@ -24,15 +25,16 @@ const noNeg = rest.includes("--no-neg")
 
 const onlyEngine = flag("engine", "")
 const tag = flag("tag", "")
-const gatedTag = rest.includes("--gated") ? "_gated" : ""
+const gatedTag = flag("gate", "") ? `_gate-${flag("gate", "")}` : ""
 const blanksTag = Number(flag("blanks", "1")) !== 1 ? `_nb${flag("blanks", "1")}` : ""
 const manifest = loadManifest().filter((m) => !onlyEngine || m.engine === onlyEngine)
 const c = SHERPA_CANDIDATES[cand]
 if (!c) throw new Error(`unknown candidate ${cand}`)
 const blanks = Number(flag("blanks", "1"))
-const gated = rest.includes("--gated")
+const gateKind = flag("gate", "")
+const gated = gateKind !== ""
 const inner = buildSherpa(c, { threshold, boost, numTrailingBlanks: blanks })
-const det = gated ? new VadGatedDetector({ inner, sileroModel: path.join(root, "models/silero_vad.onnx") }) : inner
+const det = gated ? new GatedDetector({ inner, gateName: gateKind, gate: gateKind === "energy" ? new EnergyGate() : new SileroGate({ model: path.join(root, "models/silero_vad.onnx") }) }) : inner
 
 const rnd = mulberry32(5)
 const babblePool = shuffle(manifest.filter((m) => m.kind === "negative"), rnd).slice(0, 12).map((m) => loadClip(m.id))

@@ -4,3 +4,6 @@ audio/
 .tmp/
 *.log
 .venv/
+results/runs/
+results/oww-traces/
+results/tune/

@@ -11,7 +11,8 @@ import path from "node:path"
 import { createRequire } from "node:module"
 import { buildSherpa, root, SHERPA_CANDIDATES } from "../src/eval/candidates.ts"
 import { loadClip, loadManifest } from "../src/eval/audio-set.ts"
-import { VadGatedDetector } from "../src/adapters/vad-gated-detector.ts"
+import { GatedDetector, SileroGate } from "../src/adapters/gated-detector.ts"
+import { EnergyGate } from "../src/adapters/energy-gate.ts"
 import { OpenWakeWordDetector, loadHead } from "../src/adapters/openwakeword-detector.ts"
 import { loadFeatureModels } from "../src/adapters/openwakeword-features.ts"
 import { pinkNoise } from "../src/audio/conditions.ts"
@@ -61,11 +62,11 @@ const sherpaSize = (c: string, int8: boolean) => {
   d.dispose()
 }
 void sherpaSize
-const base = detName.replace("+vad", "")
+const base = detName.replace("+vad", "").replace("+energy", "")
 if (base === "vad") {
   // Silero alone: wrap a null inner detector so the gate's own cost is what we measure
   const inner: WakeWordDetector = { id: "null", samplesConsumed: 0, accept: async () => [], reset() {}, dispose() {} }
-  det = new VadGatedDetector({ inner, sileroModel: silero })
+  det = new GatedDetector({ inner, gateName: "silero", gate: new SileroGate({ model: silero }) })
   modelBytes = size(silero)
 } else {
   let inner: WakeWordDetector
@@ -83,8 +84,10 @@ if (base === "vad") {
     modelBytes = size(...names.map((n) => path.join(dir, n)), path.join(dir, "tokens.txt"))
   }
   if (detName.endsWith("+vad")) {
-    det = new VadGatedDetector({ inner, sileroModel: silero })
+    det = new GatedDetector({ inner, gateName: "silero", gate: new SileroGate({ model: silero }) })
     modelBytes += size(silero)
+  } else if (detName.endsWith("+energy")) {
+    det = new GatedDetector({ inner, gateName: "energy", gate: new EnergyGate() })
   } else det = inner
 }
 await det.accept(new Int16Array(FRAME)) // first inference
