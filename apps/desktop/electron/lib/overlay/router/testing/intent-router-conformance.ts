@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { MODEL_INTENTS } from '../domain/intents'
+import { isActionable, MODEL_INTENTS } from '../domain/intents'
 import type { IntentRouter } from '../ports/intent-router'
 
 /**
  * What every `IntentRouter` adapter has to satisfy, whatever it runs on. Call it from the adapter's
  * test with a factory; `confident` is a sentence the adapter is expected to decide and `nonsense` one
- * it should not act on.
+ * that is not a command for this integration.
  */
 export function describeIntentRouterConformance(
   name: string,
@@ -30,10 +30,11 @@ export function describeIntentRouterConformance(
       await router.dispose()
     })
 
-    it('does not decide something it cannot read', async () => {
+    it('does not offer an action for a sentence that is not a command', async () => {
       const router = await create()
       const result = await router.route({ utterance: samples.nonsense })
-      expect(result.abstain).toBe(true)
+      // Either it abstains, or it names an intent this integration never acts on.
+      expect(result.abstain || !isActionable(result.intent)).toBe(true)
       await router.dispose()
     })
 

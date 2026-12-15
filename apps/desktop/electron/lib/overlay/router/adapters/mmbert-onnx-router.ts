@@ -29,6 +29,16 @@ export interface MmbertRouterOptions {
 }
 
 /**
+ * The model was fine-tuned on lowercase sentences without punctuation (98% of the training rows are
+ * lowercase), and cased input measurably lowers its confidence ("abre o Spotify" abstains where
+ * "abre o spotify" does not). Line breaks and tabs are also absent from training and the Hugging Face
+ * split treats them differently from spaces.
+ */
+export function prepareText(text: string): string {
+  return text.toLowerCase().replace(/[.,;:!?¿¡"“”]/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/**
  * Fine-tuned mmBERT-small int8 sequence classifier (12 intents) on onnxruntime-node, CPU provider.
  * The session and the tokenizer are created on the first `route` and released by `dispose`; nothing is
  * resident otherwise. Logits are divided by the fitted temperature before the softmax, and the
@@ -74,9 +84,7 @@ export class MmbertOnnxRouter implements IntentRouter {
     const text = request.utterance.trim()
     if (!text) return { intent: 'unknown', confidence: 0, abstain: true }
     const { session, ort, tokenizer } = await this.open()
-    // Line breaks and tabs are not in the training text and the Hugging Face split treats them
-    // differently from spaces; a spoken or typed command has none that matter.
-    const { ids } = tokenizer.encode(text.replace(/\s+/g, ' '))
+    const { ids } = tokenizer.encode(prepareText(text))
     const input = new BigInt64Array(ids.map(BigInt))
     const mask = new BigInt64Array(ids.length).fill(1n)
     const out = await session.run({
