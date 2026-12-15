@@ -20,7 +20,6 @@ import {
   query,
   resolveApp,
   resolveWindow,
-  treeMentions,
   type ElementQuery,
   type ObservationResult,
 } from '../computer/observe'
@@ -30,6 +29,21 @@ import { addVideoToGallery } from '../video/video-gallery'
 import { assertTargetAllowed, isDeniedApp } from '../computer/safety'
 import { assertCanControl, isEnhanced, noteActivity, noteEnhanced, noteShotChanged } from '../computer/session'
 import { rememberShot, rememberTarget } from '../computer/shots'
+import { waitForStable } from '../computer/stability'
+import {
+  describeExpectation,
+  evaluate,
+  freezeIdentity,
+  hasExpectation,
+  matchElements,
+  seenLine,
+  type ElementIdentity,
+  type ElementMatcher,
+  type Expectation as BoundExpectation,
+  type Verdict,
+} from '../computer/expectation'
+import { computerLedger, ledgerLine, type LedgerEntry } from '../computer/ledger'
+import { boundedPolicy, nextRetry, type RetryPolicy } from '../computer/retry'
 
 /**
  * Computer Use tools (macOS; Windows experimental up to Stage 0 — see
@@ -50,22 +64,27 @@ export interface ComputerToolOptions {
   conversation?: { providerId: string; modelId: string }
   /** Called when consecutive actions change nothing (the subagent stops there) */
   onStall?: () => void
+  /** Retry budget for verified actions (clamped; see computer/retry.ts) */
+  retry?: Partial<RetryPolicy>
+  /** How a declared `expect` polls the live tree (defaults: every 200 ms, 5 s) */
+  verify?: { pollMs?: number; timeoutSeconds?: number }
 }
 
 /** Cap of the image that goes to the model; above that, only the text. */
 const MAX_MODEL_IMAGE_BYTES = 300_000
 const DEFAULT_MAX_NODES = 250
 /**
- * Pause before read_back. Short on purpose: almost every action has already changed the
- * tree in that time. If nothing changed, it waits once more (SETTLE_RETRY_MS)
- * before saying the action did not work — it was the slow interface that paid the
- * fixed 350 ms of before on every action.
+ * Pause before re-reading the tree in the middle of a batch. The read_back itself no
+ * longer sleeps a fixed time: it waits until the tree stays unchanged for a quiet window
+ * (see computer/stability.ts).
  */
 const SETTLE_MS = 150
-const SETTLE_RETRY_MS = 450
 /** Interval between reads while waiting for an `expect`. */
-const EXPECT_POLL_MS = 300
-const EXPECT_DEFAULT_SECONDS = 4
+const EXPECT_POLL_MS = 200
+const EXPECT_DEFAULT_SECONDS = 5
+/** A retry waits at most this share of the first attempt's timeout (never under RETRY_MIN_SECONDS). */
+const RETRY_TIMEOUT_SHARE = 0.5
+const RETRY_MIN_SECONDS = 1.5
 /** Consecutive actions without a change in the tree until the lock. */
 const STALL_LIMIT = 3
 /** Actions after which the screen may have changed structure: the batch's next step re-reads the tree before aiming. */
@@ -101,15 +120,34 @@ const FIND = z
   })
   .describe('Target by description instead of index — resolved against the tree at the moment of the action')
 
+const MATCHER = z
+  .object({
+    text: z.string().optional().describe('Text the element shows (title, value, description), case-insensitive'),
+    role: z.string().optional().describe('Role: button, text field, link, menu item, checkbox, tab…'),
+    element: z.number().int().optional().describe('Index of an element of the observation you are acting on — matches THAT element by identity (role + label), even if its text changes'),
+  })
+  .describe('An element by description or by index')
+
 const EXPECT = z
   .object({
     text: z.string().optional().describe('Text that must APPEAR (an element line or the window title)'),
     gone: z.string().optional().describe('Text that must DISAPPEAR'),
+    element_appears: MATCHER.optional().describe('An element matching this must exist after the action (a dialog button, a new row…)'),
+    element_vanishes: MATCHER.optional().describe('No element may match this after the action (the dialog closed, the item was removed)'),
+    label_matches: z
+      .object({
+        find: MATCHER,
+        contains: z.string().optional().describe('The element\'s label must contain this (case-insensitive)'),
+        equals: z.string().optional().describe('The element\'s label must equal this (case-insensitive)'),
+      })
+      .optional()
+      .describe('The label (title/value) of an element reads a given text — e.g. a button that turns into "Saved"'),
     timeout: z.number().min(0.5).max(15).optional().describe(`Seconds to wait for it (default ${EXPECT_DEFAULT_SECONDS})`),
   })
-  .describe('What success looks like after this action — the tool waits for it and reports ✓/✗')
+  .describe('What success looks like after this action. The tool polls the live tree (~200 ms) until it holds or the timeout passes, and reports verified true/false with what it saw. A failed, repeatable action (click, invoke, set_value, select_text) may be retried automatically through accessibility; it is never repeated if the screen changed, the app did not confirm it, or it is type/key/scroll.')
 
-type Expectation = z.infer<typeof EXPECT>
+type ExpectArgs = z.infer<typeof EXPECT>
+type MatcherArgs = z.infer<typeof MATCHER>
 
 const ERROR_HINTS: Record<string, string> = {
   staleRef: 'Call cu_observe again and act on the new indices.',
@@ -260,7 +298,7 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
    * One cu_computer action (or one cu_batch step): it executes, records in the
    * chip, in the recording timeline and in the thumbnail target.
    */
-  const performAction = async (args: ActionArgs, signal: AbortSignal | undefined) => {
+  const performAction = async (args: ActionArgs, signal: AbortSignal | undefined, over: { channel?: 'hid' } = {}) => {
     // Observing another conversation in control is harmless; acting along with it is not.
     if (args.action !== 'wait') assertCanControl(sessionId)
     const startedAt = Date.now()
@@ -284,6 +322,7 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
       axAction: args.ax_action,
       occurrence: args.occurrence,
       pointer: settings().pointer,
+      ...(over.channel ? { channel: over.channel } : {}),
       signal,
     })
     if (outcome.app) noteActivity(sessionId, outcome.app.name, outcome.summary)
@@ -321,18 +360,154 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
     return findElement(record, target)
   }
 
-  /** Waits for an `expect` by re-reading only the tree — the middle of a batch, where nobody reads the observation. */
-  const waitFor = async (app: string, expect: Expectation, signal: AbortSignal | undefined) => {
-    const seconds = expect.timeout ?? EXPECT_DEFAULT_SECONDS
-    const what = [expect.text && `"${expect.text}" on screen`, expect.gone && `"${expect.gone}" gone`].filter(Boolean).join(' and ') || 'the expected state'
-    const deadline = Date.now() + seconds * 1000
-    await sleep(SETTLE_MS)
-    for (;;) {
-      const { record } = await runObserve({ app, includeScreenshot: false }, signal)
-      const ok = (!expect.text || treeMentions(record, expect.text)) && (!expect.gone || !treeMentions(record, expect.gone))
-      if (ok || Date.now() >= deadline) return { ok, what, seconds }
-      await sleep(EXPECT_POLL_MS)
+  /** One read of the acted window's tree (the app's front window if it closed — a dialog confirmed, say). */
+  const lookFor = async (outcome: Awaited<ReturnType<typeof performAction>>, withShot: boolean, diff: boolean, signal: AbortSignal | undefined) => {
+    const app = String(outcome.app?.pid)
+    try {
+      return await runObserve({ app, windowId: outcome.reopen ? undefined : outcome.record?.window.id, includeScreenshot: withShot, diff }, signal)
+    } catch (err) {
+      if (!(err instanceof ComputerError) || err.code !== 'windowNotFound') throw err
+      return runObserve({ app, includeScreenshot: withShot, diff }, signal)
     }
+  }
+
+  /** `element` indices of a declared expectation become frozen identities (role + label, or the host's ref). */
+  const bindExpectation = (declared: ExpectArgs, record: ObservationRecord | null): BoundExpectation => {
+    const matcher = (m: MatcherArgs | undefined): ElementMatcher | undefined => {
+      if (!m) return undefined
+      let identity: ElementIdentity | undefined
+      if (m.element !== undefined) {
+        const handle = record?.elements.get(m.element)
+        if (!handle) throw new ComputerError('staleIndex', `expect: element ${m.element} is not in the observation the action used — call cu_observe again.`)
+        identity = freezeIdentity(handle)
+      }
+      return { ...(m.text ? { text: m.text } : {}), ...(m.role ? { role: m.role } : {}), ...(identity ? { identity } : {}) }
+    }
+    const find = matcher(declared.label_matches?.find)
+    return {
+      ...(declared.text ? { text: declared.text } : {}),
+      ...(declared.gone ? { gone: declared.gone } : {}),
+      ...(declared.element_appears ? { element_appears: matcher(declared.element_appears) } : {}),
+      ...(declared.element_vanishes ? { element_vanishes: matcher(declared.element_vanishes) } : {}),
+      ...(declared.label_matches && find
+        ? { label_matches: { find, ...(declared.label_matches.contains !== undefined ? { contains: declared.label_matches.contains } : {}), ...(declared.label_matches.equals !== undefined ? { equals: declared.label_matches.equals } : {}) } }
+        : {}),
+    }
+  }
+
+  /** Polls the live tree (tree only, no image) until the expectation holds or the time runs out. */
+  const verifyLive = async (outcome: Awaited<ReturnType<typeof performAction>>, expectation: BoundExpectation, seconds: number, signal: AbortSignal | undefined) => {
+    const pollMs = options.verify?.pollMs ?? EXPECT_POLL_MS
+    const deadline = Date.now() + seconds * 1000
+    for (;;) {
+      const { record } = await lookFor(outcome, false, false, signal)
+      const verdict = evaluate(record, expectation)
+      if (verdict.verified || Date.now() >= deadline) return { verdict, record }
+      await sleep(pollMs)
+    }
+  }
+
+  interface VerifiedRun {
+    outcome: Awaited<ReturnType<typeof performAction>>
+    /** null: nothing was declared to verify against */
+    verification: null | { verified: boolean; verdict: Verdict; wanted: string; seconds: number; attempts: number; steps: string[]; notRetried: string | null }
+    entry: LedgerEntry | null
+  }
+
+  /**
+   * One action with its declared `expect`: do it, verify it against the live tree and, if it
+   * did not verify, retry in bounded steps (computer/retry.ts) — re-resolve the target and
+   * press again through accessibility, then the real pointer if the user allows it and the
+   * session's pointer budget has room. Every attempt goes through performAction → act, so
+   * the denylist, the approvals, the password-field guard and the panic stop apply to each.
+   */
+  const executeVerified = async (args: ActionArgs, signal: AbortSignal | undefined): Promise<VerifiedRun> => {
+    const declared = args.expect
+    const policy = boundedPolicy(options.retry)
+    const timeout = declared?.timeout ?? options.verify?.timeoutSeconds ?? EXPECT_DEFAULT_SECONDS
+    let current: ActionArgs = args
+    let over: { channel?: 'hid' } = {}
+    let attempt = 1
+    let bound: BoundExpectation | null = null
+    let identity: ElementIdentity | null = null
+    const steps: string[] = []
+
+    for (;;) {
+      const startedAt = Date.now()
+      const outcome = await performAction(current, signal, over)
+      const record = (verified: boolean | null): LedgerEntry | null => {
+        if (!outcome.app) return null
+        const entry: LedgerEntry = { at: startedAt, action: current.action, app: outcome.app.name, ...outcome.delivery, verified, ms: Date.now() - startedAt, attempt }
+        computerLedger.add(sessionId, entry)
+        console.info(`[computer] ${current.action} ${outcome.app.name} — ${ledgerLine(entry)}`)
+        return entry
+      }
+      if (!declared || !hasExpectation(declared as never) || !outcome.app) return { outcome, verification: null, entry: record(null) }
+
+      if (attempt === 1) {
+        bound = bindExpectation(declared, outcome.record)
+        const handle = args.element !== undefined ? outcome.record?.elements.get(args.element) : undefined
+        identity = handle ? freezeIdentity(handle) : null
+      }
+      const seconds = attempt === 1 ? timeout : Math.max(RETRY_MIN_SECONDS, timeout * RETRY_TIMEOUT_SHARE)
+      const { verdict, record: seen } = await verifyLive(outcome, bound as BoundExpectation, seconds, signal)
+      const entry = record(verdict.verified)
+      const wanted = describeExpectation(bound as BoundExpectation)
+      const done = (notRetried: string | null): VerifiedRun => ({
+        outcome,
+        entry,
+        verification: { verified: verdict.verified, verdict, wanted, seconds, attempts: attempt, steps, notRetried },
+      })
+      if (verdict.verified) return done(null)
+
+      const decision = nextRetry(policy, {
+        action: current.action,
+        attempts: attempt,
+        unconfirmed: Boolean(outcome.unconfirmed),
+        treeChanged: Boolean(outcome.record?.digest && seen.digest && outcome.record.digest !== seen.digest),
+        reResolvable: args.find !== undefined || identity !== null,
+        pointer: settings().pointer,
+        hidMovesUsed: computerLedger.entries(sessionId).filter((e) => e.attempt > 1 && e.pointerMoved).length,
+      })
+      if (!decision.retry) return done(decision.reason)
+
+      // Step 2/3: re-observe, then find the same target again in the fresh tree.
+      const fresh = await lookFor(outcome, false, false, signal)
+      let index: number | undefined
+      if (args.find) {
+        try {
+          index = findElement(fresh.record, args.find)
+        } catch (err) {
+          return done(`the target could not be found again (${err instanceof ComputerError ? err.code : 'error'})`)
+        }
+      } else if (identity) {
+        const hits = matchElements(fresh.record, { identity })
+        if (hits.length !== 1) return done(hits.length ? 'the target is ambiguous in the fresh tree' : 'the target is gone from the fresh tree')
+        index = hits[0]
+      }
+      attempt = decision.attempt
+      current = { ...args, element: index, find: undefined, observation_id: undefined }
+      over = decision.step === 'hid' ? { channel: 'hid' } : {}
+      steps.push(
+        decision.step === 'hid'
+          ? `attempt ${attempt}: re-resolved the target and used the real pointer (it moves the cursor)`
+          : `attempt ${attempt}: re-observed, re-resolved the target and retried through accessibility`,
+      )
+    }
+  }
+
+  /** What the tool says about a declared expectation — verified true/false and what was seen. */
+  const verificationNote = (run: VerifiedRun): string => {
+    const v = run.verification
+    if (!v) return ''
+    const tried = v.steps.length ? ` Retries: ${v.steps.join('; ')}.` : ''
+    if (v.verified) return `\n✓ Verified (${v.wanted}): ${seenLine(v.verdict)}.${tried}`
+    return (
+      `\n✗ NOT verified after ${v.seconds}s (${v.wanted}): ${seenLine(v.verdict)}.${tried}` +
+      (v.notRetried
+        ? ` Not retried: ${v.notRetried}. The action may have taken effect — check the observation below before doing it again.`
+        : ' The action may have taken effect — check the observation below before doing it again.')
+    )
   }
 
   /** Re-reads only the app's tree (without an image) — a fresh base for the next step to aim at. */
@@ -344,59 +519,37 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
   }
 
   /**
-   * The observation after acting: the tree as text, as a diff when the model
-   * just read the previous one; the image only when asked for or when the tree says
-   * nothing. With `expect`, it re-reads until the condition holds (or the deadline runs out) —
-   * that is what lets a batch cross a screen that loads.
+   * The observation after acting: the tree as text, as a diff when the model just read the
+   * previous one; the image only when asked for or when the tree says nothing. With a
+   * declared `expect` the verification already waited for the state (and reports it); without
+   * one it waits until the tree stops changing.
    */
   const readBack = async (
-    outcome: Awaited<ReturnType<typeof performAction>>,
+    run: VerifiedRun,
     action: string,
     screenshot: boolean,
     signal: AbortSignal | undefined,
     toolCallId: string,
-    expect?: Expectation,
   ): Promise<string> => {
+    const outcome = run.outcome
     if (!outcome.app) return ''
-    const app = String(outcome.app.pid)
-    const look = async (withShot: boolean) => {
-      try {
-        return await runObserve({ app, windowId: outcome.reopen ? undefined : outcome.record?.window.id, includeScreenshot: withShot, diff: true }, signal)
-      } catch (err) {
-        // The window closed (a dialog confirmed, for example): it observes the app's front one.
-        if (!(err instanceof ComputerError) || err.code !== 'windowNotFound') throw err
-        return runObserve({ app, includeScreenshot: withShot, diff: true }, signal)
-      }
-    }
-    await sleep(action === 'open_app' ? 0 : SETTLE_MS)
+    const look = (withShot: boolean) => lookFor(outcome, withShot, true, signal)
     const before = outcome.record?.digest ?? null
-    // The first read carries the screenshot: it is what updates the panel
-    // thumbnail. The wait re-reads go without an image, which is what takes time.
-    let next = await look(true)
-    let expectNote = ''
-    if (expect && (expect.text || expect.gone)) {
-      const deadline = Date.now() + (expect.timeout ?? EXPECT_DEFAULT_SECONDS) * 1000
-      const met = (r: ObservationRecord) => (!expect.text || treeMentions(r, expect.text)) && (!expect.gone || !treeMentions(r, expect.gone))
-      while (!met(next.record) && Date.now() < deadline) {
-        await sleep(EXPECT_POLL_MS)
-        next = await look(false)
-      }
-      const wanted = [expect.text && `"${expect.text}" on screen`, expect.gone && `"${expect.gone}" gone`].filter(Boolean).join(' and ')
-      expectNote = met(next.record)
-        ? `\n✓ Expected ${wanted}: confirmed.`
-        : `\n✗ Expected ${wanted}: NOT seen after ${expect.timeout ?? EXPECT_DEFAULT_SECONDS}s. Read the tree below before going on.`
-    } else if (before && next.record.digest === before && action !== 'wait') {
-      // The interface may just be slow: one more read before the alarm.
-      await sleep(SETTLE_RETRY_MS)
-      next = await look(false)
+    // Without an `expect`: wait until the tree stops changing (quiet window, capped) instead
+    // of a fixed pause. The polls go without an image, which is what takes time; the read
+    // that follows carries it (it updates the panel thumbnail). open_app already waited.
+    if (!run.verification && action !== 'open_app' && action !== 'wait') {
+      await waitForStable({ read: async () => (await look(false)).record.digest, sleep, now: Date.now }, before)
     }
-    const nothingChanged = action !== 'wait' && Boolean(before && next.record.digest === before)
+    let next = await look(true)
+    const expectNote = verificationNote(run)
+    const nothingChanged = action !== 'wait' && !run.verification?.verified && Boolean(before && next.record.digest === before)
     unchangedStreak = nothingChanged ? unchangedStreak + 1 : 0
     let unchanged = ''
     if (nothingChanged && unchangedStreak >= STALL_LIMIT) {
       options.onStall?.()
       unchanged = `\nSTOP: ${unchangedStreak} actions in a row changed nothing in this app. Do not act on it again the same way: observe it with screenshot: true to see why, or stop and tell the user what is blocking.`
-    } else if (nothingChanged) {
+    } else if (nothingChanged && !run.verification) {
       unchanged =
         '\nNothing changed in the accessibility tree after this action — it may not have worked. Do not repeat it blindly: try another way (element vs x/y, keyboard, open_app to bring the app forward), observe with screenshot: true, or ask the user.'
     }
@@ -490,7 +643,7 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
     cu_computer: tool({
       description: [
         'Acts on an app of the user\'s computer. Target by `element` (index from the latest observation of that app — an element keeps its index while it stays on screen), by `find` ({ text, role } — the element whose line shows that text; an error lists the candidates when several match), or by `x`/`y` (pixels of the latest screenshot space of that window).',
-        'With `expect` ({ text } to appear and/or { gone } to disappear) the tool waits for that state and says ✓/✗ — use it instead of a separate check when you know what success looks like (a dialog opens, a "Saved" label, a page title).',
+        'With `expect` the tool verifies the result for you: it polls the live tree and reports verified true/false with what it saw. Declare what success looks like — { text } / { gone } (text on screen), { element_appears } / { element_vanishes } ({ role, text } or an `element` index), { label_matches: { find, contains | equals } } — instead of a separate check. If a click/invoke/set_value/select_text did not verify and nothing on screen changed, it is retried automatically (re-resolve the target, retry through accessibility, then the real pointer only if the user enabled it, within a small budget); it is never repeated when the screen changed, the app did not confirm it, or for type/key/scroll — the result says what was tried. Every result ends with a delivery line: the channel used and whether your action touched the user\'s cursor or focus.',
         'Actions: left_click, right_click, middle_click, double_click, triple_click (selects the line), move, drag (element/x/y → to_element/to_x/to_y; needs the global pointer), scroll (direction + amount, at element/x/y or the window center), type (text into element or the focused field), key ("cmd+s", "return", "ctrl+a ctrl+c"), set_value (replace the value of element), select_text (select the given "text" inside element — or all of it without text — through accessibility, no mouse, works in the background; then "type" replaces the selection), invoke (accessibility action on element, e.g. ax_action "increment" or "showMenu"), open_app (open or bring to front by bundle id/name), wait (seconds).',
         'By default (directed pointer) nothing moves the user\'s cursor and the app can stay in the background: clicks go through accessibility (press on the element, or the element under x/y; a text field gets focus), scroll moves the accessible scroll bar, and keyboard/text go straight to the app. double_click, triple_click, middle_click, move and drag need the global pointer; after drag/double/triple click the result says what got selected (the user enables it in Settings → Computer). Never type passwords, 2FA codes or payment data. With read_back (default true) the result includes the next observation — usually only what CHANGED since the one you read ("+" new, "~" changed, "- gone"); check it before the next action.',
       ].join(' '),
@@ -521,9 +674,10 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
       }),
       execute: async (args, { abortSignal, toolCallId }) => {
         try {
-          const outcome = await performAction(args, abortSignal)
-          if ((args.read_back === false && !args.expect) || !outcome.app || args.action === 'wait') return outcome.summary
-          return `${outcome.summary}${await readBack(outcome, args.action, args.screenshot === true, abortSignal, toolCallId, args.expect)}`
+          const run = await executeVerified(args, abortSignal)
+          const line = run.entry ? `\n(${ledgerLine(run.entry)})` : ''
+          if ((args.read_back === false && !run.verification) || !run.outcome.app || args.action === 'wait') return `${run.outcome.summary}${line}`
+          return `${run.outcome.summary}${line}${await readBack(run, args.action, args.screenshot === true, abortSignal, toolCallId)}`
         } catch (err) {
           return fail(err)
         }
@@ -564,39 +718,50 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
       }),
       execute: async (args, { abortSignal, toolCallId }) => {
         const done: string[] = []
-        let last: Awaited<ReturnType<typeof performAction>> | null = null
+        const entries: LedgerEntry[] = []
+        let last: VerifiedRun | null = null
         let lastAction = ''
         const stopped = (i: number, why: string) => {
           const head = done.length ? `${done.join('\n')}\n` : ''
           return `${head}${i + 1}. STOPPED — ${why}\nSteps ${i + 2}–${args.steps.length} were not run. Observe again before continuing.`
+        }
+        // One line for the whole batch: the most intrusive channel any step used.
+        const batchLine = () => {
+          if (!entries.length) return ''
+          const pointer = entries.some((e) => e.pointerMoved)
+          const focus = entries.some((e) => e.focusMoved)
+          const channels = [...new Set(entries.map((e) => e.channel))].join(' + ')
+          const verified = entries.filter((e) => e.verified !== null)
+          const ms = entries.reduce((n, e) => n + e.ms, 0)
+          return `\n(delivery: ${channels} · ${pointer ? 'moved the cursor' : focus ? 'may have changed focus' : 'cursor and focus untouched'}${verified.length ? ` · ${verified.filter((e) => e.verified).length}/${verified.length} verified` : ''} · ${ms} ms over ${entries.length} step${entries.length === 1 ? '' : 's'})`
         }
         for (const [i, step] of args.steps.entries()) {
           const isLast = i === args.steps.length - 1
           try {
             // The screen may have changed in the previous step: it aims against the tree of now.
             if (i > 0 && RESHAPING_ACTIONS.has(lastAction) && (step.find || step.element !== undefined)) await refreshTree(args.app, abortSignal)
-            last = await performAction({ ...step, app: args.app }, abortSignal)
+            last = await executeVerified({ ...step, app: args.app }, abortSignal)
+            if (last.entry) entries.push(last.entry)
             lastAction = step.action
-            done.push(`${i + 1}. ${last.summary}`)
-            // `expect` in the middle of the batch: it waits for the state before moving on. On the
-            // last step, what waits is read_back.
-            if (step.expect && !isLast) {
-              const waited = await waitFor(args.app, step.expect, abortSignal)
-              if (!waited.ok) {
-                done[done.length - 1] += ` — ✗ ${waited.what} NOT seen after ${waited.seconds}s`
-                return `${done.join('\n')}\nSTOPPED there: steps ${i + 2}–${args.steps.length} were not run. Observe again before continuing.`
+            done.push(`${i + 1}. ${last.outcome.summary}`)
+            // `expect` in the middle of the batch: it was verified (and retried) before moving
+            // on. On the last step, read_back reports it.
+            if (last.verification && !isLast) {
+              const v = last.verification
+              if (!v.verified) {
+                done[done.length - 1] += `${verificationNote(last).replace(/\n/g, ' ')}`
+                return `${done.join('\n')}${batchLine()}\nSTOPPED there: steps ${i + 2}–${args.steps.length} were not run. Observe again before continuing.`
               }
-              done[done.length - 1] += ` — ✓ ${waited.what}`
+              done[done.length - 1] += ` —${verificationNote(last).replace(/\n/g, ' ').replace('✓', '✓')}`
             }
           } catch (err) {
-            return stopped(i, fail(err))
+            return `${stopped(i, fail(err))}${batchLine()}`
           }
         }
         try {
-          const lastExpect = args.steps[args.steps.length - 1]?.expect
-          return `${done.join('\n')}${last ? await readBack(last, lastAction, args.screenshot === true, abortSignal, toolCallId, lastExpect) : ''}`
+          return `${done.join('\n')}${batchLine()}${last ? await readBack(last, lastAction, args.screenshot === true, abortSignal, toolCallId) : ''}`
         } catch (err) {
-          return `${done.join('\n')}\n(Final observation failed: ${fail(err)})`
+          return `${done.join('\n')}${batchLine()}\n(Final observation failed: ${fail(err)})`
         }
       },
       toModelOutput,
@@ -810,6 +975,7 @@ interface ActionArgs {
   observation_id?: string
   element?: number
   find?: ElementQuery
+  expect?: ExpectArgs
   x?: number
   y?: number
   to_element?: number

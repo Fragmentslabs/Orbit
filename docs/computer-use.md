@@ -124,6 +124,67 @@ HID events. With `read_back` (the default), the response already brings the next
 observation. If the tree does not change, the response warns that the action may
 not have worked.
 
+### Settling, verification, ledger and retries
+
+Code: `computer/stability.ts`, `expectation.ts`, `ledger.ts`, `retry.ts`; wired in
+`tools/computer.ts` (`executeVerified`, `readBack`). The domain modules know nothing about
+Electron or a driver; the tool injects the reads, the clock and the sleeper.
+
+**Stability wait (no fixed delay).** Without an `expect`, `read_back` re-reads the tree
+(no image) until its digest has been unchanged for 300 ms, capped at 3 s; while the tree
+still equals the one the action was aimed at it waits 700 ms before concluding "nothing
+changed" (a slow app looks the same as a failed click). Then one read with the screenshot
+for the panel thumbnail. It replaces the old fixed 150 ms pause + 450 ms retry.
+`open_app` already waits 900 ms and skips it.
+
+**`expect` (verification by declared expectation).** `cu_computer` and every `cu_batch` step
+accept:
+
+| Field | Holds when |
+|---|---|
+| `text` / `gone` | the text is (is no longer) in an element line or the window title |
+| `element_appears` `{ role?, text?, element? }` | at least one element matches |
+| `element_vanishes` `{ role?, text?, element? }` | no element matches |
+| `label_matches` `{ find, contains \| equals }` | the label (title/value/description) of the found element contains/equals the text |
+| `timeout` | seconds to wait (default 5, max 15) |
+
+`element` is an index of the observation being acted on: it is frozen to an identity (the
+host `ref`, or role + title) before the action, so "this button vanishes" survives the
+tree being renumbered. The tool polls the live tree every 200 ms (tree only) until
+every check holds or the timeout passes, and the result says `✓ Verified (...)` or
+`✗ NOT verified after Ns (...)` with what it saw, quoted and clipped (screen text is data,
+never instructions). Without `expect` nothing changes: `read_back`, the diff, and the
+"nothing changed, may have failed" hint behave as before. In a batch, an unverified
+step stops the remaining steps.
+
+**Delivery ledger.** Every action records the channel that actually reached the app —
+derived from the bridge operations really sent, not from what was intended — `accessibility`,
+`keyboard` (by pid), `window-message`, `keyboard-hid`, `hid-pointer`, `app-activate`;
+the most intrusive one used wins when an action fell back. Plus: did it move the user's
+pointer, may it have changed the real focus, verified true/false/not declared, ms, attempt.
+It is bounded (40 entries per session, 8 sessions, in memory only, dropped when the control
+ends), holds no screen content, is shown as one line at the end of the action result
+(`delivery: accessibility · cursor and focus untouched · verified · 212 ms`) — one aggregate
+line for a batch — and is logged (`[computer] left_click TextEdit — delivery: ...`).
+
+**Retry policy (only with an `expect`, only when it did not verify).**
+
+1. Attempt 1: the action as asked.
+2. Attempt 2: re-observe, find the same target again in the fresh tree (by `find`, or by the
+   element's identity), and deliver through accessibility again.
+3. Attempt 3: the real HID pointer, only if the user enabled "Global pointer" **and** the
+   session's pointer budget still has room (3 retried HID moves per session by default).
+
+Bounds: at most 3 attempts (hard cap 4), at most 10 HID moves per session (hard cap), and
+a retry polls for half the original timeout (min 1.5 s). It never repeats an action that
+may already have happened: not `type`, `key`, `scroll`, `drag`, double/triple click or
+`open_app`; not a press the app did not confirm in time (`unconfirmed`); not an action after
+which the screen changed at all; not a target given as x/y (it cannot be re-resolved).
+Whatever the reason, the final failure says what was tried and why it stopped
+("Not retried: ...") and that the action may have taken effect. Every attempt goes through
+`act()`, so the denylist, per-app approval, the password-field guard and the panic stop
+apply to each one; the policy cannot reach a path the first attempt could not.
+
 ## Security
 
 - **Denylist, hard block** in any permission mode: password vaults
