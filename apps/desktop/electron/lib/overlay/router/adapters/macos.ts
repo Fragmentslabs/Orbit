@@ -59,7 +59,20 @@ async function bundleIds(paths: string[]): Promise<(string | null)[]> {
   }
 }
 
-/** Fixed OS calls. The only variable parts are an app path from the catalog and integers 0..100. */
+/** What the script prints after acting: "<level>,<muted>". AppleScript may put a space after the comma. */
+export function parseVolumeReading(output: string): VolumeState {
+  const [level, muted] = output.trim().split(',').map((part) => part.trim())
+  const n = Number(level)
+  return { level: Number.isFinite(n) ? clampVolume(n) : 0, muted: muted === 'true' }
+}
+
+const READ_BACK = 'set s to get volume settings\nreturn ((output volume of s) as string) & "," & ((output muted of s) as string)'
+
+/**
+ * Fixed OS calls, one `osascript` process per action (each spawn costs hundreds of milliseconds). The
+ * only variable parts are an app path from the catalog and integers that were clamped to 0..100 first,
+ * so nothing a person or a model wrote is ever interpolated into a script.
+ */
 export class MacSystemActions implements SystemActions {
   async openApp(app: InstalledApp): Promise<void> {
     await run('open', ['-a', app.path], { timeout: EXEC_TIMEOUT_MS })
@@ -67,27 +80,30 @@ export class MacSystemActions implements SystemActions {
 
   async setVolume(level: number): Promise<VolumeState> {
     const value = clampVolume(level)
-    await osascript(`set volume output volume ${value}`)
-    // Setting an audible level on a muted Mac would look like nothing happened.
-    if (value > 0) await osascript('set volume without output muted')
-    return this.read()
+    // An audible level on a muted Mac would look like nothing happened, so it also unmutes.
+    return parseVolumeReading(
+      await osascript(`set volume output volume ${value}\n${value > 0 ? 'set volume without output muted\n' : ''}${READ_BACK}`),
+    )
   }
 
   async changeVolume(delta: number): Promise<VolumeState> {
-    const current = await this.read()
-    return this.setVolume(current.level + Math.trunc(delta))
+    const step = clampVolume(Math.abs(Math.trunc(delta))) * Math.sign(delta)
+    return parseVolumeReading(
+      await osascript(
+        [
+          'set target to (output volume of (get volume settings)) + (' + step + ')',
+          'if target > 100 then set target to 100',
+          'if target < 0 then set target to 0',
+          'set volume output volume target',
+          'if target > 0 then set volume without output muted',
+          READ_BACK,
+        ].join('\n'),
+      ),
+    )
   }
 
   async mute(): Promise<VolumeState> {
-    await osascript('set volume with output muted')
-    return this.read()
-  }
-
-  private async read(): Promise<VolumeState> {
-    const out = await osascript('(output volume of (get volume settings)) & "," & (output muted of (get volume settings))')
-    const [level, muted] = out.trim().split(',')
-    const n = Number(level)
-    return { level: Number.isFinite(n) ? clampVolume(n) : 0, muted: muted === 'true' }
+    return parseVolumeReading(await osascript(`set volume with output muted\n${READ_BACK}`))
   }
 }
 
