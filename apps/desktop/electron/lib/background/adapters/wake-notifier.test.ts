@@ -47,10 +47,21 @@ describe('wakeText', () => {
 
 describe('wakeInput', () => {
   it('keeps the options of the turn that started the task and marks the origin', () => {
-    const next = wakeInput(opener, 'done')
-    expect(next).toMatchObject({ text: 'done', messageOrigin: 'background', providerId: 'p', language: 'Portuguese' })
+    const next = wakeInput(opener, 'done', task())
+    expect(next).toMatchObject({
+      text: 'done',
+      messageOrigin: 'background',
+      backgroundNotice: { title: 'Render', state: 'done' },
+      providerId: 'p',
+      language: 'Portuguese',
+    })
     expect(next.files).toBeUndefined()
     expect(next.options.plan).toBeUndefined()
+  })
+
+  it('carries the failure and the duration of the task for the notice', () => {
+    const next = wakeInput(opener, 'failed', task({ state: 'failed', startedAt: 1_000, endedAt: 4_500 }))
+    expect(next.backgroundNotice).toEqual({ title: 'Render', state: 'failed', durationMs: 3_500 })
   })
 })
 

@@ -81,6 +81,47 @@ describe('withAutoBackground', () => {
     await expect(pending).rejects.toThrow('aborted')
   })
 
+  it('tells the tool when its call moves to the background, so it can push its own ceiling out', async () => {
+    const before = notifier.finishedTasks.length
+    let adopted = false
+    const long = tool({
+      description: 'x',
+      inputSchema: z.object({}),
+      execute: (_args: unknown, options: { onAdopted?: (listener: () => void) => void }) =>
+        new Promise((resolve) => {
+          options.onAdopted?.(() => (adopted = true))
+          setTimeout(() => resolve('finished long'), 60)
+        }),
+    })
+    const set = withAutoBackground({ long }, input, 15)
+    expect(await run(set, 'long')).toMatch(/BACKGROUND/)
+    expect(adopted).toBe(true)
+    await vi.waitFor(() => expect(notifier.finishedTasks.length).toBe(before + 1))
+  })
+
+  it('titles a run_tools task by the start of its code', async () => {
+    const set = withAutoBackground({ run_tools: slowTool(50, 'ok') }, input, 10)
+    const text = (await run(set, 'run_tools', { code: 'await tools.read({ filePath: "a.ts" })' })) as string
+    expect(text).toContain('"run_tools: await tools.read({ filePath: "a.ts" })"')
+    await vi.waitFor(() => expect(service.list('s1').find((t) => t.title.startsWith('run_tools: '))?.state).toBe('done'))
+  })
+
+  it('reports a script cut by its own time limit as a failure, not as a finish', async () => {
+    const before = notifier.finishedTasks.length
+    const cut = tool({
+      description: 'x',
+      inputSchema: z.object({}),
+      execute: async (): Promise<string> => {
+        await new Promise((r) => setTimeout(r, 40))
+        return '(stopped after 120s — the script did not finish. Narrow the work, or split it in parts.)'
+      },
+    })
+    const set = withAutoBackground({ cut }, input, 10)
+    await run(set, 'cut')
+    await vi.waitFor(() => expect(notifier.finishedTasks.length).toBe(before + 1))
+    expect(notifier.finishedTasks.at(-1)!.outcome.ok).toBe(false)
+  })
+
   it('leaves out the tools tied to the turn, and the whole thing for workers and plans', async () => {
     const tied = withAutoBackground({ question: slowTool(50, 'answered') }, input, 10)
     expect(await run(tied, 'question')).toBe('answered')

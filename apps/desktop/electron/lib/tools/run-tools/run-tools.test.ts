@@ -67,6 +67,17 @@ describe('sandbox', () => {
     expect(result.ms).toBeGreaterThanOrEqual(100)
   })
 
+  it('lets the caller push the wall clock out while the run is alive', async () => {
+    const result = await run('await tools.wait({})\nreturn "done"', {
+      names: ['wait'],
+      bridge: () => new Promise((resolve) => setTimeout(() => resolve(''), 300)),
+      timeoutMs: 120,
+      onReady: (extend) => setTimeout(() => extend(2000), 30),
+    })
+    expect(result.returned).toBe('done')
+    expect(result.stopped).toBeNull()
+  })
+
   it('stops on abort and keeps the output produced so far', async () => {
     const controller = new AbortController()
     setTimeout(() => controller.abort(), 50)
@@ -147,6 +158,21 @@ describe('bridge', () => {
     } as unknown as ToolSet
     const bridge = createToolBridge({ tools: () => set, approve: async () => 'approved', idPrefix: 's' })
     await expect(bridge.call('read', { filePath: 42 })).rejects.toThrow(/invalid input/)
+  })
+
+  it('reports the structured output of the nested call (the chat builds the display parts from it)', async () => {
+    const seen: Array<{ toolCallId: string; toolName: string; output: unknown }> = []
+    const bridge = createToolBridge({
+      tools: fakeTools({ show_audio: () => ({ audioUrl: 'orbit-audio://aud_a.wav', title: 'Toque' }) }),
+      approve: async () => 'approved',
+      idPrefix: 's',
+      onOutput: (call) => seen.push(call),
+    })
+    const text = await bridge.call('show_audio', { path: 'toque.wav' })
+    expect(text).toContain('orbit-audio://aud_a.wav')
+    expect(seen).toHaveLength(1)
+    expect(seen[0].toolName).toBe('show_audio')
+    expect(seen[0].output).toEqual({ audioUrl: 'orbit-audio://aud_a.wav', title: 'Toque' })
   })
 
   it('stops a runaway loop instead of letting it hammer the project', async () => {

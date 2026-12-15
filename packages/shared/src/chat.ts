@@ -1064,6 +1064,15 @@ export type MessageErrorKind =
   | "tool-limit"
   | "unknown"
 
+/** What the chat's line for a finished background task shows: the sentence in the wake message
+ *  ("A tarefa em segundo plano ... terminou.") is written for the model, not for the person. */
+export interface BackgroundNotice {
+  title: string
+  state: "done" | "failed"
+  /** How long the task ran, in milliseconds. */
+  durationMs?: number
+}
+
 export interface ChatMessage {
   id: string
   role: "user" | "assistant"
@@ -1113,6 +1122,8 @@ export interface ChatMessage {
    *  "computer" = the report of a computer task that ran in the background (computer/task-wake.ts).
    *  "background" = the outcome of a background task (shell command or tool call, see background/). */
   origin?: "orchestrator" | "subchat" | "computer" | "background"
+  /** The outcome of a background task that woke the conversation up (origin "background"). */
+  backgroundNotice?: BackgroundNotice
 }
 
 export interface ModelVariant {
@@ -1728,6 +1739,8 @@ export interface SendMessageInput {
    *  woke its parent up with its result (see subchat-wake.ts), or a computer task that kept running
    *  after the turn that started it reported back (see computer/task-wake.ts). */
   messageOrigin?: "subchat" | "computer" | "background"
+  /** Filled by the main process for `messageOrigin: "background"`: what the chat's line shows. */
+  backgroundNotice?: BackgroundNotice
   /** Session of the orchestrator that created this worker (filled by the main process) */
   parentSessionId?: string
   /** Short title of the worker task, for origin badges (filled by the main process) */

@@ -43,4 +43,17 @@ describe('ToolRunner', () => {
   it('serialises a result with no known shape', () => {
     expect(describeToolResult({ rows: 3 })).toBe('{"rows":3}')
   })
+
+  it('reads a run_tools script cut by its own time limit as a failure', async () => {
+    const cut: ToolSet = {
+      run_tools: tool({
+        description: 'x',
+        inputSchema: z.object({}),
+        execute: async () => '(stopped after 120s — the script did not finish. Narrow the work, or split it in parts.)',
+      }),
+    }
+    const outcome = await new ToolRunner(() => cut).run({ kind: 'tool' as const, tool: 'run_tools', input: {} }, ctx)
+    expect(outcome.ok).toBe(false)
+    expect(outcome.text).toContain('stopped after 120s')
+  })
 })
