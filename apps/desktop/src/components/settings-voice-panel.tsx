@@ -64,7 +64,8 @@ import { Truncate } from "@/components/ui/truncated-text"
  * is on disk" is the defect this screen cannot repeat.
  */
 
-/** Transcription engines offered; Parakeet is the preferred one. */
+/** Transcription engines offered; Cohere Transcribe is the default, then Parakeet. */
+const ENGINE_ORDER = (engine: string): number => (engine === "cohere" ? 0 : engine === "parakeet" ? 1 : 2)
 
 /** Id of the "configured provider" row in the speech model list (it is not a catalog model). */
 const PROVIDER_ROW_ID = "provider"
@@ -237,12 +238,12 @@ export function VoicePanel() {
   )
 
   // ONE list with every transcription model, whatever the engine: choosing a model also chooses
-  // its engine. Parakeet leads (it is the recommended one on every machine that can run it).
+  // its engine. Cohere Transcribe leads (the default), then Parakeet, then the whisper sizes.
   const sttModels = useMemo(
     () =>
       models
         .filter((model) => model.kind === "stt")
-        .sort((a, b) => Number(b.engine === "parakeet") - Number(a.engine === "parakeet")),
+        .sort((a, b) => ENGINE_ORDER(a.engine) - ENGINE_ORDER(b.engine)),
     [models],
   )
   const engineModels = useMemo(() => sttModels.filter((model) => model.engine === stt.engine), [sttModels, stt.engine])
@@ -402,7 +403,7 @@ export function VoicePanel() {
               value={inUseModel?.id ?? null}
               recommendedId={hardware?.recommendedModel ?? null}
               onSelect={(modelId) => {
-                // The model decides the engine: a whisper model runs on whisper, the Parakeet on Parakeet.
+                // The model decides the engine: a whisper model runs on whisper, Cohere on Cohere.
                 const model = sttModels.find((row) => row.id === modelId)
                 if (!model) return
                 updateVoice({ tts, stt: { ...stt, engine: model.engine as VoiceEngineId, modelId } })

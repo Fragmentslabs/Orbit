@@ -14,7 +14,7 @@
  */
 
 /** Transcription engine (speech→text) available on the machine. */
-export type VoiceEngineId = "parakeet" | "whisper"
+export type VoiceEngineId = "cohere" | "parakeet" | "whisper"
 
 /**
  * Where the speech is SYNTHESIZED.
@@ -70,7 +70,7 @@ export interface VoiceModelInfo {
   /** stable id; it is also the folder name in `<userData>/voice/models/<id>`. */
   id: string
   kind: VoiceModelKind
-  /** Engine that consumes the model ("supertonic", "parakeet", "whisper"). */
+  /** Engine that consumes the model ("supertonic", "cohere", "parakeet", "whisper"). */
   engine: string
   /** Label for the UI, with what the model does and how much it weighs. */
   label: string
@@ -333,6 +333,6 @@ export interface VoiceSettings {
  */
 export const VOICE_DEFAULTS: VoiceSettings = {
   tts: { enabled: true, voice: "F2", localModel: "supertonic-3", magpieVoice: "Sofia", omnivoiceVoice: "female", lang: "auto", speed: 1, engine: "model" },
-  stt: { enabled: true, engine: "parakeet", modelId: null, language: "auto", live: true, threads: 4, preload: true, memory: "auto", micDeviceId: null },
+  stt: { enabled: true, engine: "cohere", modelId: null, language: "auto", live: true, threads: 4, preload: true, memory: "auto", micDeviceId: null },
   call: { enabled: true, silenceMs: 1300, engine: "realtime", bargeIn: true, interruptSensitivity: "normal", smartTurn: false, noiseSuppressor: "off" },
 }

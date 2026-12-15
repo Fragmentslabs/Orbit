@@ -4,7 +4,7 @@ import type { VoiceModelInfo, VoiceModelKind } from "@shared/voice"
 export interface VoiceModelView {
   id: string
   label: string
-  /** Engine that consumes the model: "supertonic" (TTS), "parakeet", "whisper". */
+  /** Engine that consumes the model: "supertonic" (TTS), "cohere", "parakeet", "whisper". */
   engine: string
   kind: VoiceModelKind
   sizeMb: number | null

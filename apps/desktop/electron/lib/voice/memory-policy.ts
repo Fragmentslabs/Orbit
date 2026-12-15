@@ -11,7 +11,7 @@
  */
 
 /** RAM each engine holds with the model loaded (measured in the voice laboratory). */
-export const STT_RAM_NEED_GB = { parakeet: 1.3, whisper: 1.0 } as const
+export const STT_RAM_NEED_GB = { cohere: 0.8, parakeet: 1.3, whisper: 1.0 } as const
 
 /** 16 GB machines report ~15.3 GB, so the cut is 12 (see `hardware.ts`). */
 const ROOMY_GB = 12
@@ -41,7 +41,8 @@ export interface SttMemoryPolicy {
 }
 
 function needGb(engine?: string): number {
-  return engine === "whisper" ? STT_RAM_NEED_GB.whisper : STT_RAM_NEED_GB.parakeet
+  if (engine === "whisper") return STT_RAM_NEED_GB.whisper
+  return engine === "cohere" ? STT_RAM_NEED_GB.cohere : STT_RAM_NEED_GB.parakeet
 }
 
 export function sttMemoryPolicy({ totalMemGb, freeMemGb, engine, mode = "auto" }: SttMemoryInput): SttMemoryPolicy {

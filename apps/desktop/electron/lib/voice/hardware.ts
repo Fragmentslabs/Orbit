@@ -32,6 +32,12 @@ export const PARAKEET_MODEL_ID = "parakeet-tdt-0.6b-v3"
  */
 const MIN_MEMORY_GB = 12
 
+/** Cohere Transcribe id in the STT catalog: the most accurate one, recommended when the RAM allows. */
+export const COHERE_MODEL_ID_HW = "cohere-transcribe-2.0-nano"
+
+/** RAM Cohere Transcribe 2.0 nano peaked at in the Ryzen 5 4600G tests (738 MB, less than Parakeet). */
+const COHERE_RAM_GB = 0.8
+
 /** RAM Parakeet occupies with the model loaded (measured in the laboratory). */
 const PARAKEET_RAM_GB = 1.3
 
@@ -73,21 +79,32 @@ export function detectHardware(options: HardwareOptions = {}): VoiceHardwareInfo
 
   const runsParakeet = sherpaSupported(platform, arch)
   const enoughMemory = totalMemGb >= MIN_MEMORY_GB
-  const recommendedEngine: VoiceEngineId = runsParakeet ? "parakeet" : "whisper"
+  // Cohere Transcribe is the default wherever sherpa-onnx runs — RAM is not a gate: in the
+  // Ryzen 5 4600G tests the nano used LESS memory than Parakeet. Without the binary,
+  // the recommendation is whisper.
+  const runsCohere = runsParakeet
+  const recommendedEngine: VoiceEngineId = runsCohere ? "cohere" : runsParakeet ? "parakeet" : "whisper"
   // The model ALWAYS belongs to the recommended engine: asking for the Parakeet id for
   // whisper returned Parakeet itself (it exists in the catalog), and the screen said
   // "whisper.cpp with Parakeet".
-  const preferredModel = recommendedEngine === "parakeet" ? PARAKEET_MODEL_ID : preferredWhisperModelId(totalMemGb)
+  const preferredModel =
+    recommendedEngine === "cohere"
+      ? COHERE_MODEL_ID_HW
+      : recommendedEngine === "parakeet"
+        ? PARAKEET_MODEL_ID
+        : preferredWhisperModelId(totalMemGb)
   const recommendedModel = pickModel(recommendedEngine, preferredModel)
 
   let reason: string
   if (!runsParakeet) {
     reason = tNow('voice.hardware.sherpaMissing', { platform, arch })
+  } else if (runsCohere) {
+    reason = tNow('voice.hardware.cohereReady', { platform, arch, gb: totalMemGb, need: COHERE_RAM_GB })
   } else {
     reason = tNow('voice.hardware.parakeetReady', { platform, arch, gb: totalMemGb, need: PARAKEET_RAM_GB })
   }
 
-  if (runsParakeet && !enoughMemory) {
+  if (runsParakeet && !enoughMemory && !runsCohere) {
     warnings.push(tNow('voice.hardware.lowMemoryWarning', { gb: totalMemGb, need: PARAKEET_RAM_GB }))
   }
   if (cpus < 4) {

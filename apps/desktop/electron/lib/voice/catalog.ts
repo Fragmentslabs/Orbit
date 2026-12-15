@@ -17,7 +17,7 @@ import { hfResolveUrl } from '../model-pinning'
  * `<userData>/voice/models/<id>/`.
  */
 
-export type SttEngineKind = 'whisper' | 'parakeet'
+export type SttEngineKind = 'whisper' | 'parakeet' | 'cohere'
 
 /** One file of a model. */
 export interface SttModelFile {
@@ -49,7 +49,7 @@ export interface SttModelDef {
   langs: string[]
   /** Usage profile, in one line (it makes up the UI label). */
   note: string
-  /** Needs a preparation step after the download before it can be used (Parakeet fetches the VAD). */
+  /** Needs a preparation step after the download before it can be used (the sherpa models fetch the VAD). */
   prepare?: boolean
 }
 
@@ -64,8 +64,14 @@ export const PARAKEET_SUBDIR = 'model'
 /** The files Parakeet needs, by name (the engine reads them from `<models>/<id>/model/`). */
 export const PARAKEET_FILES = ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']
 
+const COHERE_REPO = 'handy-computer/cohere-transcribe-2.0-nano-gguf'
+const COHERE_REVISION = 'e964315c3683c5c767418452ccce0819f455ac11'
+
+/** Id of the Cohere Transcribe 2.0 nano model (Q8_0 GGUF, run by transcribe.cpp). */
+export const COHERE_MODEL_ID = 'cohere-transcribe-2.0-nano'
+
 /**
- * Silero VAD (slices Parakeet's audio) — a standalone file shared by the Parakeet models.
+ * Silero VAD (slices the audio of the sherpa models) — a standalone file shared by the Parakeet models.
  *
  * This is the one entry without a commit-pinned URL: the sherpa-onnx build of Silero (644 KB) is
  * only published as a GitHub release asset, and the copies on HuggingFace are other builds of
@@ -80,6 +86,12 @@ export const SILERO_VAD_SHA256 = '9e2449e1087496d8d4caba907f23e0bd3f78d91fa55247
 
 /** Parakeet v3 languages (25 European languages; it detects by itself). */
 const PARAKEET_LANGS = ['pt', 'auto', 'en', 'es', 'fr', 'de', 'it']
+
+/**
+ * Cohere Transcribe 2 languages (14). Without a hint the model detects the language by itself
+ * ("auto"), so the UI keeps that option.
+ */
+const COHERE_LANGS = ['auto', 'pt', 'en', 'es', 'fr', 'de', 'it', 'nl', 'pl', 'el', 'ja', 'ko', 'zh', 'vi', 'ar']
 
 /** Languages offered for the whisper multilingual models. */
 const WHISPER_LANGS = ['pt', 'auto', 'en', 'es', 'fr', 'de', 'it', 'ja', 'zh']
@@ -134,7 +146,28 @@ const PARAKEET_MODEL_FILES: SttModelFile[] = [
   { path: `${PARAKEET_SUBDIR}/tokens.txt`, remote: 'tokens.txt', bytes: 93939 },
 ]
 
+const COHERE_MODEL_FILES: SttModelFile[] = [
+  {
+    path: 'cohere-transcribe-2.0-nano-Q8_0.gguf',
+    bytes: 527797280,
+    sha256: '2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89',
+  },
+]
+
 export const STT_MODEL_DEFS: SttModelDef[] = [
+  {
+    id: COHERE_MODEL_ID,
+    label: 'Cohere Transcribe 2.0 nano (transcribe.cpp, CPU/GPU) — 528 MB, 14 languages, detects the language, the most accurate',
+    engine: 'cohere',
+    repo: COHERE_REPO,
+    revision: COHERE_REVISION,
+    files: COHERE_MODEL_FILES,
+    bytes: totalBytes(COHERE_MODEL_FILES),
+    url: `https://huggingface.co/${COHERE_REPO}/tree/${COHERE_REVISION}`,
+    langs: COHERE_LANGS,
+    note: '14 languages, detects the language, best accuracy and light on RAM',
+    prepare: true,
+  },
   whisper({
     id: 'whisper-tiny',
     label: 'Whisper tiny (whisper.cpp) — 78 MB, the fastest and the least accurate',

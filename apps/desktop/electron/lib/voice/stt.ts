@@ -25,6 +25,7 @@ import { detectMachine } from '../machine'
 import { sttMemoryPolicy, type SttMemoryPolicy } from './memory-policy'
 import { getSttModel, STT_MODEL_DEFS, sttFilesOf } from './catalog'
 import { ensureParakeetPrepared, fileComplete, isParakeetReady } from './models-store'
+import { cohereEngine } from './cohere'
 import { parakeetEngine } from './parakeet'
 import { whisperAutoModelId, whisperEngine } from './whisper'
 import { pcm16ToFloat32, samplesToMs, STT_SAMPLE_RATE, StreamResampler } from './audio'
@@ -50,6 +51,7 @@ export const STT_MODELS: VoiceModelInfo[] = STT_MODEL_DEFS.map((m) => ({
 }))
 
 const ENGINES: Record<VoiceEngineId, SttEngine> = {
+  cohere: cohereEngine,
   parakeet: parakeetEngine,
   whisper: whisperEngine,
 }
@@ -62,7 +64,7 @@ const ENGINES: Record<VoiceEngineId, SttEngine> = {
 export function sttModelInstalled(modelId: string): boolean {
   const def = getSttModel(modelId)
   if (!def) return false
-  if (def.prepare) return isParakeetReady()
+  if (def.prepare) return isParakeetReady(def.id)
   return fileComplete(def)
 }
 
@@ -74,7 +76,7 @@ export function sttModelInstalled(modelId: string): boolean {
  */
 export async function prepareSttModel(modelId: string): Promise<void> {
   const def = getSttModel(modelId)
-  if (def?.prepare) await ensureParakeetPrepared()
+  if (def?.prepare) await ensureParakeetPrepared(def.id)
 }
 
 /**
@@ -202,7 +204,7 @@ function scheduleRelease(): void {
 
 /** State of each engine so the UI can build the selectors and the download button. */
 export async function sttEngineStatus(): Promise<VoiceEngineStatus[]> {
-  const statuses = await Promise.all([parakeetEngine.status(), whisperEngine.status()])
+  const statuses = await Promise.all([cohereEngine.status(), parakeetEngine.status(), whisperEngine.status()])
   return statuses.map((s) => ({
     engine: s.engine,
     installed: s.installed,

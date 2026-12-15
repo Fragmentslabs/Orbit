@@ -327,7 +327,7 @@ function voiceSettings(raw: unknown, d: VoiceSettings): VoiceSettings {
 }
 
 function oneOfVoiceEngine(value: unknown, fallback: VoiceEngineId): VoiceEngineId {
-  return value === 'parakeet' || value === 'whisper' ? value : fallback
+  return value === 'cohere' || value === 'parakeet' || value === 'whisper' ? value : fallback
 }
 
 /** Local speech model: only ids the app knows; anything else goes back to the default. */

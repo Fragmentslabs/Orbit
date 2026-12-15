@@ -11,7 +11,12 @@ feature.
   included). It supports **streaming per text chunk**: the synthesis is cut by
   sentence and each chunk is emitted as soon as it is ready, so the sound starts
   before the whole synthesis finishes. Audio served at 24 kHz, mono, 16-bit.
-- **STT — Parakeet / whisper.** Two recognition families:
+- **STT — Cohere Transcribe / Parakeet / whisper.** Three recognition families:
+  - **Cohere Transcribe 2.0 nano** (Q8_0 GGUF, run by `transcribe-cpp`; the default): the
+    most accurate model of the catalog (WER 4.8 vs 6.5 of Parakeet on the standard set, Ryzen
+    5 4600G), 14 languages (`pt` included) with automatic language detection, 528 MB, ~0.75 GB
+    of RAM at peak (less than Parakeet). Metal on Apple silicon, Vulkan/CPU elsewhere. It has
+    no live partials beyond the confirmed segments (each VAD segment is decoded once).
   - **NVIDIA Parakeet TDT 0.6B v3** (via sherpa-onnx, CPU only): covers 25
     European languages (including `pt`) and detects the language on its own. It is
     the candidate for Windows/Linux. The `sherpa-onnx-node` interface is N-API
@@ -59,6 +64,17 @@ downloaded **on demand, at the user's request**, and stay on the local disk.
   `large-v3-turbo-f16` and `distil-large-v3.5` (this one English-only, from
   `distil-whisper/distil-large-v3.5-ggml`).
 - **Binding:** `smart-whisper` (MIT).
+
+### STT — Cohere Transcribe 2.0 nano
+
+- **Origin:** `handy-computer/cohere-transcribe-2.0-nano-gguf` on Hugging Face (the Q8_0 file,
+  pinned to a commit with its size and sha256), converted from `CohereLabs/cohere-transcribe-2.0-nano`.
+- **Model license:** Apache-2.0. **Runtime:** transcribe.cpp / `transcribe-cpp` (MIT) with its
+  prebuilt natives (`@transcribe-cpp/<platform>`) and `koffi`. The Silero VAD is shared with Parakeet.
+- **Languages:** en, fr, de, it, es, pt, el, nl, pl, zh, ja, ko, vi, ar. Without a hint (or with
+  an unsupported one) the model auto-detects; it is not forced into another language. What it does
+  with audio in a language outside the 14 is not validated yet — fall back to Parakeet or whisper
+  for those.
 
 ### STT — Parakeet TDT 0.6B v3
 

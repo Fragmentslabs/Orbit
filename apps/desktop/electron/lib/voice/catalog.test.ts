@@ -19,8 +19,9 @@ import {
  */
 
 describe('STT_MODEL_DEFS', () => {
-  it('has the combined models: whisper tiny/base/small/medium/large-v3-turbo + parakeet', () => {
+  it('has the combined models: whisper tiny/base/small/medium/large-v3-turbo + parakeet + cohere', () => {
     expect(STT_MODEL_DEFS.map((m) => m.id)).toEqual([
+      'cohere-transcribe-2.0-nano',
       'whisper-tiny',
       'whisper-base',
       'whisper-small',
@@ -63,14 +64,19 @@ describe('STT_MODEL_DEFS', () => {
 
   it('classifies each model into a known engine', () => {
     for (const def of STT_MODEL_DEFS) {
-      expect(['whisper', 'parakeet']).toContain(def.engine)
+      expect(['whisper', 'parakeet', 'cohere']).toContain(def.engine)
     }
     expect(modelsForEngine('whisper')).toHaveLength(5)
     expect(modelsForEngine('parakeet')).toHaveLength(1)
+    expect(modelsForEngine('cohere')).toHaveLength(1)
   })
 
-  it('the Parakeet is the only multi-file model and the only one that needs preparing', () => {
-    expect(STT_MODEL_DEFS.filter((m) => m.prepare).map((m) => m.id)).toEqual(['parakeet-tdt-0.6b-v3'])
+  it('Parakeet and Cohere are the models that need preparing (the VAD); only Parakeet is multi-file', () => {
+    expect(STT_MODEL_DEFS.filter((m) => m.prepare).map((m) => m.id)).toEqual(['cohere-transcribe-2.0-nano', 'parakeet-tdt-0.6b-v3'])
+    const cohere = getSttModel('cohere-transcribe-2.0-nano')!
+    expect(cohere.files.map((f) => f.path)).toEqual(['cohere-transcribe-2.0-nano-Q8_0.gguf'])
+    expect(cohere.langs).toContain('auto')
+    expect(cohere.langs).toContain('pt')
     const parakeet = getSttModel('parakeet-tdt-0.6b-v3')!
     expect(parakeet.files.map((f) => f.path.split('/').pop()).sort()).toEqual([...PARAKEET_FILES].sort())
     for (const def of modelsForEngine('whisper')) expect(def.files).toHaveLength(1)

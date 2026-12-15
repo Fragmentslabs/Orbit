@@ -125,9 +125,10 @@ export function parakeetFilesComplete(): boolean {
   return Boolean(def && fileComplete(def))
 }
 
-/** Parakeet's files and the VAD are present — it can transcribe right now. */
-export function isParakeetReady(): boolean {
-  if (!parakeetFilesComplete()) return false
+/** The files of a sherpa model (Parakeet, Cohere) and the VAD are present — it can transcribe now. */
+export function isParakeetReady(id: string = PARAKEET_ID): boolean {
+  const def = getSttModel(id)
+  if (!def || !fileComplete(def)) return false
   return sizeOf(sileroVadPath()) === SILERO_VAD_BYTES
 }
 
@@ -189,7 +190,7 @@ async function removeLegacyParakeetPackage(): Promise<void> {
   await fsp.rm(path.join(dir, '.extract'), { recursive: true, force: true }).catch(() => {})
 }
 
-let prepareInFlight: Promise<void> | null = null
+const prepareInFlight = new Map<string, Promise<void>>()
 
 // ---------------------------------------------------------------------------
 // Preparation phase (`voice:status` publishes this; see `./status.ts`)
@@ -240,20 +241,21 @@ function setPreparePhase(phase: PreparePhase, error: string | null = null): void
  * "Downloaded" never presents itself as "ready": until the VAD is on disk the state is
  * `downloaded` or `preparing`, and that is what `voice:status` publishes.
  */
-export function ensureParakeetPrepared(): Promise<void> {
-  if (isParakeetReady()) return Promise.resolve()
-  if (prepareInFlight) return prepareInFlight
+export function ensureParakeetPrepared(id: string = PARAKEET_ID): Promise<void> {
+  if (isParakeetReady(id)) return Promise.resolve()
+  const pending = prepareInFlight.get(id)
+  if (pending) return pending
 
-  const def = getSttModel(PARAKEET_ID)
-  if (!def) return Promise.reject(new Error('the Parakeet model is not in the catalog'))
+  const def = getSttModel(id)
+  if (!def) return Promise.reject(new Error(`the model "${id}" is not in the catalog`))
 
-  prepareInFlight = (async () => {
+  const run = (async () => {
     if (!fileComplete(def)) {
-      throw new Error(`the Parakeet files have not been downloaded yet (${def.bytes} bytes at <userData>/voice/models/${PARAKEET_ID})`)
+      throw new Error(`the model files have not been downloaded yet (${def.bytes} bytes at <userData>/voice/models/${id})`)
     }
     setPreparePhase('preparing')
     try {
-      await removeLegacyParakeetPackage()
+      if (id === PARAKEET_ID) await removeLegacyParakeetPackage()
       await ensureSileroVad()
     } catch (err) {
       setPreparePhase('error', (err as Error).message ?? String(err))
@@ -261,8 +263,9 @@ export function ensureParakeetPrepared(): Promise<void> {
     }
     setPreparePhase('idle')
   })().finally(() => {
-    prepareInFlight = null
+    prepareInFlight.delete(id)
   })
+  prepareInFlight.set(id, run)
 
-  return prepareInFlight
+  return run
 }

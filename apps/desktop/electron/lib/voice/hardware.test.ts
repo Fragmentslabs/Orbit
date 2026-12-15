@@ -25,19 +25,18 @@ beforeEach(() => {
 })
 
 describe('detectHardware', () => {
-  it('a 16 GB machine that the system reports as 15.3 GB still gets the Parakeet', () => {
+  it('a 16 GB machine that the system reports as 15.3 GB gets Cohere Transcribe', () => {
     maquina.memGb = 15.3
     const info = detectHardware()
-    expect(info.recommendedEngine).toBe('parakeet')
-    expect(info.recommendedModel).toBe('parakeet-tdt-0.6b-v3')
+    expect(info.recommendedEngine).toBe('cohere')
+    expect(info.recommendedModel).toBe('cohere-transcribe-2.0-nano')
   })
 
-  it('with little RAM it still recommends the Parakeet, but warns about the memory', () => {
+  it('with little RAM it still recommends Cohere Transcribe: RAM is not a gate', () => {
     maquina.memGb = 7.8
     const info = detectHardware()
-    expect(info.recommendedEngine).toBe('parakeet')
-    expect(info.recommendedModel).toBe('parakeet-tdt-0.6b-v3')
-    expect(info.warnings.length).toBeGreaterThan(0)
+    expect(info.recommendedEngine).toBe('cohere')
+    expect(info.recommendedModel).toBe('cohere-transcribe-2.0-nano')
   })
 
   it('the recommended model always belongs to the recommended engine', () => {

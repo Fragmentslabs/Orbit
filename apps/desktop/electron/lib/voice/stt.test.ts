@@ -29,11 +29,11 @@ afterAll(async () => {
 
 describe('STT_MODELS', () => {
   it('segue VoiceModelInfo: kind stt, motor conhecido, bytes/url/langs', () => {
-    expect(stt.STT_MODELS.length).toBe(6)
+    expect(stt.STT_MODELS.length).toBe(7)
     const ids = new Set<string>()
     for (const model of stt.STT_MODELS as VoiceModelInfo[]) {
       expect(model.kind).toBe('stt')
-      expect(['parakeet', 'whisper']).toContain(model.engine)
+      expect(['cohere', 'parakeet', 'whisper']).toContain(model.engine)
       expect(model.bytes).toBeGreaterThan(0)
       expect(model.url.startsWith('https://')).toBe(true)
       expect(model.label.length).toBeGreaterThan(0)
@@ -45,7 +45,7 @@ describe('STT_MODELS', () => {
 
   it('includes a model from each engine, and the Parakeet is four pinned files that need preparing', () => {
     const engines = new Set(stt.STT_MODELS.map((m) => m.engine))
-    expect(engines).toEqual(new Set(['whisper', 'parakeet']))
+    expect(engines).toEqual(new Set(['whisper', 'parakeet', 'cohere']))
     const parakeet = stt.STT_MODELS.find((m) => m.id === 'parakeet-tdt-0.6b-v3')!
     expect(parakeet.engine).toBe('parakeet')
     expect(parakeet.prepare).toBe(true)
@@ -64,8 +64,8 @@ describe('STT_MODELS', () => {
 describe('sttEngineStatus', () => {
   it('returns one state per engine, with a reason when it cannot run', async () => {
     const statuses = await stt.sttEngineStatus()
-    expect(statuses).toHaveLength(2)
-    expect(statuses.map((s) => s.engine).sort()).toEqual(['parakeet', 'whisper'])
+    expect(statuses).toHaveLength(3)
+    expect(statuses.map((s) => s.engine).sort()).toEqual(['cohere', 'parakeet', 'whisper'])
     for (const status of statuses) {
       expect(typeof status.available).toBe('boolean')
       expect(typeof status.installed).toBe('boolean')

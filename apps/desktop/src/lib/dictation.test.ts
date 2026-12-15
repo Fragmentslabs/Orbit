@@ -20,7 +20,7 @@ describe("resolveVoiceSttSettings", () => {
   it("a missing block falls back to the product defaults", () => {
     expect(resolveVoiceSttSettings(withoutVoice)).toEqual({
       enabled: true,
-      engine: "parakeet",
+      engine: "cohere",
       modelId: null,
       language: "auto",
       live: true,
@@ -64,7 +64,7 @@ describe("resolveVoiceSttSettings", () => {
     )
     expect(voice).toEqual({
       enabled: true,
-      engine: "parakeet",
+      engine: "cohere",
       modelId: null,
       language: "auto",
       live: true,
@@ -76,7 +76,7 @@ describe("resolveVoiceSttSettings", () => {
   })
 
   it("null and undefined do not throw", () => {
-    expect(resolveVoiceSttSettings(null).engine).toBe("parakeet")
+    expect(resolveVoiceSttSettings(null).engine).toBe("cohere")
     expect(resolveVoiceSttSettings(undefined).enabled).toBe(true)
   })
 })

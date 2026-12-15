@@ -872,6 +872,11 @@ export const MESSAGES = {
       'Sem binário do sherpa-onnx para {{platform}}/{{arch}}: o Parakeet não roda aqui, então a recomendação é o whisper ({{arch}} fora de x64/arm64 ou sistema não coberto).',
     en: 'No sherpa-onnx binary for {{platform}}/{{arch}}: Parakeet does not run here, so the recommendation is whisper ({{arch}} outside x64/arm64 or an uncovered system).',
   },
+  'voice.hardware.cohereReady': {
+    'pt-BR':
+      'Cohere Transcribe em CPU pelo sherpa-onnx: o mais preciso do catálogo, em 14 idiomas, com binário pronto para {{platform}}/{{arch}} e {{gb}} GB de RAM para os ~{{need}} GB que ele carrega.',
+    en: 'Cohere Transcribe on CPU through sherpa-onnx: the most accurate in the catalog, in 14 languages, with a binary ready for {{platform}}/{{arch}} and {{gb}} GB of RAM for the ~{{need}} GB it loads.',
+  },
   'voice.hardware.parakeetReady': {
     'pt-BR':
       'Parakeet TDT 0.6B v3 em CPU pelo sherpa-onnx: binário pronto para {{platform}}/{{arch}}, sem compilar nada, e a máquina tem {{gb}} GB de RAM para os ~{{need}} GB que ele carrega.',
