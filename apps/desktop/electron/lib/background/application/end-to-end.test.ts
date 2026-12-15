@@ -36,8 +36,6 @@ describe('background task, end to end', () => {
     expect(turns[0].text).toContain('background.finished {"title":"Long build"')
     expect(turns[0].text).toContain('step-2')
     expect(lists()).toContain('done')
-    // The chip goes away once the outcome reached the conversation and its moment has passed.
-    await vi.waitFor(() => expect(service.list('chat-1')[0]?.delivered ?? true).toBeDefined())
   })
 
   it('a failing command reaches the agent as a failure with its exit code', async () => {
