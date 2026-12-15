@@ -176,7 +176,13 @@ export const overlayApi = {
    * right away. `handled: false` means: send it to the chat.
    */
   routerModel: () =>
-    window.ipcRenderer.invoke("overlay:routerModel") as Promise<{ installed: boolean; hosted: boolean; bytes: number }>,
+    window.ipcRenderer.invoke("overlay:routerModel") as Promise<{
+      source: "override" | "bundled" | "downloaded" | "missing"
+      dir: string
+      bytes: number
+      hosted: boolean
+      downloadBytes: number
+    }>,
   routerModelDownload: () =>
     window.ipcRenderer.invoke("overlay:routerModelDownload") as Promise<{ ok: boolean; error?: string }>,
   route: (text: string) =>

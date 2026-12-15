@@ -101,6 +101,14 @@
     {
       "from": "resources/memory-embed",
       "to": "memory-embed"
+    },
+    // Overlay router model (mmBERT-small int8 + tokenizer + a bundle manifest, ~176 MB): the
+    // instant commands need it, so it ships inside the app. Prepared by
+    // `npm run router-model:bundle` (scripts/bundle-router-model.mjs), which checks every file
+    // against the sha256 pinned in router-model.json. Not per architecture. Weights never go in git.
+    {
+      "from": "resources/router-model",
+      "to": "router-model"
     }
   ],
   "mac": {

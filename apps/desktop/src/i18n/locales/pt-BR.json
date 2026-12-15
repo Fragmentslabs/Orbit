@@ -4953,7 +4953,16 @@
       "title": "Comandos instantâneos",
       "description": "Comandos simples como “abre o Figma” ou “abaixa o volume” rodam na hora, neste computador, sem esperar o modelo de IA. O que não for claro vai para a conversa normalmente. Experimental.",
       "consent": "Para entender frases livres, o Orbit baixa um modelo de {{size}} MB, que roda só neste computador e é descarregado da memória quando fica parado. Sem ele, só comandos diretos funcionam.",
-      "notPublished": "O modelo de comandos ainda não está disponível para baixar nesta versão: só comandos diretos (“abre o …”, “volume em 40”) funcionam.",
+      "missing": {
+        "title": "Os comandos instantâneos precisam do modelo",
+        "unavailable": "Esta versão do Orbit não inclui o modelo de comandos e não tem origem para baixá-lo, então ele não está disponível aqui: só comandos diretos (“abre o …”, “volume em 40”) funcionam."
+      },
+      "model": {
+        "title": "Modelo de comandos",
+        "bundled": "Incluído no Orbit · {{size}} MB · {{dir}}",
+        "downloaded": "Baixado · {{size}} MB · {{dir}}",
+        "override": "Pasta de desenvolvimento · {{size}} MB · {{dir}}"
+      },
       "download": "Baixar modelo",
       "downloading": "Baixando…",
       "downloadFailed": "Não foi possível baixar."

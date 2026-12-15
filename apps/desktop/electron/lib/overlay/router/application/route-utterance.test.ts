@@ -31,6 +31,8 @@ function setup(
 
 const open = { intent: 'open_application', confidence: 0.97 } as const
 const volume = { intent: 'system_volume', confidence: 0.97 } as const
+const url = { intent: 'open_url', confidence: 0.97 } as const
+const media = { intent: 'control_media', confidence: 0.97 } as const
 
 describe('routeUtterance', () => {
   it('opens an installed app and says so', async () => {
@@ -57,7 +59,7 @@ describe('routeUtterance', () => {
   describe('leaves the sentence to the chat', () => {
     it.each([
       ['an abstention', 'abre o Figma', { 'abre o Figma': { intent: 'open_application', confidence: 0.6 } }],
-      ['a confident intent that is not allowed', 'toca uma música', { 'toca uma música': { intent: 'control_media', confidence: 0.99 } }],
+      ['a confident intent that is not allowed', 'traduz bom dia', { 'traduz bom dia': { intent: 'translate', confidence: 0.99 } }],
       ['a confident unknown', 'bom dia', { 'bom dia': { intent: 'unknown', confidence: 0.99 } }],
       ['an app that is not installed', 'abre o Photoshop Elements', { 'abre o Photoshop Elements': open }],
       ['arguments it cannot validate', 'abre uma conversa nova', { 'abre uma conversa nova': open }],
@@ -137,5 +139,78 @@ describe('routeUtterance', () => {
   it('respects a stricter threshold than the adapter', async () => {
     const { deps } = setup({ 'abre o Figma': { intent: 'open_application', confidence: 0.9 } })
     expect((await routeUtterance('abre o Figma', { ...deps, minConfidence: 0.95 })).handled).toBe(false)
+  })
+
+  describe('open_url', () => {
+    it('opens a known site and a spelled-out https address', async () => {
+      const { deps, actions } = setup({ 'abre o youtube': url, 'abre https://github.com/orbit': url })
+      expect(await routeUtterance('abre o youtube', deps)).toMatchObject({ handled: true, ok: true, line: { kind: 'url', host: 'youtube.com' } })
+      expect(await routeUtterance('abre https://github.com/orbit', deps)).toMatchObject({ handled: true, line: { kind: 'url', host: 'github.com' } })
+      expect(actions.calls).toEqual(['url:https://www.youtube.com/', 'url:https://github.com/orbit'])
+    })
+
+    it('prefers an installed app that has the same name as a site', async () => {
+      const apps = [app('YouTube')]
+      const { deps, actions } = setup({ 'abre o youtube': url })
+      expect(await routeUtterance('abre o youtube', { ...deps, catalog: new FakeCatalog(apps) })).toMatchObject({ handled: true, line: { kind: 'opened', app: 'YouTube' } })
+      expect(actions.calls).toEqual(['open:YouTube'])
+    })
+
+    it.each([
+      ['a name that is not on the list', 'abre o site da minha empresa'],
+      ['a chained request', 'abre o youtube e toca uma música'],
+      ['a javascript: address', 'abre javascript:alert(1)'],
+      ['a file: address', 'abre file:///etc/passwd'],
+      ['a local address', 'abre http://localhost:3000'],
+      ['an address with credentials', 'abre https://user:pw@example.com/'],
+      ['two addresses', 'abre github.com e gitlab.com'],
+    ])('leaves %s to the chat even when the model is sure', async (_label, text) => {
+      const { deps, actions } = setup({ [text]: url })
+      expect(await routeUtterance(text, deps)).toMatchObject({ handled: false, reason: 'invalid-args' })
+      expect(actions.calls).toEqual([])
+    })
+
+    it('leaves it to the chat when the overlay asks before acting', async () => {
+      const { deps, actions } = setup({ 'abre o youtube': url }, { permission: 'ask' })
+      expect(await routeUtterance('abre o youtube', deps)).toMatchObject({ handled: false, reason: 'needs-approval' })
+      expect(actions.calls).toEqual([])
+    })
+
+    it('reports a failure and does not retry it through the chat', async () => {
+      const { deps, actions } = setup({ 'abre o youtube': url })
+      actions.failUrl = true
+      expect(await routeUtterance('abre o youtube', deps)).toMatchObject({ handled: true, ok: false, line: { kind: 'failed', what: 'url' } })
+      expect(actions.calls).toHaveLength(1)
+    })
+  })
+
+  describe('control_media', () => {
+    it.each([
+      ['pausa a música', 'pause'],
+      ['próxima música', 'next'],
+      ['música anterior', 'previous'],
+      ['play', 'play'],
+    ] as const)('sends %s as %s to the player and says which', async (text, action) => {
+      const { deps, actions } = setup({ [text]: media })
+      expect(await routeUtterance(text, deps)).toMatchObject({ handled: true, ok: true, line: { kind: 'media', action, player: 'Spotify' } })
+      expect(actions.calls).toEqual([`media:${action}`])
+    })
+
+    it('works at the ask level, like the volume', async () => {
+      const { deps } = setup({ pausa: media }, { permission: 'ask' })
+      expect(await routeUtterance('pausa', deps)).toMatchObject({ handled: true })
+    })
+
+    it('leaves it to the chat when there is no player to address', async () => {
+      const { deps, actions } = setup({ 'pausa a música': media })
+      actions.player = null
+      expect(await routeUtterance('pausa a música', deps)).toMatchObject({ handled: false, reason: 'no-player' })
+    })
+
+    it.each(['toca uma música do Queen', 'pausa e abre o figma', 'volta a música', 'quero ouvir música'])('does not guess for %s', async (text) => {
+      const { deps, actions } = setup({ [text]: media })
+      expect(await routeUtterance(text, deps)).toMatchObject({ handled: false, reason: 'invalid-args' })
+      expect(actions.calls).toEqual([])
+    })
   })
 })

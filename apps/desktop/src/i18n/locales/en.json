@@ -4927,7 +4927,16 @@
       "title": "Instant commands",
       "description": "Simple commands like “open Figma” or “turn the volume down” run right away on this computer, without waiting for the AI model. Anything unclear goes to the chat as usual. Experimental.",
       "consent": "To understand free-form phrases, Orbit downloads a {{size}} MB model that runs only on this computer and is unloaded from memory when idle. Without it only direct commands work.",
-      "notPublished": "The commands model is not available to download in this version yet: only direct commands (“open …”, “volume to 40”) work.",
+      "missing": {
+        "title": "Instant commands need their model",
+        "unavailable": "This version of Orbit does not include the commands model and has no download source, so it is not available here: only direct commands (“open …”, “volume to 40”) work."
+      },
+      "model": {
+        "title": "Commands model",
+        "bundled": "Included with Orbit · {{size}} MB · {{dir}}",
+        "downloaded": "Downloaded · {{size}} MB · {{dir}}",
+        "override": "Developer folder · {{size}} MB · {{dir}}"
+      },
       "download": "Download model",
       "downloading": "Downloading…",
       "downloadFailed": "The download failed."
