@@ -123,6 +123,11 @@ export class CallService {
     this.owned(hostId)?.session.interrupt()
   }
 
+  /** Reads aloud written text (the rest of an answer the voice cut) in this host's call; no agent turn. */
+  speak(hostId: number, text: string): boolean {
+    return this.owned(hostId)?.session.speak(text) ?? false
+  }
+
   async hangUp(hostId: number): Promise<void> {
     const call = this.owned(hostId)
     if (!call) return

@@ -43,6 +43,81 @@ export function turnEnded(state: { heardSpeech: boolean; lastSpeechAt: number; n
   return state.heardSpeech && state.now - state.lastSpeechAt >= state.silenceMs
 }
 
+/**
+ * How much of the written answer is read aloud:
+ *   - "all":    everything the voice can read (the person asked to hear it all: a story, a reading);
+ *   - "digest": the opening of each paragraph within a budget (the default quick answer);
+ *   - "screen": nothing — the answer stays on the screen.
+ * In every mode the voice speaks only a subset of what was written, never another text.
+ */
+export type VoiceDelivery = "all" | "digest" | "screen"
+
+/** What applies when the request itself did not ask for a delivery. */
+export const DEFAULT_VOICE_DELIVERY: VoiceDelivery = "digest"
+
+function plainText(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’‘`]/g, "'")
+}
+
+const SCREEN_ONLY_CUES: readonly RegExp[] = [
+  /\b(so|somente|apenas)\s+(na\s+|no\s+)?(tela|texto)\b/,
+  /\bnao\s+(leia|le|ler|fale|fala|diga|dizer)\b/,
+  /\bsem\s+(voz|audio)\b/,
+  /\b(text|screen)\s+only\b/,
+  /\bno\s+voice\b/,
+  /\bsilent(ly)?\b/,
+  /\b(don'?t|do not|dont)\s+read\s+(it\s+|this\s+|that\s+)?(aloud|out loud)\b/,
+  /\bjust\s+show\s+(it|this|that)\b/,
+]
+
+const FULL_CUES: readonly RegExp[] = [
+  /\b(leia|le|ler|fale|fala|diga|dizer|conte|conta|contar)\b.{0,40}\b(tudo|inteiro|inteira|inteirinho|inteirinha|completo|completa)\b/,
+  /\b(leia|le|ler)\s+(isso|isto|essa|esse|aqui)\b/,
+  /\b(leia|le|ler)\b.{0,20}\b(pra|para)\s+mim\b/,
+  /\b(conta|conte|contar|me\s+conta|me\s+conte)\b.{0,30}\b(historia|estoria)\b/,
+  /\b(narra|narre|narrar)\b/,
+  /\bem voz alta\b/,
+  /\b(read|say|speak|tell)\b.{0,40}\b(all|everything|the whole|the entire|whole thing|it all|to me|aloud|out loud)\b/,
+  /\b(tell\s+(me|us)|tell)\b.{0,20}\b(a\s+|an\s+)?story\b/,
+  /\b(aloud|out loud)\b/,
+]
+
+const DIGEST_CUES: readonly RegExp[] = [
+  /\b(resume|resuma|resumir|resumo)\b.{0,30}\b(falando|falado|em\s+voz\s+alta|na\s+voz|aloud|out\s+loud|spoken)\b/,
+  /\b(so|somente|apenas)\s+(o\s+)?resumo\b/,
+  /\b(summary|summarize|summarise)\b.{0,20}\b(aloud|out\s+loud|spoken)\b/,
+]
+
+/**
+ * The delivery the person asked for in this request, read from simple cues ("lê tudo", "conta uma
+ * história", "só na tela", "resume falando"); null when they did not say, so the surface's default
+ * applies. Deliberately a small deterministic reader: choosing what to read aloud is not a model call.
+ */
+export function detectVoiceDelivery(text: string): VoiceDelivery | null {
+  const plain = plainText(text)
+  if (SCREEN_ONLY_CUES.some((pattern) => pattern.test(plain))) return "screen"
+  if (FULL_CUES.some((pattern) => pattern.test(plain))) return "all"
+  if (DIGEST_CUES.some((pattern) => pattern.test(plain))) return "digest"
+  return null
+}
+
+const CONTINUE_COMMANDS: readonly RegExp[] = [
+  /^(pode\s+)?(continua|continuar|continue)(\s+(lendo|ai|o\s+resto))?(\s+por\s+favor)?$/,
+  /^(segue|segue\s+lendo|vai\s+lendo)$/,
+  /^(le|leia|ler|fale|fala|diga)\s+(o\s+)?(resto|restante|tudo|o\s+que\s+faltou|que\s+faltou)(\s+(pra|para)\s+mim)?$/,
+  /^o\s+resto$/,
+  /^(please\s+)?(continue|go\s+on|keep\s+going|keep\s+reading)(\s+reading)?$/,
+  /^(read|say|speak)(\s+(me|us))?\s+(the\s+)?rest(\s+of\s+it)?$/,
+  /^read\s+(it\s+)?all$/,
+]
+
+/** True when the utterance is a pure "keep going / read the rest" command. */
+export function isVoiceContinue(text: string): boolean {
+  const plain = plainText(text).trim().replace(/[.!?,;:]+$/g, "").replace(/\s+/g, " ")
+  if (!plain || plain.length > 60) return false
+  return CONTINUE_COMMANDS.some((pattern) => pattern.test(plain))
+}
+
 /** What the call speaks of an answer (see `callSpeech`). */
 export interface CallSpeech {
   /** Prose BEFORE the first tool: spoken as it arrives. */
@@ -51,6 +126,8 @@ export interface CallSpeech {
   hasTool: boolean
   /** With tools: the prose after the last one of them — the final answer. */
   final: string | null
+  /** What the voice did NOT say of the answer — kept for "read the rest" / "continue". */
+  rest: string
 }
 
 const isProse = (part: MessagePart): part is TextPart => part.type === "text" && part.source === undefined
@@ -94,36 +171,80 @@ function sentencesOf(line: string): string[] {
 }
 
 /** Words one line may speak (its first sentence is always spoken) and the whole answer may speak. */
-const DIGEST_LINE_WORDS = 45
-const DIGEST_TOTAL_WORDS = 120
+export const DIGEST_LINE_WORDS = 45
+export const DIGEST_TOTAL_WORDS = 120
+
+/** Running state of the digest, one sentence at a time. */
+export interface SpokenDigestCursor {
+  readonly delivery: VoiceDelivery
+  /** Words already spoken on the current line. */
+  lineWords: number
+  /** Words already spoken in the whole answer. */
+  totalWords: number
+}
+
+export function createSpokenDigestCursor(delivery: VoiceDelivery = DEFAULT_VOICE_DELIVERY): SpokenDigestCursor {
+  return { delivery, lineWords: 0, totalWords: 0 }
+}
 
 /**
- * What of the written answer is worth SAYING: a strict subset of the text on screen, never another
- * text, so the history and the audio cannot disagree. Per line (paragraph, list item) sentences are
- * spoken while the line stays within DIGEST_LINE_WORDS, and always the first; past
- * DIGEST_TOTAL_WORDS in all the rest stays on screen only. A short answer goes whole.
- * The decision for a sentence depends only on the ones before it, so while the text grows what was
- * already released never changes. (The realtime engine has the same rule in @orbit/voice-call.)
+ * Decides whether one sentence is spoken and advances the counters. The decision depends only on
+ * the sentences before it, so while the text grows what was already released never changes.
+ * A sentence that closes a line (`\n` at the end) restarts the line budget.
+ * Shared by the whole-text digest here and the streaming digest of @orbit/voice-call: one rule.
  */
-export function spokenDigest(text: string): string {
-  let total = 0
-  return text
-    .split("\n")
-    .map((line) => {
-      let lineWords = 0
-      const sentences = sentencesOf(line)
-      return sentences
-        .filter((sentence) => {
-          const words = sentence.split(/\s+/).filter(Boolean).length
-          if (words === 0) return true
-          if (total >= DIGEST_TOTAL_WORDS || (lineWords > 0 && lineWords + words > DIGEST_LINE_WORDS)) return false
-          lineWords += words
-          total += words
-          return true
-        })
-        .join("")
-    })
-    .join("\n")
+export function digestSpeaks(cursor: SpokenDigestCursor, sentence: string): boolean {
+  const words = sentence.split(/\s+/).filter(Boolean).length
+  let speaks: boolean
+  if (cursor.delivery === "all") speaks = true
+  else if (cursor.delivery === "screen") speaks = false
+  else if (words === 0) speaks = true
+  else speaks = cursor.totalWords < DIGEST_TOTAL_WORDS && (cursor.lineWords === 0 || cursor.lineWords + words <= DIGEST_LINE_WORDS)
+  if (speaks && cursor.delivery === "digest" && words > 0) {
+    cursor.lineWords += words
+    cursor.totalWords += words
+  }
+  if (sentence.endsWith("\n")) cursor.lineWords = 0
+  return speaks
+}
+
+export interface SpokenDigestParts {
+  /** What is read aloud (empty when the delivery is screen-only). */
+  spoken: string
+  /** What stays on the screen only, to be marked and offered as "read the rest". */
+  rest: string
+}
+
+/**
+ * Splits an answer into what the voice says and what only the screen shows, in the delivery mode:
+ * a strict subset of the same text, never a rewritten version, so the history and the audio cannot
+ * disagree. In `digest`, per line (paragraph, list item) sentences are spoken while the line stays
+ * within DIGEST_LINE_WORDS, and always the first; past DIGEST_TOTAL_WORDS the rest stays on screen.
+ * A short answer goes whole.
+ */
+export function spokenDigestParts(text: string, delivery: VoiceDelivery = DEFAULT_VOICE_DELIVERY): SpokenDigestParts {
+  if (delivery === "all") return { spoken: text, rest: "" }
+  if (delivery === "screen") return { spoken: "", rest: text.trim() }
+  const cursor = createSpokenDigestCursor(delivery)
+  const spokenLines: string[] = []
+  const restLines: string[] = []
+  for (const line of text.split("\n")) {
+    let spoken = ""
+    let rest = ""
+    for (const sentence of sentencesOf(line)) {
+      if (digestSpeaks(cursor, sentence)) spoken += sentence
+      else rest += sentence
+    }
+    cursor.lineWords = 0
+    spokenLines.push(spoken)
+    if (rest.trim()) restLines.push(rest.trim())
+  }
+  return { spoken: spokenLines.join("\n"), rest: restLines.join("\n") }
+}
+
+/** What of the written answer is worth SAYING in the delivery mode (see `spokenDigestParts`). */
+export function spokenDigest(text: string, delivery: VoiceDelivery = DEFAULT_VOICE_DELIVERY): string {
+  return spokenDigestParts(text, delivery).spoken
 }
 
 /**
@@ -139,28 +260,35 @@ export function spokenDigest(text: string): string {
  *
  * Engine texts (with `source`) do not exist for the speech, as on screen.
  */
-export function callSpeech(message: ChatMessage): CallSpeech {
+export function callSpeech(message: ChatMessage, delivery: VoiceDelivery = DEFAULT_VOICE_DELIVERY): CallSpeech {
   // Compaction summary: context for the model, never speech.
-  if (message.role !== "assistant" || message.summary) return { lead: "", hasTool: false, final: null }
+  if (message.role !== "assistant" || message.summary) return { lead: "", hasTool: false, final: null, rest: "" }
   const parts = message.parts.filter((part) => !(part.type === "text" && part.source !== undefined))
   let i = 0
   let lead = ""
   for (; i < parts.length && isTextish(parts[i]); i++) {
     if (isProse(parts[i])) lead += (parts[i] as TextPart).text
   }
+  const cleanLead = stripVisualBlocks(stripThinking(lead))
   const hasTool = i < parts.length
-  if (!hasTool) return { lead: spokenDigest(stripVisualBlocks(stripThinking(lead))), hasTool, final: null }
+  if (!hasTool) {
+    const { spoken, rest } = spokenDigestParts(cleanLead, delivery)
+    return { lead: spoken, hasTool, final: null, rest }
+  }
   let j = parts.length
   while (j > 0 && isTextish(parts[j - 1])) j--
-  const tail = spokenDigest(stripVisualBlocks(stripThinking(
+  const cleanTail = stripVisualBlocks(stripThinking(
     parts
       .slice(j)
       .filter(isProse)
       .map((part) => part.text)
       .join(""),
-  ))).trim()
+  ))
+  const leadParts = spokenDigestParts(cleanLead, delivery)
+  const tailParts = spokenDigestParts(cleanTail, delivery)
+  const tail = tailParts.spoken.trim()
   // The `lead` ended on a tool: the break closes its last sentence.
-  return { lead: `${spokenDigest(stripVisualBlocks(stripThinking(lead)))}\n`, hasTool, final: tail || null }
+  return { lead: `${leadParts.spoken}\n`, hasTool, final: tail || null, rest: tailParts.rest }
 }
 
 /**

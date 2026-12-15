@@ -17,6 +17,8 @@ class FakeSession implements CallSession {
   async hangUp() { this.hangUps++ }
   announced: string[] = []
   announce(note: string) { this.announced.push(note); return true }
+  spoken: string[] = []
+  speak(text: string) { this.spoken.push(text); return true }
   subscribe(listener: (event: CallEvent) => void) { this.listener = listener; return () => {} }
 }
 
@@ -104,6 +106,14 @@ describe('CallService', () => {
     t.service.interrupt(1)
     expect(t.sessions[0].pushed).toBe(1)
     expect(t.sessions[0].interrupts).toBe(1)
+  })
+
+  it('routes "read the rest" only from the owner window', async () => {
+    const t = setup()
+    await t.service.start(t.makeHost(1).host, { sessionId: 's' })
+    expect(t.service.speak(2, 'resto')).toBe(false)
+    expect(t.service.speak(1, 'resto')).toBe(true)
+    expect(t.sessions[0].spoken).toEqual(['resto'])
   })
 
   it('hangs up when the window goes away and frees the slot', async () => {

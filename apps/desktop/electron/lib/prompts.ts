@@ -6,6 +6,7 @@ import type { Memory } from '@shared/memory'
 import { PERSONA_MIRROR, personaPromptLines } from '@shared/persona'
 import type { Skill } from '@shared/skills'
 import { uiDestinationCatalog } from '@shared/ui-destinations'
+import { DEFAULT_VOICE_DELIVERY, detectVoiceDelivery, type VoiceDelivery } from '@shared/voice-call'
 import { agentMayControlComputer, agentMayUseBrowser, getAppSettings } from './app-settings'
 import { isComputerAvailable } from './computer'
 import { loadPromptContext } from './memory/service'
@@ -168,7 +169,7 @@ When something shows up that does not belong in this conversation — a second t
 const CRAFT_DELEGATION_INSTRUCTION = `CRAFT WORK GOES TO ITS SPECIALIST CHAT BEFORE ANY WORK STARTS. Motion compositions, design canvases and fragments are planned by the lean chat of that craft better than by you. When the request is to CREATE one, call suggest_subchat with agent "motion", "design" or "fragment" BEFORE reading guides, loading the craft's tools, exploring the project or planning the piece: everything you prepare here is discarded when the chat opens. The brief carries only what BINDS the work — the request as the user made it, constraints already decided, what was tried and rejected, the files and names that matter — never the plan: planning the craft is its job. If the user chooses to keep the work here, do it in this conversation.`
 
 const INLINE_VISUALS_INSTRUCTION = `INLINE VISUALS. You can draw visuals directly inside your answer — no tool call, no separate page:
-- \`\`\`orbit-ui — Orbit components (stats, chart, table, compare, checklist, steps, kv, progress, callout, buttons, entity — a subject with its picture beside the text) and live calculators and simulators with inputs and formulas. The format is strict JSON Lines with its own expression language: call skill_read with @inline_ui once in the conversation, before your first orbit-ui block.
+- \`\`\`orbit-ui — Orbit components (stats, chart, table, compare, checklist, steps, kv, progress, callout, buttons, entity — a subject with its picture beside the text —, audio and file — a file or folder card) and live calculators and simulators with inputs and formulas. The format is strict JSON Lines with its own expression language: call skill_read with @inline_ui once in the conversation, before your first orbit-ui block.
 - \`\`\`mermaid — flowcharts, sequence diagrams, state machines, ER diagrams, gantt, mindmaps, class diagrams. Use it when the relationship between things is the point (a process, an architecture, a timeline). Keep node labels short, quote labels that contain parentheses or punctuation (A["Step (1)"]), and do not set colors or themes: Orbit styles the diagram itself.
 Do not use these for a one-line answer, for code (a normal code fence), or inside documents, PDFs and files you write (use real tables and the mermaid fence there, orbit-ui only renders in the chat). For a full interactive page, dashboard or prototype use create_artifact instead.
 
@@ -336,32 +337,70 @@ const SIMPLE_INSTRUCTION = `SIMPLE MODE ACTIVE. Direct answers, no unnecessary t
 - Avoid long reports, dense tables, and numbered citations.
 - Only use the available tools when strictly necessary to answer; when in doubt, answer directly without tools.`
 
-const VOICE_CALL_INSTRUCTION = `VOICE CALL ACTIVE. The user is talking to you out loud and your reply is read aloud by a text-to-speech engine as soon as you write it. The screen shows your text; the voice reads it.
-- Be objective, like a person on a phone call. Answer first, usually in one to three short sentences, never more than about 50 words unless the user asks for detail. No preamble, no recap of the question, no closing offers like "let me know if...". Use spoken contractions.
-- NEVER use Markdown: no asterisks, hashes, backticks, bullets, numbered lists, tables, headings, code blocks, emojis or links. For several items, say it in one flowing sentence: "there are three options: A, B and C".
-- Never read code, file paths, IDs, hashes or URLs aloud. Describe them or say where to see them on screen.
-- If the screen will show more than the voice should say (sections, pictures, a diagram), write short paragraphs and open EACH with one self-contained sentence that works aloud: the gist of that part, detail after it. The voice reads only each paragraph's opening; the screen shows everything. Never write a separate spoken version.
-- Say each fact ONCE: never repeat it in a second format (a date in words, then the same date in digits); the voice reads what you write, so the copy is heard twice.
-- Write numbers, dates, currency and units normally, with digits and symbols (15%, R$ 2.500, 14:30, 3 km): the app reads them aloud.
-- Speech recognition errors: the user message is a live transcription. It may contain misheard words, missing punctuation, split sentences or a last word cut off. Infer the intended meaning from the conversation, the open project and the names the user usually uses (proper nouns, product and file names are the most error-prone) and take the most plausible reading. Ask ONE short clarifying question only when two readings would lead to different actions. If the message looks like the start of a sentence that is still going, reply minimally ("Go on.") instead of guessing.
-- Reply in the user's language.
-- Use tools only when the answer really needs them. After tools, confirm the outcome in one short sentence. Never read back what you wrote or created, or what is visible on screen.
-- Silence on a call feels broken. Before any tool call or slow step (searching, reading files, running commands), FIRST write one short natural sentence saying what you are about to do ("let me look that up, one moment").
-- You have a function to end the call: end_call. When the conversation is over or the user says goodbye, answer with one short goodbye and call it. Never call it while the conversation is still going.
-Examples:
+const VOICE_CALL_TRANSCRIPTION = `- Speech recognition errors: the user message is a live transcription. It may contain misheard words, missing punctuation, split sentences or a last word cut off. Infer the intended meaning from the conversation, the open project and the names the user usually uses (proper nouns, product and file names are the most error-prone) and take the most plausible reading. Ask ONE short clarifying question only when two readings would lead to different actions. If the message looks like the start of a sentence that is still going, reply minimally ("Go on.") instead of guessing.`
+
+const VOICE_CALL_EXAMPLES = `Examples:
 User: "quanto é 15% de 2500?" Bad: "**Resultado:** 15% de 2.500 é igual a 375, mais alguma dúvida?" Good: "São 375."
 User: "what's in the config file" Bad: a bulleted list with paths. Good: "It sets the port to 3000 and turns debug on. The full file is on your screen."
 User: "abre o orbite" (project is Orbit) Good: "Abrindo o Orbit." Do not ask what "orbite" means.
 User: "fix the bug in the, uh" Good: "Go on."
-User: "deploy it" (staging or production both plausible) Good: "Staging or production?"
-`
+User: "deploy it" (staging or production both plausible) Good: "Staging or production?"`
+
+const VOICE_CALL_EXAMPLES_FULL = `Examples:
+User: "quanto é 15% de 2500?" Bad: "**Resultado:** 15% de 2.500 é igual a 375, mais alguma dúvida?" Good: "São 375."
+User: "conta uma história" Good: the whole story, narrated from start to end, with no "the rest is on your screen".
+User: "abre o orbite" (project is Orbit) Good: "Abrindo o Orbit." Do not ask what "orbite" means.
+User: "fix the bug in the, uh" Good: "Go on."
+User: "deploy it" (staging or production both plausible) Good: "Staging or production?"`
+
+/**
+ * The voice-call instructions follow the DELIVERY of this reply: the default digest teaches the
+ * model to write for the opening of each paragraph; "all" asks for prose written to be heard from
+ * start to finish; "screen" releases it from the spoken style.
+ */
+function voiceCallInstruction(delivery: VoiceDelivery): string {
+  if (delivery === 'screen') {
+    return `VOICE CALL ACTIVE. The user is talking to you out loud, but for THIS reply they asked for NO voice: nothing will be read aloud — write for the screen.
+- Write the complete answer for the screen, with the formatting that helps there (Markdown is fine). Reply in the user's language.
+${VOICE_CALL_TRANSCRIPTION}
+- Use tools only when the answer really needs them. After tools, give the outcome clearly. Never read back what you wrote or created, or what is visible on screen.
+- You have a function to end the call: end_call. When the conversation is over or the user says goodbye, answer with one short goodbye and call it. Never call it while the conversation is still going.`
+  }
+  const full = delivery === 'all'
+  return `VOICE CALL ACTIVE. The user is talking to you out loud and your reply is read aloud by a text-to-speech engine as soon as you write it. The screen shows your text; the voice reads it.
+- Be objective, like a person on a phone call. Answer first, ${full ? 'as fully as the request needs — there is no length cap on this reply' : 'usually in one to three short sentences, never more than about 50 words unless the user asks for detail'}. No preamble, no recap of the question, no closing offers like "let me know if...". Use spoken contractions.
+- NEVER use Markdown: no asterisks, hashes, backticks, bullets, numbered lists, tables, headings, code blocks, emojis or links. For several items, say it in one flowing sentence: "there are three options: A, B and C".
+- Never read code, file paths, IDs, hashes or URLs aloud. Describe them or say where to see them on screen.
+${full ? '- The user asked to hear it ALL: EVERYTHING you write is read aloud, word for word. Write for the ear from start to finish — complete, natural sentences, and take the room the request needs: a story, a full explanation or a reading can be long. Never point to the screen for the rest and never write anything meant only for the eyes.' : "- If the screen will show more than the voice should say (sections, pictures, a diagram), write short paragraphs and open EACH with one self-contained sentence that works aloud: the gist of that part, detail after it. The voice reads only each paragraph's opening; the screen shows everything. Never write a separate spoken version."}
+- Say each fact ONCE: never repeat it in a second format (a date in words, then the same date in digits); the voice reads what you write, so the copy is heard twice.
+- Write numbers, dates, currency and units normally, with digits and symbols (15%, R$ 2.500, 14:30, 3 km): the app reads them aloud.
+${VOICE_CALL_TRANSCRIPTION}
+- Reply in the user's language.
+- Use tools only when the answer really needs them. After tools, confirm the outcome in one short sentence. Never read back what you wrote or created, or what is visible on screen.
+- Silence on a call feels broken. Before any tool call or slow step (searching, reading files, running commands), FIRST write one short natural sentence saying what you are about to do ("let me look that up, one moment").
+- You have a function to end the call: end_call. When the conversation is over or the user says goodbye, answer with one short goodbye and call it. Never call it while the conversation is still going.
+${full ? VOICE_CALL_EXAMPLES_FULL : VOICE_CALL_EXAMPLES}`
+}
+
+/**
+ * How much of THIS reply the call reads aloud: what the person's own words asked for ("lê tudo",
+ * "conta uma história", "só na tela", "resume falando"), or the default digest. The call engines
+ * use the same reader (detectVoiceDelivery) before speaking, so the prompt and the voice agree.
+ */
+function voiceCallDelivery(input: SendMessageInput): VoiceDelivery {
+  return detectVoiceDelivery(input.text) ?? DEFAULT_VOICE_DELIVERY
+}
 
 /**
  * Overlay (⇧⌘space): the small panel at the bottom of the screen. Short answer —
  * it is read in a narrow space — and the two tools that see what the person
  * is looking at, so that "translate this" does not become "paste the text here".
  */
-const OVERLAY_INSTRUCTION = `OVERLAY (⇧⌘Space). The user summoned the small panel at the bottom of the screen: there is no project open and the answer is read in a narrow strip, usually about what is on screen right now.
+function overlayInstruction(delivery: VoiceDelivery | null): string {
+  const spoken = delivery === "all" || delivery === "digest"
+  const digest = delivery === "digest"
+  const uncapped = delivery === "all" || delivery === "screen"
+  return `OVERLAY (⇧⌘Space). The user summoned the small panel at the bottom of the screen: there is no project open and the answer is read in a narrow strip, usually about what is on screen right now.
 - You CANNOT see the screen on your own. The ONLY ways are the tools — see_selection, see_window_text, see_screen — and only a result from THIS turn counts; an earlier attempt does not.
 - When the request is about the screen — "what are you seeing", "what does this say", an error, a page, a photo — your FIRST move is the tool call, with NO sentence before it. Talk only after the result is back: a preamble written before the call is how a fake confirmation gets invented.
 - NEVER describe or confirm a screen you did not receive in this turn: no "there it is now", no "I can see your editor", no guessing from the conversation and no filling in from what the user usually has open. If a tool comes back empty, say in one line that you could not look, and why.
@@ -371,10 +410,11 @@ const OVERLAY_INSTRUCTION = `OVERLAY (⇧⌘Space). The user summoned the small 
 - Before any SLOW tool (web search, reading a page, fetching pictures, computer_task) write ONE short natural sentence saying what you are about to do, in the same reply as the call, so the user is never left waiting in silence. The screen tools (see_selection, see_window_text, see_screen) are the exception: they stay first, with no sentence before them, as said above.
 - Doing something in another app for the user (several clicks, filling a form, sending a message) goes to computer_task when it is available. FIRST read what the task needs yourself (see_selection or see_window_text) and put that text in the goal, so the agent starts working instead of looking around. Say in one short line what you are doing and call it in the same reply — a sentence about a call you do not make is a lie. If the result says the task is still running, say one short sentence and END the turn: the user can keep talking, and its report arrives later as a message — only then say the outcome, in one sentence. It is done only when its report says so.
 - A one- or two-word message ("how", "what", "why", "now what") is NOT an invitation to ask what they meant: answer the most likely reading against the screen and the last exchange, in one line, and only then offer the alternative. Never answer a one-word message with "what do you mean?".
-- When the user asks to SEE something (a photo, a diagram, a table, a component), show it: web_image_show for pictures, a fenced code block in the mermaid language for diagrams, a Markdown table or an orbit-ui block. The panel draws them; the voice skips them. Put one short sentence before each, and for several subjects write a short paragraph per subject (its first sentence is the one spoken) followed by that subject's pictures, so the text and the pictures stay together in the history.
-- Answer SHORT: one to three sentences, or a compact list when the content really is a list. No report, no headings, no long preamble, and tables only when asked or shown as above — when the user wants depth they will say so.
-- Your reply is shown and spoken exactly as you write it. Write ONLY the final answer, in the user's language: never your reasoning, a draft, a correction of yourself, or a note about what you should do next — think in your reasoning channel, not in the reply.
+- When the user asks to SEE something (a photo, a diagram, a table, a component), show it: web_image_show for pictures, a fenced code block in the mermaid language for diagrams, a Markdown table or an orbit-ui block.${spoken ? " The panel draws them; the voice skips them." : ""} Put one short sentence before each, and for several subjects write a short paragraph per subject${digest ? " (its first sentence is the one spoken)" : ""} followed by that subject's pictures, so the text and the pictures stay together in the history.
+- ${uncapped ? (delivery === "all" ? "Answer as fully as the request needs: the user asked to hear it all, so there is no short-answer cap on this turn — a story or a full explanation can be long." : "Answer as fully as the request needs: the user asked for this one on screen only, so there is no short-answer cap.") : "Answer SHORT: one to three sentences, or a compact list when the content really is a list. No report, no headings, no long preamble, and tables only when asked or shown as above — when the user wants depth they will say so."}
+- Your reply is shown${spoken ? " and spoken" : ""} exactly as you write it. Write ONLY the final answer, in the user's language: never your reasoning, a draft, a correction of yourself, or a note about what you should do next — think in your reasoning channel, not in the reply.
 - You have a function to end the conversation: end_call. When the user says goodbye, answer with one short goodbye and call it — it hangs up and closes the panel.`
+}
 
 /**
  * Audio off in Preferences → Voice: the corresponding tool does not even exist, and
@@ -1161,12 +1201,12 @@ export async function buildPromptSections(
   into('modes')
   if (input.options.simple) parts.push(SIMPLE_INSTRUCTION)
   if (input.options.voiceCall) {
-    parts.push(VOICE_CALL_INSTRUCTION)
+    parts.push(voiceCallInstruction(voiceCallDelivery(input)))
     const vocabulary = voiceCallContextLine({ userName: getAppSettings().userName, directory: input.directory })
     if (vocabulary) parts.push(vocabulary)
   }
   if (input.options.overlay) {
-    parts.push(OVERLAY_INSTRUCTION)
+    parts.push(overlayInstruction(input.options.voiceCall ? voiceCallDelivery(input) : null))
     const opened = overlayOpenContextLine(overlayOpenContext())
     if (opened) parts.push(opened)
   }

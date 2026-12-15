@@ -5,15 +5,15 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const root = path.resolve(__dirname, '../..')
-const sharedAliases = {
-  '@': path.resolve(__dirname),
-  '~': path.resolve(__dirname),
-  '@shared': path.resolve(root, 'packages/shared/src'),
-  '@orbit/shared': path.resolve(root, 'packages/shared/src/index.ts'),
-  '@orbit/shared/': path.resolve(root, 'packages/shared/src'),
-  '@orbit/voice-call': path.resolve(root, 'packages/voice-call/src/index.ts'),
-  '@orbit/companion-client': path.resolve(root, 'packages/companion-client/src/index.ts'),
-}
+const sharedAliases = [
+  { find: '@orbit/shared/voice-call', replacement: path.resolve(root, 'packages/shared/src/voice-call.ts') },
+  { find: '@orbit/shared', replacement: path.resolve(root, 'packages/shared/src/index.ts') },
+  { find: '@orbit/voice-call', replacement: path.resolve(root, 'packages/voice-call/src/index.ts') },
+  { find: '@orbit/companion-client', replacement: path.resolve(root, 'packages/companion-client/src/index.ts') },
+  { find: '@shared', replacement: path.resolve(root, 'packages/shared/src') },
+  { find: '@', replacement: path.resolve(__dirname) },
+  { find: '~', replacement: path.resolve(__dirname) },
+]
 
 // https://vitejs.dev/config/
 export default defineConfig({

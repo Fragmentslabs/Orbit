@@ -20,7 +20,8 @@
     "./fragment-rules": "./src/fragment-rules.ts",
     "./skills": "./src/skills.ts",
     "./mcp": "./src/mcp.ts",
-    "./analytics": "./src/analytics.ts"
+    "./analytics": "./src/analytics.ts",
+    "./voice-call": "./src/voice-call.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -12,6 +12,8 @@ export interface RealtimeView {
   sentences: string[]
   /** Exact audio length of each sentence (same index), once its voice is ready. */
   durations: (number | undefined)[]
+  /** What the voice did not say of the last answer: offered as "read the rest". */
+  held: string
   /** Last fatal or reported error, already readable. */
   error: { code: string; message: string; fatal: boolean } | null
   latencyLine: string | null
@@ -24,6 +26,7 @@ export const initialView = (): RealtimeView => ({
   heard: "",
   sentences: [],
   durations: [],
+  held: "",
   error: null,
   latencyLine: null,
   attention: null,
@@ -34,12 +37,22 @@ export function reduceEvent(view: RealtimeView, event: CallEventMessage): Realti
   switch (event.type) {
     case "phase": {
       const listening = event.phase === "listening" || event.phase === "hearing"
-      return { ...view, phase: event.phase, attention: listening ? null : view.attention, partial: event.phase === "thinking" ? "" : view.partial }
+      // A new answer is starting: sentences of the previous one (or of a "read the rest") do not belong to it.
+      const fresh = event.phase === "thinking" ? { sentences: [], durations: [] } : {}
+      return {
+        ...view,
+        ...fresh,
+        phase: event.phase,
+        attention: listening ? null : view.attention,
+        partial: event.phase === "thinking" ? "" : view.partial,
+      }
     }
     case "partial":
       return { ...view, partial: event.text }
     case "turn":
-      return { ...view, heard: event.text, partial: "", sentences: [], durations: [] }
+      return { ...view, heard: event.text, partial: "", sentences: [], durations: [], held: "" }
+    case "held":
+      return { ...view, held: event.text }
     case "agent-sentence":
       return { ...view, sentences: [...view.sentences, captionText(event.displayText)] }
     case "agent-sentence-audio": {

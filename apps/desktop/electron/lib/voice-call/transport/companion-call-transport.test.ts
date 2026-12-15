@@ -23,6 +23,9 @@ class FakeSession implements CallSession {
   announce() {
     return false
   }
+  speak() {
+    return false
+  }
   async hangUp() {
     this.hangUps++
   }

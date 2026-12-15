@@ -1,3 +1,4 @@
+import { DEFAULT_VOICE_DELIVERY, type VoiceDelivery } from '@orbit/shared/voice-call'
 import type { PcmChunk } from '../domain/audio'
 import { chunkDurationMs } from '../domain/audio'
 import { prepareForSpeech } from '../speech-text'
@@ -30,8 +31,8 @@ export class SpeechQueue {
   private readonly splitter: SentenceSplitter
   /** What is on screen only (diagrams, code, tables) never reaches the voice. */
   private readonly visuals = new VisualBlockFilter()
-  /** Of what is written, only the opening of each section is said; the screen keeps all of it. */
-  private readonly digest = new SpokenDigest()
+  /** Of what is written, what the delivery mode lets the voice say (digest, all, screen only). */
+  private readonly digest: SpokenDigest
   private readonly items: SpeechItem[] = []
   private readonly abort = new AbortController()
   private head = 0
@@ -48,8 +49,15 @@ export class SpeechQueue {
     private readonly ctx: CallContext,
     /** `sink.playedMs()` when this queue was created; played time is measured from there. */
     private readonly playedBaselineMs: number,
+    delivery: VoiceDelivery = DEFAULT_VOICE_DELIVERY,
   ) {
     this.splitter = new SentenceSplitter(ctx.config.speech.maxChunkChars)
+    this.digest = new SpokenDigest(delivery)
+  }
+
+  /** What the digest withheld: on screen only, to be read later by "continue" / "read the rest". */
+  heldText(): string {
+    return this.digest.heldText()
   }
 
   pushText(delta: string): void {

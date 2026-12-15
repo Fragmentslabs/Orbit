@@ -1,3 +1,4 @@
+import { DEFAULT_VOICE_DELIVERY, type VoiceDelivery } from '@orbit/shared/voice-call'
 import type { UserTurn } from '../domain/turn'
 import type { CallContext } from './call-context'
 import { SpeechQueue } from './speech-queue'
@@ -9,6 +10,13 @@ export interface AnswerHooks {
   onFailure(cause: unknown): void
   /** The answer is over (spoken or not) and was not cancelled. */
   onEnd(outcome: AnswerOutcome): void
+}
+
+export interface AnswerOptions {
+  /** How much of the written answer the voice reads (default: the digest). */
+  readonly delivery?: VoiceDelivery
+  /** Text already written to read aloud with no agent turn (the rest of a cut answer). */
+  readonly speak?: string
 }
 
 /**
@@ -27,9 +35,16 @@ export class AnswerRun {
     private readonly ctx: CallContext,
     private readonly turn: UserTurn,
     private readonly hooks: AnswerHooks,
+    private readonly options: AnswerOptions = {},
   ) {
-    this.queue = new SpeechQueue(ctx, ctx.ports.sink.playedMs())
+    const delivery = options.speak !== undefined ? 'all' : (options.delivery ?? DEFAULT_VOICE_DELIVERY)
+    this.queue = new SpeechQueue(ctx, ctx.ports.sink.playedMs(), delivery)
     this.stopListening = ctx.ports.sink.onPlaybackStarted(() => this.onPlaybackStarted())
+  }
+
+  /** What the voice did NOT say of this answer, kept for "continue" / "read the rest". */
+  heldText(): string {
+    return this.queue.heldText()
   }
 
   /** Whether any of the answer has started playing. */
@@ -61,34 +76,40 @@ export class AnswerRun {
     let accumulated = ''
     let doneText: string | null = null
     let failure: unknown = null
-    try {
-      const request = { text: this.turn.text, language: this.ctx.config.language, origin: this.turn.origin ?? 'person', signal: this.abort.signal }
-      for await (const event of this.ctx.ports.agent.ask(request)) {
-        if (this.cancelled) return
-        if (event.type === 'text-delta') {
-          this.ctx.latency.markOnce('agentFirstText')
-          accumulated += event.text
-          this.ctx.emit({ type: 'agent-text', text: event.text })
-          this.queue.pushText(event.text)
-        } else if (event.type === 'tool-started') {
-          this.queue.toolStarted()
-        } else if (event.type === 'tool-finished') {
-          this.queue.toolFinished()
-        } else {
-          doneText = event.text
-          break
+    if (this.options.speak !== undefined) {
+      // Already-written text (the rest of an answer the voice cut): read it, no agent turn,
+      // no chat events — the text is on screen already.
+      this.queue.pushText(this.options.speak)
+    } else {
+      try {
+        const request = { text: this.turn.text, language: this.ctx.config.language, origin: this.turn.origin ?? 'person', signal: this.abort.signal }
+        for await (const event of this.ctx.ports.agent.ask(request)) {
+          if (this.cancelled) return
+          if (event.type === 'text-delta') {
+            this.ctx.latency.markOnce('agentFirstText')
+            accumulated += event.text
+            this.ctx.emit({ type: 'agent-text', text: event.text })
+            this.queue.pushText(event.text)
+          } else if (event.type === 'tool-started') {
+            this.queue.toolStarted()
+          } else if (event.type === 'tool-finished') {
+            this.queue.toolFinished()
+          } else {
+            doneText = event.text
+            break
+          }
         }
+      } catch (cause) {
+        if (this.cancelled) return
+        failure = cause
       }
-    } catch (cause) {
-      if (this.cancelled) return
-      failure = cause
     }
     if (this.cancelled) return
 
     if (failure !== null) {
       this.hooks.onFailure(failure)
       if (this.cancelled || this.ctx.getPhase() === 'ended') return
-    } else {
+    } else if (this.options.speak === undefined) {
       this.ctx.emit({ type: 'agent-finished', text: doneText ?? accumulated })
     }
     const outcome = await this.queue.finish()

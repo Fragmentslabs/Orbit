@@ -1,3 +1,4 @@
+import { DEFAULT_VOICE_DELIVERY, detectVoiceDelivery, isVoiceContinue } from '@orbit/shared/voice-call'
 import type { PcmChunk } from '../domain/audio'
 import type { CallError } from '../domain/errors'
 import type { CallEvent } from '../domain/events'
@@ -5,7 +6,7 @@ import type { CallPhase } from '../domain/phase'
 import type { UserTurn } from '../domain/turn'
 import { systemClock, type Clock } from '../ports/clock'
 import type { Unsubscribe } from '../ports/stt'
-import { AnswerRun, type AnswerOutcome } from './answer-run'
+import { AnswerRun, type AnswerOptions, type AnswerOutcome } from './answer-run'
 import type { CallContext } from './call-context'
 import { resolveCallConfig, type CallConfig } from './config'
 import { CallEventEmitter } from './event-emitter'
@@ -36,6 +37,8 @@ class CallSessionImpl implements CallSession {
   private ended = false
   /** Notes for the agent waiting for a quiet line (see `announce`). */
   private readonly announcements: string[] = []
+  /** What the voice did not say of the last answer, kept for "continue" / "read the rest". */
+  private held = ''
 
   constructor(
     private readonly ports: CallPorts,
@@ -118,6 +121,18 @@ class CallSessionImpl implements CallSession {
     return true
   }
 
+  speak(text: string): boolean {
+    const spoken = text.trim()
+    if (this.ended || this.currentPhase === 'idle' || !spoken) return false
+    // Never over the person's speech or the agent's own answer: same quiet line as `announce`.
+    if (this.currentPhase !== 'listening' || this.answer || this.turns.engaged || this.speechActive) return false
+    if (spoken === this.held) this.setHeld('')
+    this.setPhase('thinking')
+    const now = this.ctx.callTimeMs()
+    this.runAnswer({ id: this.ctx.nextId(), text: '', startedAtMs: now, endedAtMs: now, fragments: 0, origin: 'system' }, { speak: spoken })
+    return true
+  }
+
   /** Starts the oldest waiting announcement, if the line is quiet. */
   private runAnnouncement(): void {
     if (this.ended || this.currentPhase !== 'listening' || this.answer || this.turns.engaged || this.speechActive) return
@@ -156,12 +171,33 @@ class CallSessionImpl implements CallSession {
   // --- answers --------------------------------------------------------------------------
 
   private startAnswer(turn: UserTurn): void {
+    // "continua" / "lê o resto": reads the rest of the last answer, with no new agent turn.
+    if (turn.origin !== 'system' && this.held && isVoiceContinue(turn.text)) {
+      const rest = this.held
+      this.setHeld('')
+      this.runAnswer(turn, { speak: rest })
+      return
+    }
+    const delivery = turn.origin === 'system' ? DEFAULT_VOICE_DELIVERY : (detectVoiceDelivery(turn.text) ?? DEFAULT_VOICE_DELIVERY)
+    this.setHeld('')
+    this.runAnswer(turn, { delivery })
+  }
+
+  private runAnswer(turn: UserTurn, options: AnswerOptions): void {
     const answer = new AnswerRun(this.ctx, turn, {
       onFailure: (cause) => this.onAgentFailure(cause),
       onEnd: (outcome) => this.onAnswerEnd(answer, outcome),
-    })
+    }, options)
     this.answer = answer
     answer.start()
+  }
+
+  /** Keeps what the voice did not say of the last answer; emits only when it changes. */
+  private setHeld(text: string): void {
+    const next = text.trim()
+    if (next === this.held) return
+    this.held = next
+    this.ctx.emit({ type: 'held-text', text: next })
   }
 
   private onAgentFailure(cause: unknown): void {
@@ -177,7 +213,10 @@ class CallSessionImpl implements CallSession {
   private onAnswerEnd(answer: AnswerRun, outcome: AnswerOutcome): void {
     if (this.answer !== answer) return
     this.answer = null
-    if (outcome === 'finished') this.agentFailures = 0
+    if (outcome === 'finished') {
+      this.agentFailures = 0
+      this.setHeld(answer.heldText())
+    }
     if (this.currentPhase === 'speaking') {
       this.ctx.emit({ type: 'speaking-ended', atMs: this.ctx.callTimeMs(), reason: 'finished' })
     }

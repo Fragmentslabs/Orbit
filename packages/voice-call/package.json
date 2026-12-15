@@ -10,6 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@orbit/shared": "0.1.4"
+  },
   "devDependencies": {
     "typescript": "^5.2.2"
   }

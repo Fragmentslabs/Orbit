@@ -10,6 +10,8 @@ import type { EnergyVadOptions } from './vad'
 import type { VoiceActivityDetector } from '@orbit/voice-call'
 import type { CallTurnConfig } from '../protocol'
 import { desktopRouterIntercept } from './agent/router-intercept'
+import { currentMainLocale, tNow } from '../../i18n'
+import { evaluateExpression } from '../../overlay/quick/math'
 
 export interface DesktopCallPortsOptions {
   /** The conversation the call talks in. */
@@ -57,6 +59,12 @@ export function createDesktopCallPorts(options: DesktopCallPortsOptions): Omit<C
       normalize: options.toSpeech,
       intercept: async (text) => {
         const turn = typeof options.turn === 'function' ? options.turn() : options.turn
+        // Pure arithmetic costs nothing and has no side effect: it goes before the router and never
+        // reaches the model (same rule as the typed field in the panel).
+        if (turn?.quickMath) {
+          const local = evaluateExpression(text, { locale: currentMainLocale() ?? 'en' })
+          if (local) return tNow('overlayRouter.math', { result: local.formatted })
+        }
         if (!turn?.router) return null
         return (options.intercept ?? desktopRouterIntercept)(text)
       },

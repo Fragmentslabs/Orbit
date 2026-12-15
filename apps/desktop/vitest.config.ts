@@ -12,13 +12,14 @@ const root = path.resolve(__dirname, '../..')
 
 export default defineConfig({
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname),
-      '~': path.resolve(__dirname),
-      '@shared': path.resolve(root, 'packages/shared/src'),
-      '@orbit/shared': path.resolve(root, 'packages/shared/src/index.ts'),
-      '@orbit/voice-call': path.resolve(root, 'packages/voice-call/src/index.ts'),
-    },
+    alias: [
+      { find: '@orbit/shared/voice-call', replacement: path.resolve(root, 'packages/shared/src/voice-call.ts') },
+      { find: '@orbit/shared', replacement: path.resolve(root, 'packages/shared/src/index.ts') },
+      { find: '@orbit/voice-call', replacement: path.resolve(root, 'packages/voice-call/src/index.ts') },
+      { find: '@shared', replacement: path.resolve(root, 'packages/shared/src') },
+      { find: '@', replacement: path.resolve(__dirname) },
+      { find: '~', replacement: path.resolve(__dirname) },
+    ],
   },
   test: {
     environment: 'node',

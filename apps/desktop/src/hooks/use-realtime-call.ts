@@ -97,7 +97,7 @@ export function useRealtimeCall({
       voiceCallApi.onFlush((m) => audio.flush(m)),
       voiceCallApi.onNeedsAttention((m) => setView((v) => withAttention(v, m.kind))),
       voiceCallApi.onEvent((event) => {
-        if (event.type === "turn") baselineRef.current = playbackRef.current
+        if (event.type === "turn" || (event.type === "phase" && event.phase === "thinking")) baselineRef.current = playbackRef.current
         setView((v) => reduceEvent(v, event))
         if (event.type === "error") setError(event.message)
         if (event.type === "phase" && event.phase === "ended") teardown()
@@ -144,6 +144,11 @@ export function useRealtimeCall({
     return () => window.ipcRenderer.off("voice:hangup", wrapper)
   }, [])
 
+  /** Reads the held rest of the last answer aloud; main clears it when the speech starts. */
+  const speakRemainder = useCallback(() => {
+    if (view.held) voiceCallApi.speak(view.held)
+  }, [view.held])
+
   const speaking = view.phase === "speaking"
   const saying = view.sentences.join(" ")
   const caption = useMemo(
@@ -180,6 +185,11 @@ export function useRealtimeCall({
     start,
     interrupt,
     hangUp,
+    /** Local answers in the realtime call are spoken by the main process; nothing to do here. */
+    speakLocal: (_text: string) => {},
+    /** What the voice did not say of the last answer: offered as "read the rest". */
+    remainder: view.held,
+    speakRemainder,
     dismissError: useCallback(() => setError(null), []),
   }
 }

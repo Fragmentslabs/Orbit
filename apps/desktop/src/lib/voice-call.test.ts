@@ -4,12 +4,15 @@ import {
   callSpeech,
   captionIndexAt,
   captionLines,
+  detectVoiceDelivery,
   isCallOwner,
   isSpeech,
+  isVoiceContinue,
   normalizeSpeech,
   speechPieceText,
   speechText,
   spokenDigest,
+  spokenDigestParts,
   spokenPrefix,
   takeSpeakable,
   turnEnded,
@@ -126,7 +129,7 @@ describe("callSpeech", () => {
 
   it("with no tools, the whole reply is the lead (spoken while streaming)", () => {
     const speech = callSpeech(msg([{ type: "reasoning", text: "pensando" }, { type: "text", text: "Abre às oito." }]))
-    expect(speech).toEqual({ lead: "Abre às oito.", hasTool: false, final: null })
+    expect(speech).toEqual({ lead: "Abre às oito.", hasTool: false, final: null, rest: "" })
   })
 
   it("with tools, the narration in the middle is not spoken; the ending is", () => {
@@ -148,7 +151,7 @@ describe("callSpeech", () => {
 
   it("the compaction summary is never spoken", () => {
     const summary = { ...msg([{ type: "text", text: "Summary of the conversation so far:\n\nUser prefers brief replies." }]), summary: true }
-    expect(callSpeech(summary as ChatMessage)).toEqual({ lead: "", hasTool: false, final: null })
+    expect(callSpeech(summary as ChatMessage)).toEqual({ lead: "", hasTool: false, final: null, rest: "" })
   })
 
   it("ended on a tool: there is no final reply to speak", () => {
@@ -237,6 +240,82 @@ describe("speechText drops addresses and references", () => {
   it("removes numbered references but keeps a link's own text", () => {
     expect(speechText("Nasceu em 1958 [1](https://x.com/a) e [2, 3] morreu em 2009.")).toBe("Nasceu em 1958 e morreu em 2009.")
     expect(speechText("Veja [a biografia](https://x.com/bio) dele")).toBe("Veja a biografia dele")
+  })
+})
+
+describe("voice delivery", () => {
+  it("reads the mode from the person's own words, or null when they did not say", () => {
+    expect(detectVoiceDelivery("conta uma história")).toBe("all")
+    expect(detectVoiceDelivery("lê tudo pra mim")).toBe("all")
+    expect(detectVoiceDelivery("read it all")).toBe("all")
+    expect(detectVoiceDelivery("só na tela")).toBe("screen")
+    expect(detectVoiceDelivery("não lê isso")).toBe("screen")
+    expect(detectVoiceDelivery("resume falando")).toBe("digest")
+    expect(detectVoiceDelivery("que horas abre o mercado?")).toBeNull()
+  })
+
+  it("only a pure 'continue' command counts, not a sentence that starts with it", () => {
+    expect(isVoiceContinue("continua")).toBe(true)
+    expect(isVoiceContinue("lê o resto")).toBe(true)
+    expect(isVoiceContinue("read the rest")).toBe(true)
+    expect(isVoiceContinue("continua a história que eu gostei")).toBe(false)
+  })
+})
+
+describe("spokenDigest by delivery", () => {
+  const long = (word: string, n: number) => Array.from({ length: n }, () => word).join(" ")
+
+  it("all: says the whole long answer", () => {
+    const text = `Abre às oito. ${long("detalhe", 60)}. ${long("mais", 70)}.`
+    expect(spokenDigest(text, "all")).toBe(text)
+    expect(spokenDigestParts(text, "all").rest).toBe("")
+  })
+
+  it("screen: says nothing and leaves everything on the screen", () => {
+    const text = "Abre às oito. Fecha às dez."
+    expect(spokenDigest(text, "screen")).toBe("")
+    expect(spokenDigestParts(text, "screen")).toEqual({ spoken: "", rest: text })
+  })
+
+  it("digest: says the opening of each line and hands back exactly what it withheld", () => {
+    const text = `Teto é a cantora. ${long("detalhe", 50)}.\n\nOutro Teto é o rapper. ${long("mais", 50)}.`
+    const parts = spokenDigestParts(text, "digest")
+    expect(parts.spoken).toContain("Teto é a cantora.")
+    expect(parts.spoken).toContain("Outro Teto é o rapper.")
+    expect(parts.rest).toContain("detalhe")
+    expect(parts.rest).toContain("mais")
+    expect(parts.rest).not.toContain("Teto é a cantora.")
+    expect(spokenDigest(text)).toBe(parts.spoken)
+  })
+})
+
+describe("callSpeech by delivery", () => {
+  const msg = (parts: unknown[]) => ({ id: "m", role: "assistant", createdAt: 0, parts }) as unknown as ChatMessage
+  const long = (word: string, n: number) => Array.from({ length: n }, () => word).join(" ")
+
+  it("hands back what the voice cut in rest, for 'read the rest'", () => {
+    const text = `Abre às oito. ${long("detalhe", 60)}.`
+    const speech = callSpeech(msg([{ type: "text", text }]))
+    expect(speech.lead).toBe("Abre às oito. ")
+    expect(speech.rest).toContain("detalhe")
+  })
+
+  it("all: the final answer after tools is read whole", () => {
+    const tail = `Achei. ${long("detalhe", 60)}.`
+    const speech = callSpeech(
+      msg([{ type: "text", text: "Deixa eu ver." }, { type: "tool", tool: "web_search" }, { type: "text", text: tail }]),
+      "all",
+    )
+    expect(speech.final).toBe(tail)
+    expect(speech.rest).toBe("")
+  })
+
+  it("screen: nothing is spoken, and the whole answer is the rest", () => {
+    const text = `Abre às oito. ${long("detalhe", 60)}.`
+    const speech = callSpeech(msg([{ type: "text", text }]), "screen")
+    expect(speech.lead).toBe("")
+    expect(speech.final).toBeNull()
+    expect(speech.rest).toBe(text)
   })
 })
 

@@ -45,6 +45,11 @@ export interface CallSession {
    * never over the person's speech or the agent's own answer. Returns false when the call is over.
    */
   announce(note: string): boolean
+  /**
+   * Reads aloud text already written on screen (the rest of an answer the voice cut), with no
+   * agent turn and no chat message. Only when the line is quiet: false when busy, over or empty.
+   */
+  speak(text: string): boolean
   /** Ends the call and releases everything. Safe to call twice. */
   hangUp(): Promise<void>
   subscribe(listener: (event: CallEvent) => void): Unsubscribe
