@@ -21,7 +21,6 @@ import { BranchSelector } from "@/src/components/branch-selector"
 import { WorktreeSelector } from "@/src/components/worktree-selector"
 import { DeleteChatDialog } from "@/src/components/delete-chat-dialog"
 import { BrowserTestChip } from "@/src/components/browser-test-chip"
-import { ComputerChip } from "@/src/components/computer-chip"
 import { VoiceCallBadge } from "@/src/components/voice-call-badge"
 import { FolderSelector } from "@/src/components/folder-selector"
 import { CompactWorkspaceSelector } from "@/src/components/workspace-selector-compact"
@@ -184,7 +183,6 @@ export function ChatHeader({ title, titleSlot, hasMenu, showAgent, session, sess
         <>
           {showAgent && <AgentSelector session={session} />}
           {sessionId && <BrowserTestChip sessionId={sessionId} compact className="self-center" />}
-          {sessionId && <ComputerChip sessionId={sessionId} />}
         </>
       )}
       {/* Call in progress outside its own conversation: badge in the header (the composer

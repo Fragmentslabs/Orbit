@@ -4765,11 +4765,13 @@
       "stop": "Stop",
       "stopTitle": "Stop controlling the computer ({{shortcut}})"
     },
+    "card": {
+      "title": "Computer use",
+      "dismiss": "Dismiss",
+      "strip": "Screen captures",
+      "shotN": "Capture {{n}}"
+    },
     "thumb": {
-      "openTitle": "See the {{app}} screen",
-      "live": "live",
-      "pin": "Pin above the message box",
-      "unpin": "Unpin",
       "focus": "Bring {{app}} to the front",
       "noShot": "No image yet — the next observation brings it.",
       "last": "Last: {{action}}",

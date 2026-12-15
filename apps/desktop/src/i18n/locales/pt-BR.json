@@ -4791,11 +4791,13 @@
       "stop": "Parar",
       "stopTitle": "Parar o controle do computador ({{shortcut}})"
     },
+    "card": {
+      "title": "Uso do computador",
+      "dismiss": "Fechar",
+      "strip": "Capturas da tela",
+      "shotN": "Captura {{n}}"
+    },
     "thumb": {
-      "openTitle": "Ver a tela do {{app}}",
-      "live": "ao vivo",
-      "pin": "Fixar acima da mensagem",
-      "unpin": "Desafixar",
       "focus": "Trazer {{app}} à frente",
       "noShot": "Ainda sem imagem — a próxima observação traz.",
       "last": "Último: {{action}}",

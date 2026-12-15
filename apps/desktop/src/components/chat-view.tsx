@@ -27,7 +27,9 @@ import { OrchestrationPlanCard } from "@/src/components/orchestration-plan-card"
 import { BackgroundTasks } from "@/src/components/background-tasks"
 import { TaskProgress } from "@/src/components/task-progress"
 import { useBackgroundStore } from "@/src/stores/background-store"
-import { ComputerThumbCard } from "@/src/components/computer-chip"
+import { ComputerUseCard } from "@/src/components/computer-use-card"
+import { useComputerActivity } from "@/src/components/computer-use-card"
+import { useComputerShotsStore } from "@/src/stores/computer-shots-store"
 import { InitProjectCard } from "@/src/components/init-project-card"
 import { RevertBar } from "@/src/components/revert-bar"
 import { ChatMessageSearchBar } from "@/src/components/chat-message-search-bar"
@@ -699,13 +701,19 @@ export function ChatView({ sessionId, embedded = false, startScreen, hideFolders
     !compactionSuggestion.dismissed &&
     compactionSuggestion.summaries === summaryCount
 
+  const computerActivity = useComputerActivity(session?.id)
+  const computerShotCount = useComputerShotsStore((state) => (session?.id ? state.runs[session.id]?.shots.length ?? 0 : 0))
+  const showComputerCard = !!computerActivity || computerShotCount > 0
+
   const hasInlineCards =
-    !!session?.revert || planInFlow || pendingAsks.length > 0 || showCompactionSuggestion || (backgroundTasks?.length ?? 0) > 0
+    showComputerCard || !!session?.revert || planInFlow || pendingAsks.length > 0 || showCompactionSuggestion || (backgroundTasks?.length ?? 0) > 0
 
   // -mt-4 eats half of ConversationContent's gap-8: the card stays near
   // the turn that generated it, without sticking to the last message.
   const inlineCards = (
     <div className="mx-auto -mt-4 flex w-full max-w-2xl flex-col gap-2 px-1 pb-1">
+      {/* The computer control: live while it lasts, the record of the run after */}
+      {showComputerCard && <ComputerUseCard sessionId={session?.id} />}
       {/* Revert active: bar with undone changes + undo button */}
       {session?.revert && <RevertBar session={session} />}
       {/* What is running in the background: the conversation is free while it works */}
@@ -1033,7 +1041,6 @@ export function ChatView({ sessionId, embedded = false, startScreen, hideFolders
           </button>
         </div>
       )}
-      <ComputerThumbCard sessionId={session?.id} />
       {viewMode === "chat" ? (
         <ChatInput
           onSubmit={handleChatSend}
