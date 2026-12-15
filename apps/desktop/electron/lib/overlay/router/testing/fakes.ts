@@ -1,7 +1,8 @@
 import type { Intent } from '../domain/intents'
+import type { MediaAction } from '../domain/media'
 import type { InstalledApp } from '../domain/open-app'
 import type { IntentRouter, RouteRequest, RouteResult } from '../ports/intent-router'
-import type { AppCatalog, SystemActions, VolumeState } from '../ports/system-actions'
+import type { AppCatalog, MediaResult, SystemActions, VolumeState } from '../ports/system-actions'
 
 /** Router with scripted answers: a table of exact sentences, or a default. */
 export class FakeIntentRouter implements IntentRouter {
@@ -45,10 +46,21 @@ export class RecordingActions implements SystemActions {
   level = 50
   muted = false
   failOpen = false
+  failUrl = false
+  /** The player controlMedia reports; null = nothing to control. */
+  player: string | null = 'Spotify'
 
   async openApp(target: InstalledApp): Promise<void> {
     this.calls.push(`open:${target.name}`)
     if (this.failOpen) throw new Error('open failed')
+  }
+  async openUrl(url: string): Promise<void> {
+    this.calls.push(`url:${url}`)
+    if (this.failUrl) throw new Error('open url failed')
+  }
+  async controlMedia(action: MediaAction): Promise<MediaResult | null> {
+    this.calls.push(`media:${action}`)
+    return this.player ? { player: this.player } : null
   }
   async setVolume(level: number): Promise<VolumeState> {
     this.calls.push(`set:${level}`)

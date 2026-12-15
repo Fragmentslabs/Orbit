@@ -1,5 +1,7 @@
 import type { IntentRouter, RouteRequest, RouteResult } from '../ports/intent-router'
+import { parseMediaCommand } from '../domain/media'
 import { extractOpenTarget } from '../domain/open-app'
+import { parseOpenUrl } from '../domain/open-url'
 import { parseVolumeCommand } from '../domain/volume'
 
 const ABSTAIN: RouteResult = { intent: 'unknown', confidence: 0, abstain: true }
@@ -15,6 +17,8 @@ export class RulesIntentRouter implements IntentRouter {
   async route(request: RouteRequest): Promise<RouteResult> {
     const text = request.utterance
     if (parseVolumeCommand(text)) return { intent: 'system_volume', confidence: 1, abstain: false }
+    if (parseMediaCommand(text)) return { intent: 'control_media', confidence: 1, abstain: false }
+    if (parseOpenUrl(text)?.verbal) return { intent: 'open_url', confidence: 1, abstain: false }
     const target = extractOpenTarget(text)
     if (target?.verbal) return { intent: 'open_application', confidence: 1, abstain: false }
     return ABSTAIN

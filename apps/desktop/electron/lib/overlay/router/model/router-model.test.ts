@@ -16,12 +16,17 @@ function put(dir: string, sizes: Record<string, number>) {
   }
 }
 const SMALL = { [ROUTER_MODEL_FILE]: 8, [ROUTER_TOKENIZER_FILE]: 4 }
-function putBundle(sha = 'a'.repeat(64)) {
+function putBundle() {
   const dir = path.join(resources(), ROUTER_BUNDLE_DIR)
   put(dir, SMALL)
   fs.writeFileSync(
     path.join(dir, ROUTER_BUNDLE_META),
-    JSON.stringify({ files: [{ path: ROUTER_MODEL_FILE, bytes: 8, sha256: sha }, { path: ROUTER_TOKENIZER_FILE, bytes: 4, sha256: sha }] }),
+    JSON.stringify({
+      files: [
+        { path: ROUTER_MODEL_FILE, bytes: 8, sha256: ROUTER_MANIFEST.files[0].sha256 },
+        { path: ROUTER_TOKENIZER_FILE, bytes: 4, sha256: ROUTER_MANIFEST.files[1].sha256 },
+      ],
+    }),
   )
   return dir
 }
@@ -48,6 +53,14 @@ describe('resolveRouterModel', () => {
     fs.writeFileSync(path.join(dir, ROUTER_MODEL_FILE), 'xx')
     expect(resolveRouterModel({ userDataDir: userData(), resourcesPath: resources(), env: {} }).source).toBe('missing')
     fs.rmSync(path.join(dir, ROUTER_BUNDLE_META))
+    expect(resolveRouterModel({ userDataDir: userData(), resourcesPath: resources(), env: {} }).source).toBe('missing')
+  })
+
+  it('does not trust a bundle built from different bytes than the pinned ones', () => {
+    const dir = putBundle()
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, ROUTER_BUNDLE_META), 'utf8'))
+    meta.files[0].sha256 = 'b'.repeat(64)
+    fs.writeFileSync(path.join(dir, ROUTER_BUNDLE_META), JSON.stringify(meta))
     expect(resolveRouterModel({ userDataDir: userData(), resourcesPath: resources(), env: {} }).source).toBe('missing')
   })
 

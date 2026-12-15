@@ -2,7 +2,8 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MacAppCatalog, parseVolumeReading } from './macos'
+import { MAC_TRANSPORT, MacAppCatalog, MacSystemActions, parseVolumeReading } from './macos'
+import type { Exec } from './exec'
 
 describe('parseVolumeReading', () => {
   it('reads level and mute, tolerating the space AppleScript puts after the comma', () => {
@@ -26,5 +27,71 @@ describe('MacAppCatalog', () => {
     } finally {
       await fsp.rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+type Call = { file: string; args: readonly string[] }
+
+/** A fake macOS: which player processes run, which is playing, and every process started. */
+function fakeMac(options: { running?: string[]; playing?: string[] } = {}) {
+  const calls: Call[] = []
+  const exec: Exec = async (file, args) => {
+    calls.push({ file, args })
+    if (file === 'pgrep') {
+      if (options.running?.includes(args[1])) return { stdout: '123\n' }
+      throw Object.assign(new Error('no match'), { code: 1 })
+    }
+    if (file === 'osascript') {
+      const script = String(args[1])
+      const match = /^tell application "(\w+)" to return \(player state as text\)$/.exec(script)
+      if (match) return { stdout: options.playing?.includes(match[1]) ? 'playing\n' : 'paused\n' }
+      return { stdout: '40,false\n' }
+    }
+    return { stdout: '' }
+  }
+  return { calls, actions: new MacSystemActions(exec) }
+}
+
+describe('MacSystemActions.openUrl', () => {
+  it('hands the address to `open` as one argument, never inside a script or a shell string', async () => {
+    const { calls, actions } = fakeMac()
+    await actions.openUrl('https://example.com/a?b=1&c=2;rm')
+    expect(calls).toEqual([{ file: 'open', args: ['https://example.com/a?b=1&c=2;rm'] }])
+  })
+
+  it.each(['file:///etc/passwd', 'javascript:alert(1)', 'x-apple.systempreferences:', '-a Calculator'])('refuses %s', async (url) => {
+    const { calls, actions } = fakeMac()
+    await expect(actions.openUrl(url)).rejects.toThrow()
+    expect(calls).toEqual([])
+  })
+})
+
+describe('MacSystemActions.controlMedia', () => {
+  it.each([
+    ['play', 'play'],
+    ['pause', 'pause'],
+    ['next', 'next track'],
+    ['previous', 'previous track'],
+  ] as const)('sends %s to the only running player with one fixed script', async (action, verb) => {
+    const { calls, actions } = fakeMac({ running: ['Music'] })
+    expect(await actions.controlMedia(action)).toEqual({ player: 'Music' })
+    expect(calls.at(-1)).toEqual({ file: 'osascript', args: ['-e', `tell application "Music" to ${verb}`] })
+    expect(MAC_TRANSPORT[action]).toBe(verb)
+  })
+
+  it('does nothing when no known player runs (and never launches one)', async () => {
+    const { calls, actions } = fakeMac()
+    expect(await actions.controlMedia('pause')).toBeNull()
+    expect(calls.every((c) => c.file === 'pgrep')).toBe(true)
+  })
+
+  it('picks the playing one of two running players, and refuses when it cannot tell', async () => {
+    const both = fakeMac({ running: ['Spotify', 'Music'], playing: ['Spotify'] })
+    expect(await both.actions.controlMedia('next')).toEqual({ player: 'Spotify' })
+    const idle = fakeMac({ running: ['Spotify', 'Music'] })
+    expect(await idle.actions.controlMedia('play')).toBeNull()
+    expect(idle.calls.some((c) => c.args.join(' ').includes('to play'))).toBe(false)
+    const contested = fakeMac({ running: ['Spotify', 'Music'], playing: ['Spotify', 'Music'] })
+    expect(await contested.actions.controlMedia('pause')).toBeNull()
   })
 })

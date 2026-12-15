@@ -16,10 +16,16 @@ export function formatResultLine(line: ResultLine): string {
       return tNow('overlayRouter.volume', { level: line.level })
     case 'muted':
       return tNow('overlayRouter.muted')
+    case 'url':
+      return tNow('overlayRouter.url', { host: line.host })
+    case 'media':
+      return tNow(`overlayRouter.media.${line.action}`, { player: line.player })
     case 'ambiguous':
       return tNow('overlayRouter.ambiguous', { options: line.options.join(', ') })
     case 'failed':
-      return line.what === 'open' ? tNow('overlayRouter.failedOpen', { app: line.app ?? '' }) : tNow('overlayRouter.failedVolume')
+      if (line.what === 'open') return tNow('overlayRouter.failedOpen', { app: line.app ?? '' })
+      if (line.what === 'url') return tNow('overlayRouter.failedUrl', { host: line.host ?? '' })
+      return line.what === 'media' ? tNow('overlayRouter.failedMedia') : tNow('overlayRouter.failedVolume')
   }
 }
 
