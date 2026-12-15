@@ -16,9 +16,9 @@ afterEach(async () => {
 })
 
 describe('LabSettingsStore', () => {
-  it('starts with images on, voice off ', async () => {
+  it('starts with images on, voice and sounds off ', async () => {
     const settings = await new LabSettingsStore(path.join(dir, 's.json')).get()
-    expect(settings).toEqual({ activated: { image: true, voice: false } })
+    expect(settings).toEqual({ activated: { image: true, voice: false, sounds: false } })
   })
 
   it('persists activation across instances', async () => {
@@ -26,19 +26,19 @@ describe('LabSettingsStore', () => {
     const first = new LabSettingsStore(file)
     await first.setActivated('voice', true)
     const second = await new LabSettingsStore(file).get()
-    expect(second).toEqual({ activated: { image: true, voice: true } })
+    expect(second).toEqual({ activated: { image: true, voice: true, sounds: false } })
   })
 
   it('ignores a corrupted file', async () => {
     const file = path.join(dir, 's.json')
     await fs.writeFile(file, '{not json')
-    expect(await new LabSettingsStore(file).get()).toEqual({ activated: { image: true, voice: false } })
+    expect(await new LabSettingsStore(file).get()).toEqual({ activated: { image: true, voice: false, sounds: false } })
   })
 
   it('loads an old file that still has the removed hidden field, ignoring it', async () => {
     const file = path.join(dir, 's.json')
     await fs.writeFile(file, JSON.stringify({ hidden: true, activated: { image: true, voice: true } }))
-    expect(await new LabSettingsStore(file).get()).toEqual({ activated: { image: true, voice: true } })
+    expect(await new LabSettingsStore(file).get()).toEqual({ activated: { image: true, voice: true, sounds: false } })
   })
 })
 

@@ -19,7 +19,7 @@ const SECTION_KEY = "orbit-lab-section"
 
 function readSection(): LabSectionId {
   const stored = localStorage.getItem(SECTION_KEY)
-  return stored === "voice" ? "voice" : "image"
+  return stored === "voice" || stored === "sounds" ? stored : "image"
 }
 
 export const useLabStore = create<LabState>((set) => ({

@@ -4,6 +4,13 @@
       "open": "Abrir",
       "opened": "Aberto",
       "otherPlatform": "Não existe nesta plataforma."
+    },
+    "audio": {
+      "title": "Áudio"
+    },
+    "file": {
+      "open": "Abrir no Orbit",
+      "reveal": "Mostrar no Finder"
     }
   },
   "mermaid": {
@@ -4931,6 +4938,8 @@
     "linkOpen": "Abrir",
     "linkClose": "Fechar",
     "copied": "Copiado",
+    "restOnScreen": "O resto não foi falado",
+    "readRest": "Ler o resto",
     "noModel": "Escolha um modelo em Preferências → Overlay.",
     "preparing": "Preparando a conversa…",
     "callUnavailable": "Ligue a fala e o ditado em Preferências → Voz para falar com o Orbit.",
@@ -4945,10 +4954,11 @@
     },
     "bar": "Barra do Orbit — passe o mouse para abrir, arraste para mover",
     "drag": "Arraste para mover",
-    "mathOf": "Calculado localmente"
+    "mathOf": "Calculado localmente",
+    "mathSpoken": "Resultado: {{result}}"
   },
   "overlaySettings": {
-    "collapsible": { "title": "Barra recolhida", "description": "Reduz o painel só à persona quando está parado; abre ao passar o mouse ou quando há algo a mostrar. Arraste a persona para mover — a posição é lembrada." },
+    "collapsible": { "title": "Barra recolhida", "description": "O painel abre recolhido, só na persona; abre a caixa ao passar o mouse, clicar ou quando há algo a mostrar. Arraste a persona para mover — a posição é lembrada." },
     "router": {
       "title": "Comandos instantâneos",
       "description": "Comandos simples como “abre o Figma” ou “abaixa o volume” rodam na hora, neste computador, sem esperar o modelo de IA. O que não for claro vai para a conversa normalmente. Experimental.",
@@ -4995,6 +5005,7 @@
       "description": "⇧⌘espaço abre o painel por cima de qualquer app."
     },
     "shortcutConflict": "O sistema recusou o atalho — outro app deve estar usando ⇧⌘espaço.",
+    "shortcutOtherInstance": "Outra instância do Orbit (como a de desenvolvimento) está com o atalho — feche-a ou desligue o atalho nela para usar aqui.",
     "openMode": {
       "title": "Abrir em",
       "description": "Como o painel abre quando você aperta o atalho.",
@@ -5796,17 +5807,79 @@
       "image": "Imagem",
       "voice": "Voz",
       "video": "Vídeo",
-      "sounds": "Sons e efeitos",
-      "music": "Música"
+      "sounds": "Músicas e SFX"
     },
     "soon": "Em breve",
     "activate": {
       "voice": {
         "title": "Fala e clonagem de voz neste computador",
         "body": "Ative a Voz para ler textos em voz alta com um modelo que roda aqui, offline e privado, e para clonar vozes que você tem o direito de usar. Os modelos só são baixados quando você escolher.",
-        "chat": "Com um modelo instalado, o agente do chat também ganha uma ferramenta para falar textos. Ele nunca clona uma voz por conta própria."
+        "chat": "Com um modelo instalado, o agente do chat também ganha uma ferramenta para falar textos. Ele nunca clona uma voz por conta própria.",
+        "button": "Ativar a Voz"
       },
-      "button": "Ativar a Voz"
+      "sounds": {
+        "title": "Sons e músicas neste computador",
+        "body": "Ative Músicas e SFX para gerar efeitos sonoros, foley e músicas com o Stable Audio 3, rodando aqui, offline. O runtime e os arquivos do modelo ficam no seu disco.",
+        "button": "Ativar Músicas e SFX"
+      }
+    }
+  },
+  "soundLab": {
+    "turnOff": "Desativar",
+    "engine": {
+      "running": "Runtime ativo",
+      "idle": "Runtime parado",
+      "free": "Liberar memória",
+      "freeHint": "Encerra o processo do runtime, se houver um rodando."
+    },
+    "setup": {
+      "title": "Gerar sons e músicas neste computador",
+      "body": "O Stable Audio 3 roda aqui, offline: aponte o app para o executável sa3-generate e para a pasta com os arquivos GGUF do modelo. Um clipe de 5 s leva alguns segundos na GPU e cerca de 20 s na CPU, usando mais ou menos 1 GB de RAM.",
+      "local": "O runtime e os pesos ficam no seu disco; nada é enviado para fora.",
+      "button": "Configurar",
+      "close": "Pronto",
+      "notChosen": "Ainda não escolhido",
+      "chooseBinary": "Escolher executável",
+      "chooseModels": "Escolher pasta",
+      "model": "Modelo",
+      "missing": {
+        "binary": "executável do runtime",
+        "modelsDir": "pasta de modelos",
+        "dit": "modelo de difusão (DiT)",
+        "autoencoder": "autoencoder (SAME)",
+        "conditioner": "condicionador",
+        "textEncoder": "codificador de texto (T5Gemma)",
+        "tokenizer": "tokenizador"
+      }
+    },
+    "seconds_one": "{{count}} s",
+    "seconds_other": "{{count}} s",
+    "duration": "Duração",
+    "steps": "Passos",
+    "advanced": "Avançado",
+    "negativePlaceholder": "Manter fora: sem música, sem vozes…",
+    "seedPlaceholder": "Seed",
+    "cfgPlaceholder": "CFG",
+    "promptPlaceholder": "Descreva o som: “chuva na janela”, “moto passando dentro de um túnel”, “808 com cauda longa”…",
+    "generate": "Gerar",
+    "cancel": "Cancelar",
+    "dismiss": "Fechar",
+    "play": "Tocar",
+    "stop": "Parar",
+    "favorite": "Favoritar",
+    "reuse": "Usar este prompt de novo",
+    "delete": "Apagar",
+    "loadingAudio": "Carregando o áudio…",
+    "empty": "Nada gerado ainda. Descreva um som acima.",
+    "meta": "{{steps}} passos · seed {{seed}} · {{time}} s",
+    "job": {
+      "queued": "na fila",
+      "loading": "carregando o modelo",
+      "generating": "gerando"
+    },
+    "notice": {
+      "setup": "Configure o modelo primeiro.",
+      "busy": "Já existe uma geração rodando."
     }
   },
   "voiceLab": {

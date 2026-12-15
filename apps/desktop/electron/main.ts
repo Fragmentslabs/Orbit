@@ -213,6 +213,7 @@ import { startBackgroundTasks, stopBackgroundTasks } from './lib/background'
 import { registerImageIpc, shutdownImageEngine } from './lib/image-gen'
 import { registerLabIpc } from './lib/lab'
 import { registerVoiceIpc as registerSpeechLabIpc, shutdownVoiceEngine } from './lib/voice-gen'
+import { registerSoundIpc, shutdownSoundEngine } from './lib/sound-gen'
 import { registerGitIpc } from './lib/git'
 import { stopWorker as stopEmbeddingWorker } from './lib/memory/embedding'
 import { setupMemoryScheduler } from './lib/memory/scheduler'
@@ -1513,6 +1514,7 @@ app.whenReady().then(async () => {
   // The Lab around the sections (activation, hiding) and its Voice section (speech + cloning).
   registerLabIpc()
   registerSpeechLabIpc()
+  registerSoundIpc()
 
   // Provider/model catalog (models.dev)
   ipcMain.handle('catalog:get', () => getCatalog())
@@ -2992,6 +2994,7 @@ app.whenReady().then(async () => {
     void shutdownRuntimes()
     void shutdownImageEngine()
     void shutdownVoiceEngine()
+    void shutdownSoundEngine()
     stopWatchingNodaraBridge()
     stopWatchingFractaSettings()
     // Pipeline mode runs outside any session: without this, a phase in flight
