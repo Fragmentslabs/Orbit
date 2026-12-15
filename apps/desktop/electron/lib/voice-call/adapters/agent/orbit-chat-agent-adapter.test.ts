@@ -223,3 +223,48 @@ describe('OrbitChatAgentAdapter.commitSpoken', () => {
     expect(gateway.listeners.size).toBe(0)
   })
 })
+
+describe('OrbitChatAgentAdapter router intercept', () => {
+  const withIntercept = (intercept: (text: string) => Promise<string | null>) => {
+    const gateway = new FakeChatGateway(replyTurn)
+    const agent = new OrbitChatAgentAdapter({
+      gateway,
+      sessionId: SESSION,
+      resolveContext: async () => CONTEXT,
+      now: () => Date.now() - 1,
+      intercept,
+    })
+    return { gateway, agent }
+  }
+
+  it('speaks the line and never calls the chat when the router handled the sentence', async () => {
+    const { gateway, agent } = withIntercept(async () => 'Abri o Figma')
+    const events = await run(agent, 'abre o figma')
+    expect(events).toEqual([
+      { type: 'text-delta', text: 'Abri o Figma' },
+      { type: 'done', text: 'Abri o Figma' },
+    ])
+    expect(gateway.sent).toEqual([])
+  })
+
+  it.each([
+    ['declines', async () => null],
+    ['throws', async () => Promise.reject(new Error('boom'))],
+  ])('sends the untouched sentence to the chat when the router %s', async (_label, intercept) => {
+    const { gateway, agent } = withIntercept(intercept)
+    await run(agent, 'qual a capital da França')
+    expect(gateway.sent).toHaveLength(1)
+    expect(gateway.sent[0].text).toBe('qual a capital da França')
+  })
+
+  it('does not intercept a note nobody spoke', async () => {
+    let calls = 0
+    const { gateway, agent } = withIntercept(async () => {
+      calls++
+      return 'x'
+    })
+    for await (const _ of agent.ask({ text: 'the task finished', origin: 'system', signal: new AbortController().signal })) void _
+    expect(calls).toBe(0)
+    expect(gateway.sent).toHaveLength(1)
+  })
+})
