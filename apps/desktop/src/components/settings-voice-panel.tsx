@@ -292,7 +292,10 @@ export function VoicePanel() {
   const ttsIsMagpie = ttsModel?.id === MAGPIE_MODEL_ID
   // TEMPORARY (internal testing): OmniVoice, with its two fixed voices.
   const ttsIsOmnivoice = ttsModel?.id === OMNIVOICE_MODEL_ID
-  const ttsDownloaded = downloadedOf(ttsModel?.id ?? null)
+  // The warning below distinguishes "bytes on disk but engine not ready" from "not downloaded":
+  // it must read the downloader fact, not `installed` (which requires the Magpie preparation).
+  const ttsModelStatus = ttsModel && status ? status.models[ttsModel.id] : undefined
+  const ttsDownloaded = typeof ttsModelStatus?.downloaded === "boolean" ? ttsModelStatus.downloaded : null
   const localTtsReady = ttsIsMagpie
     ? status?.magpieReady === true
     : ttsIsOmnivoice

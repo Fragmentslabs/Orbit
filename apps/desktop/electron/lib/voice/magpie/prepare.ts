@@ -67,7 +67,17 @@ export function prepareMagpie(): Promise<void> {
       }
       const binary = await ensureRuntime()
       await fsp.mkdir(magpieCacheDir(), { recursive: true })
-      await smokeSynthesis(binary)
+      try {
+        await smokeSynthesis(binary)
+      } catch (err) {
+        // An interrupted earlier run leaves a stale `.partial` tokenizer in the cache and
+        // nemo-speech refuses to resume it ("downloaded tokenizer archive range has the wrong
+        // size"). The cache is disposable: wipe it and try the synthesis once more.
+        console.warn("[voice] Magpie smoke synthesis failed, clearing the tokenizer cache and retrying:", (err as Error).message ?? err)
+        await fsp.rm(magpieCacheDir(), { recursive: true, force: true })
+        await fsp.mkdir(magpieCacheDir(), { recursive: true })
+        await smokeSynthesis(binary)
+      }
       await fsp.writeFile(preparedMarker(), new Date().toISOString())
       setPhase("idle")
     } catch (err) {

@@ -11,7 +11,7 @@ import type { VoiceStatusResponse } from "@shared/companion"
 import type { AppSettings } from "@shared/app-settings"
 import { getAppSettings, onAppSettingsChange } from "../app-settings"
 import { MAGPIE_MODEL_ID, OMNIVOICE_MODEL_ID } from "@shared/voice"
-import { VOICE_MODELS, TTS_MODEL_ID, modelInfo } from "./manifest"
+import { VOICE_MODELS, TTS_MODEL_ID, TTS_VOICES, modelInfo } from "./manifest"
 import { cancelDownload, isModelDownloaded, removeModel, startDownload } from "./download"
 import { onParakeetPreparePhaseChange } from "./models-store"
 import { speakWithModel } from "./model-tts"
@@ -321,7 +321,16 @@ async function synthesize(
     }
     console.warn("[voice] OmniVoice is not ready, using the Supertonic engine")
   }
-  await speak(text, request, emitChunk, signal)
+  // Provider and optional local engines (Magpie, OmniVoice) have their own voice names;
+  // Supertonic only accepts its own ids (M1–M5, F1–F5) and answers "unknown voice" for
+  // anything else, so the fallback must not leak a foreign voice.
+  const supertonicVoice = TTS_VOICES.some((voice) => voice.id === request.voice)
+  await speak(
+    text,
+    { ...request, voice: supertonicVoice ? request.voice : voiceSettings.voice },
+    emitChunk,
+    signal,
+  )
 }
 
 /**

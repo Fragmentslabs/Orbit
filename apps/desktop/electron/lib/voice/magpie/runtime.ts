@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import fsp from "node:fs/promises"
 import { existsSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { modelDir } from "../download"
 import { sha256OfFile } from "../../model-pinning"
@@ -20,9 +21,18 @@ export function magpieCodecPath(): string {
   return path.join(magpieDir(), MAGPIE_CODEC_FILE)
 }
 
-/** Where the runtime resolves and caches the tokenizer (`NEMO_SPEECH_MODEL_DIR`). */
+/**
+ * Where the runtime resolves and caches the tokenizer (`NEMO_SPEECH_MODEL_DIR`).
+ *
+ * nemo-speech's downloader breaks when this path contains whitespace (curl rejects the URL with
+ * "Bad hostname" and the partial tokenizer is left at 0 bytes) — and the dev profile userData is
+ * "Orbit Dev". In that case the disposable cache goes to a space-free folder in the temp dir.
+ */
 export function magpieCacheDir(): string {
-  return path.join(magpieDir(), "cache")
+  const preferred = path.join(magpieDir(), "cache")
+  if (!/\s/.test(preferred)) return preferred
+  const fallback = path.join(os.tmpdir(), "orbit-magpie-cache")
+  return /\s/.test(fallback) ? preferred : fallback
 }
 
 /** Marker written when the runtime ran a real synthesis on this machine: "ready" means this. */
