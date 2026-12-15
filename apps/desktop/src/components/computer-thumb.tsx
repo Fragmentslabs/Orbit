@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { create } from "zustand"
 import type { ComputerShot } from "@shared/computer"
 import { cn } from "@/lib/utils"
 import { computerApi } from "@/src/lib/ipc"
@@ -79,13 +78,3 @@ export function ComputerShotThumb({ sessionId }: { sessionId: string }) {
     </div>
   )
 }
-
-/**
- * Thumbnail pinned above the message field, per conversation. It stays in memory
- * on purpose: it is a way of watching a task in progress, not a
- * preference — the next task starts with the popover, with no card taking up the screen.
- */
-export const useComputerThumbPin = create<{ pinned: Record<string, boolean>; setPinned: (sessionId: string, pinned: boolean) => void }>((set) => ({
-  pinned: {},
-  setPinned: (sessionId, pinned) => set((state) => ({ pinned: { ...state.pinned, [sessionId]: pinned } })),
-}))

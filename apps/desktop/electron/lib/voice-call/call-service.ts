@@ -29,6 +29,11 @@ export interface CallServiceDeps {
   subscribeChat(listener: (event: ChatEvent) => void): () => void
   now(): number
   log(message: string): void
+  /**
+   * Brings the speech engine up ahead of the first sentence. Called when the call starts thinking:
+   * the speech-to-text model is idle then, so the engine does not fight it for memory.
+   */
+  warmSpeech?(): void
 }
 
 interface ActiveCall {
@@ -154,6 +159,7 @@ export class CallService {
   }
 
   private forward(call: ActiveCall, event: Parameters<Parameters<CallSession['subscribe']>[0]>[0]): void {
+    if (event.type === 'phase-changed' && event.phase === 'thinking') this.deps.warmSpeech?.()
     const message = toEventMessage(event)
     if (!message) return
     if (message.type === 'latency') this.deps.log(formatLatencyLine(message))

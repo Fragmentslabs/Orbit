@@ -24,8 +24,12 @@ import { Suggestion } from "@/src/components/ai/suggestion"
 import { ChatMessages } from "@/src/components/chat-messages"
 import { CompactionSuggestionCard } from "@/src/components/compaction-suggestion-card"
 import { OrchestrationPlanCard } from "@/src/components/orchestration-plan-card"
+import { BackgroundTasks } from "@/src/components/background-tasks"
 import { TaskProgress } from "@/src/components/task-progress"
-import { ComputerThumbCard } from "@/src/components/computer-chip"
+import { useBackgroundStore } from "@/src/stores/background-store"
+import { ComputerUseCard } from "@/src/components/computer-use-card"
+import { useComputerActivity } from "@/src/components/computer-use-card"
+import { useComputerShotsStore } from "@/src/stores/computer-shots-store"
 import { InitProjectCard } from "@/src/components/init-project-card"
 import { RevertBar } from "@/src/components/revert-bar"
 import { ChatMessageSearchBar } from "@/src/components/chat-message-search-bar"
@@ -117,6 +121,13 @@ export function ChatView({ sessionId, embedded = false, startScreen, hideFolders
   const status = useSessionStatus(session?.id)
   const fallback = useSessionStore((s) => (session ? s.fallback[session.id] : undefined))
   const plan = useSessionStore((s) => (session ? s.orchestration[session.id] : undefined))
+  // What runs outside the turn (shell commands and tool calls moved to the background). The main
+  // process keeps it across chat switches; opening the chat reads what it has now.
+  const backgroundTasks = useBackgroundStore((s) => (session ? s.tasks[session.id] : undefined))
+  const backgroundSessionId = session?.id
+  useEffect(() => {
+    if (backgroundSessionId) void useBackgroundStore.getState().load(backgroundSessionId)
+  }, [backgroundSessionId])
   const planReview = useSessionStore((s) => (session ? s.planReviews[session.id] : undefined))
   const pendingAsks = useSessionStore((s) => (session ? s.pendingAsks[session.id] ?? NO_ASKS : NO_ASKS))
   const compactionSuggestion = useSessionStore((s) =>
@@ -690,15 +701,29 @@ export function ChatView({ sessionId, embedded = false, startScreen, hideFolders
     !compactionSuggestion.dismissed &&
     compactionSuggestion.summaries === summaryCount
 
+  const computerActivity = useComputerActivity(session?.id)
+  const computerShotCount = useComputerShotsStore((state) => (session?.id ? state.runs[session.id]?.shots.length ?? 0 : 0))
+  const showComputerCard = !!computerActivity || computerShotCount > 0
+
   const hasInlineCards =
-    !!session?.revert || planInFlow || pendingAsks.length > 0 || showCompactionSuggestion
+    showComputerCard || !!session?.revert || planInFlow || pendingAsks.length > 0 || showCompactionSuggestion || (backgroundTasks?.length ?? 0) > 0
 
   // -mt-4 eats half of ConversationContent's gap-8: the card stays near
   // the turn that generated it, without sticking to the last message.
   const inlineCards = (
     <div className="mx-auto -mt-4 flex w-full max-w-2xl flex-col gap-2 px-1 pb-1">
+      {/* The computer control: live while it lasts, the record of the run after */}
+      {showComputerCard && <ComputerUseCard sessionId={session?.id} />}
       {/* Revert active: bar with undone changes + undo button */}
       {session?.revert && <RevertBar session={session} />}
+      {/* What is running in the background: the conversation is free while it works */}
+      {backgroundTasks && backgroundTasks.length > 0 && (
+        <BackgroundTasks
+          tasks={backgroundTasks}
+          onCancel={(id) => void useBackgroundStore.getState().cancel(id)}
+          onDismiss={(id) => void useBackgroundStore.getState().dismiss(id)}
+        />
+      )}
       {/* Proposed orchestration plan — approve/reject */}
       {session && plan && plan.status === "proposed" && (
         <OrchestrationPlanCard sessionId={session.id} plan={plan} />
@@ -1016,7 +1041,6 @@ export function ChatView({ sessionId, embedded = false, startScreen, hideFolders
           </button>
         </div>
       )}
-      <ComputerThumbCard sessionId={session?.id} />
       {viewMode === "chat" ? (
         <ChatInput
           onSubmit={handleChatSend}

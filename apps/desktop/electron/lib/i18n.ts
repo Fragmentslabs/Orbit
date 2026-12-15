@@ -263,6 +263,26 @@ export const MESSAGES = {
     'pt-BR': 'Pode começar. Trabalhe até concluir — o resumo acima tem o contexto, então não pare para perguntar o que ele já responde.',
     en: "Go ahead. Work through to the end — the summary above has the context, so don't stop to ask what it already answers.",
   },
+  'background.finished': {
+    'pt-BR': 'A tarefa em segundo plano "{{title}}" (id {{id}}) terminou.',
+    en: 'The background task "{{title}}" (id {{id}}) finished.',
+  },
+  'background.failed': {
+    'pt-BR': 'A tarefa em segundo plano "{{title}}" (id {{id}}) falhou.',
+    en: 'The background task "{{title}}" (id {{id}}) failed.',
+  },
+  'background.tellUser': {
+    'pt-BR': 'Conte o resultado ao usuário em poucas palavras, só com o que ele diz. Se falhou, diga que não funcionou e por quê.',
+    en: 'Tell the user the result in a few words, only what it says. If it failed, say that it did not work and why.',
+  },
+  'background.noResult': {
+    'pt-BR': '(a tarefa não devolveu nenhum texto)',
+    en: '(the task returned no text)',
+  },
+  'background.showMedia': {
+    'pt-BR': 'Se o resultado tem imagens ou áudio (orbit-media:// ou orbit-audio://), mostre-os ao usuário com show_image ou o player correspondente.',
+    en: 'If the result has pictures or audio (orbit-media:// or orbit-audio://), show them to the user with show_image or the matching player.',
+  },
   'subchat.finished': {
     'pt-BR': 'O subchat "{{title}}" (#{{id}}) terminou:',
     en: 'The subchat "{{title}}" (#{{id}}) finished:',
@@ -810,6 +830,22 @@ export const MESSAGES = {
   'voice.status.notPrepared': {
     'pt-BR': 'os arquivos estão baixados; falta baixar o detector de voz (Silero VAD) antes de usar',
     en: 'the files are downloaded; the voice detector (Silero VAD) still has to be fetched before use',
+  },
+  'voice.status.preparingMagpie': {
+    'pt-BR': 'preparando a voz (baixando o motor e testando uma fala)…',
+    en: 'preparing the voice (fetching the engine and testing a sentence)…',
+  },
+  'voice.status.notPreparedMagpie': {
+    'pt-BR': 'os arquivos estão baixados; falta baixar o motor de voz e testar uma fala antes de usar',
+    en: 'the files are downloaded; the voice engine still has to be fetched and a sentence tested before use',
+  },
+  'voice.status.preparingOmnivoice': {
+    'pt-BR': 'verificando o motor e as vozes de referência…',
+    en: 'checking the engine and the reference voices…',
+  },
+  'voice.status.notPreparedOmnivoice': {
+    'pt-BR': 'os arquivos estão baixados; falta o motor do OmniVoice (teste) e os clipes de referência das vozes',
+    en: 'the files are downloaded; the OmniVoice (test) engine and the voice reference clips are still missing',
   },
   'voice.status.partial': {
     'pt-BR': 'download incompleto ({{received}} de {{total}} bytes)',

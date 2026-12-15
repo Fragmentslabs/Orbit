@@ -112,6 +112,7 @@ import { RunningElsewhere } from "@/src/components/peers/running-elsewhere"
 import { EMPTY_LIST, isRemoteRunning, startPeersMirror, usePeersStore } from "@/src/stores/peers-store"
 import { forkRemoteSession, remoteIdOf, useRemoteRequest, useRemoteSessionActions } from "@/src/hooks/use-remote-session-actions"
 import { Truncate } from "@/components/ui/truncated-text"
+import { orderedIds, rangeBetween } from "@/src/lib/range-selection"
 
 type MenuItem = { icon: React.ReactNode; label: string; onSelect: () => void; separator?: boolean; destructive?: boolean }
 
@@ -122,6 +123,11 @@ interface SelectionContextValue {
   selectedIds: Set<string>
   selectedFolderIds: Set<string>
   toggle: (id: string) => void
+  /**
+   * Shift+click: selects every chat from the last one marked to `id`, in the order the rows are
+   * shown. `fallbackAnchor` (the open chat) stands in when nothing was marked yet.
+   */
+  selectRange: (id: string, fallbackAnchor?: string | null) => void
   /** `chatIds`: the chats of a folder the local store does not know (a folder of another desktop). */
   toggleFolder: (id: string, chatIds?: string[]) => void
   enterSelectionMode: (initialId?: string, initialFolderId?: string, chatIds?: string[]) => void
@@ -133,6 +139,7 @@ const SelectionContext = createContext<SelectionContextValue>({
   selectedIds: new Set<string>(),
   selectedFolderIds: new Set<string>(),
   toggle: () => {},
+  selectRange: () => {},
   toggleFolder: () => {},
   enterSelectionMode: () => {},
   exitSelectionMode: () => {},
@@ -145,13 +152,29 @@ function SelectionProvider({ children }: { children: React.ReactNode }) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [selectedFolderIds, setSelectedFolderIds] = useState<Set<string>>(new Set())
 
+  // The row the last plain click marked: where a Shift+click starts its range.
+  const anchorRef = useRef<string | null>(null)
+
   const toggle = useCallback((id: string) => {
+    anchorRef.current = id
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
+  }, [])
+
+  const selectRange = useCallback((id: string, fallbackAnchor?: string | null) => {
+    // The order is the one on screen: the rows carry their id, and a collapsed folder has none.
+    const order = orderedIds(
+      Array.from(document.querySelectorAll<HTMLElement>("[data-session-row]"), (row) => row.dataset.sessionRow),
+    )
+    const range = rangeBetween(order, anchorRef.current ?? fallbackAnchor, id)
+    if (range.length === 0) return
+    if (anchorRef.current === null) anchorRef.current = fallbackAnchor && order.includes(fallbackAnchor) ? fallbackAnchor : id
+    setSelectionMode(true)
+    setSelectedIds((prev) => new Set([...prev, ...range]))
   }, [])
 
   const toggleFolder = useCallback((id: string, override?: string[]) => {
@@ -180,6 +203,7 @@ function SelectionProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const enterSelectionMode = useCallback((initialId?: string, initialFolderId?: string, override?: string[]) => {
+    anchorRef.current = initialId ?? null
     setSelectionMode(true)
     if (initialFolderId && override) {
       setSelectedIds(new Set(override))
@@ -202,12 +226,14 @@ function SelectionProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const exitSelectionMode = useCallback(() => {
+    anchorRef.current = null
     setSelectionMode(false)
     setSelectedIds(new Set())
     setSelectedFolderIds(new Set())
   }, [])
 
   const clearSelection = useCallback(() => {
+    anchorRef.current = null
     setSelectedIds(new Set())
     setSelectedFolderIds(new Set())
   }, [])
@@ -226,6 +252,7 @@ function SelectionProvider({ children }: { children: React.ReactNode }) {
         selectedIds,
         selectedFolderIds,
         toggle,
+        selectRange,
         toggleFolder,
         enterSelectionMode,
         exitSelectionMode,
@@ -1014,7 +1041,7 @@ function SessionRow({ session, button: ButtonComponent, buttonClassName, actionB
   const toggleArchive = useSessionStore((s) => s.toggleArchive)
   const renameSession = useSessionStore((s) => s.renameSession)
   const forkSession = useSessionStore((s) => s.forkSession)
-  const { selectionMode, selectedIds, toggle, enterSelectionMode } = useSelection()
+  const { selectionMode, selectedIds, toggle, selectRange, enterSelectionMode } = useSelection()
 
   const isSelected = selectedIds.has(session.id)
 
@@ -1079,7 +1106,13 @@ function SessionRow({ session, button: ButtonComponent, buttonClassName, actionB
     { icon: <Trash2 className="size-4" />, label: t("sidebar.session.delete"), onSelect: () => setConfirmDelete(true), destructive: true },
   ]
 
-  const handleClick = () => {
+  const handleClick = (e?: React.MouseEvent) => {
+    // Shift+click marks the whole stretch from the last marked chat, with or without selection mode.
+    if (e?.shiftKey) {
+      e.preventDefault()
+      selectRange(session.id, activeId)
+      return
+    }
     if (selectionMode) {
       toggle(session.id)
     } else {
@@ -1108,7 +1141,15 @@ function SessionRow({ session, button: ButtonComponent, buttonClassName, actionB
   return (
     // Dragging: the row disappears, but the space stays — the one that follows the cursor is the
     // ghost of the DragOverlay (session-drag.tsx).
-    <div ref={setNodeRef} className={cn("group/menu-row relative min-w-0 transition-opacity duration-150", isDragging && "opacity-0")}>
+    <div
+      ref={setNodeRef}
+      data-session-row={session.id}
+      // Shift+click must not start a text selection across the rows.
+      onMouseDown={(e) => {
+        if (e.shiftKey) e.preventDefault()
+      }}
+      className={cn("group/menu-row relative min-w-0 transition-opacity duration-150", isDragging && "opacity-0")}
+    >
       <ButtonComponent
         isActive={activeId === session.id}
         onClick={handleClick}
@@ -1128,7 +1169,8 @@ function SessionRow({ session, button: ButtonComponent, buttonClassName, actionB
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
-                    toggle(session.id)
+                    if (e.shiftKey) selectRange(session.id, activeId)
+                    else toggle(session.id)
                   }}
                   className="flex size-4 shrink-0 items-center justify-center rounded border border-sidebar-border hover:bg-sidebar-accent transition-colors"
                 >
@@ -1557,7 +1599,7 @@ function ChatHistory() {
       sessions
         // A fragment's own chat belongs to the fragment (its conversation card); it only shows
         // here as a subchat of the chat it was born in.
-        .filter((s) => s.mode === mode && !s.routineId && !isEmbeddedArtifactChat(s))
+        .filter((s) => s.mode === mode && !s.routineId && !s.overlay && !isEmbeddedArtifactChat(s))
         .sort((a, b) => (activity.get(b.id) ?? b.updatedAt) - (activity.get(a.id) ?? a.updatedAt)),
     [sessions, mode, activity],
   )
@@ -2356,7 +2398,7 @@ function RemoteChatHistory({ peerId }: { peerId: string }) {
   const modeSessions = useMemo(
     () =>
       sessions
-        .filter((s) => s.mode === mode && !s.routineId && !isEmbeddedArtifactChat(s))
+        .filter((s) => s.mode === mode && !s.routineId && !s.overlay && !isEmbeddedArtifactChat(s))
         .sort((a, b) => (activity.get(b.id) ?? b.updatedAt) - (activity.get(a.id) ?? a.updatedAt)),
     [sessions, mode, activity],
   )

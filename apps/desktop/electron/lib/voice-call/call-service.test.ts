@@ -24,6 +24,7 @@ function setup(running = false) {
   const sessions: FakeSession[] = []
   const turns: unknown[] = []
   const logs: string[] = []
+  const warmed: string[] = []
   let chatListener: (event: ChatEvent) => void = () => {}
   const service = new CallService({
     compose: async (input) => { turns.push(input.turn); const s = new FakeSession(); sessions.push(s); return s },
@@ -32,6 +33,7 @@ function setup(running = false) {
     subscribeChat: (l) => { chatListener = l; return () => {} },
     now: () => 0,
     log: (m) => logs.push(m),
+    warmSpeech: () => warmed.push('warm'),
   })
   const makeHost = (id: number) => {
     const sent: Array<{ channel: string; payload: unknown }> = []
@@ -39,10 +41,24 @@ function setup(running = false) {
     const host: CallHost = { id, send: (channel, payload) => sent.push({ channel, payload }), onGone: (l) => { gone = l; return () => {} } }
     return { host, sent, close: () => gone() }
   }
-  return { service, sessions, turns, logs, makeHost, chat: (e: ChatEvent) => chatListener(e) }
+  return { service, sessions, turns, logs, warmed, makeHost, chat: (e: ChatEvent) => chatListener(e) }
 }
 
 describe('CallService', () => {
+  it('warms the speech engine when the call starts thinking, not while it listens', async () => {
+    const t = setup()
+    await t.service.start(t.makeHost(1).host, { sessionId: 's' })
+    const emit = (phase: 'listening' | 'hearing' | 'thinking' | 'speaking') =>
+      t.sessions[0].listener({ type: 'phase-changed', phase, previous: 'listening' } as never)
+    emit('listening')
+    emit('hearing')
+    expect(t.warmed).toEqual([])
+    emit('thinking')
+    expect(t.warmed).toEqual(['warm'])
+    emit('speaking')
+    expect(t.warmed).toEqual(['warm'])
+  })
+
   it('allows one call at a time', async () => {
     const t = setup()
     const a = t.makeHost(1)

@@ -6,7 +6,10 @@ import type {
 } from "@shared/voice"
 import { TTS_MODEL_ID, VOICE_MODELS } from "./manifest"
 import { isDownloading, isModelDownloaded, progressOf, receivedBytes } from "./download"
+import { MAGPIE_MODEL_ID, OMNIVOICE_MODEL_ID } from "@shared/voice"
 import { parakeetPreparePhase } from "./models-store"
+import { magpiePrepared, magpiePreparePhase } from "./magpie"
+import { omnivoicePrepared, omnivoicePreparePhase } from "./omnivoice"
 import { modelTtsStatus } from "./model-tts"
 import { sttEngineStatus, sttModelInstalled } from "./stt"
 import { enginePresent } from "./tts"
@@ -37,8 +40,16 @@ export async function voiceModelStatus(model: VoiceModelInfo): Promise<VoiceMode
   const downloaded = await isModelDownloaded(model.id)
   const prepare = model.prepare === true
   // Only Parakeet has a preparation step; for the others `installed` = `downloaded`.
-  const preparing = prepare ? parakeetPreparePhase() : { phase: "idle" as const, error: null }
-  const installed = downloaded && (!prepare || sttModelInstalled(model.id))
+  const isMagpie = model.id === MAGPIE_MODEL_ID
+  const isOmnivoice = model.id === OMNIVOICE_MODEL_ID
+  const preparing = !prepare
+    ? { phase: "idle" as const, error: null }
+    : isMagpie
+      ? magpiePreparePhase()
+      : isOmnivoice
+        ? omnivoicePreparePhase()
+        : parakeetPreparePhase()
+  const installed = downloaded && (!prepare || (isMagpie ? magpiePrepared() : isOmnivoice ? omnivoicePrepared() : sttModelInstalled(model.id)))
 
   let state: VoiceModelState
   let reason: string | undefined
@@ -51,15 +62,15 @@ export async function voiceModelStatus(model: VoiceModelInfo): Promise<VoiceMode
     reason = await t("voice.status.downloading")
   } else if (prepare && downloaded && preparing.phase === "preparing") {
     state = "preparing"
-    reason = await t("voice.status.preparing")
+    reason = await t(isMagpie ? "voice.status.preparingMagpie" : isOmnivoice ? "voice.status.preparingOmnivoice" : "voice.status.preparing")
   } else if (prepare && downloaded && preparing.phase === "error") {
     state = "error"
     error = preparing.error ?? (await t("voice.status.prepareFailed"))
     reason = error
   } else if (downloaded) {
-    // Only Parakeet gets here: downloaded and not yet prepared.
+    // Only the models with a preparation step (Parakeet, Magpie) get here: downloaded, not prepared.
     state = "downloaded"
-    reason = prepare ? await t("voice.status.notPrepared") : undefined
+    reason = prepare ? await t(isMagpie ? "voice.status.notPreparedMagpie" : isOmnivoice ? "voice.status.notPreparedOmnivoice" : "voice.status.notPrepared") : undefined
   } else {
     const failure = progressOf(model.id)?.error
     if (failure) {
@@ -88,6 +99,10 @@ export async function voiceStatusSnapshot(): Promise<VoiceStatusSnapshot> {
     engines: await sttEngineStatus(),
     // Usable NOW = Supertonic model present and valid AND the engine in the build.
     ttsReady: tts?.installed === true && enginePresent(),
+    // The optional Magpie voice: files + runtime + one real synthesis already done on this machine.
+    magpieReady: models[MAGPIE_MODEL_ID]?.installed === true,
+    // TEMPORARY: the OmniVoice test voice (files + runtime + reference clips).
+    omnivoiceReady: models[OMNIVOICE_MODEL_ID]?.installed === true,
     // The "Voice model" priority does not depend on the local disk: what answers whether
     // the provider route exists is the provider's own snapshot. Without it, the
     // pipeline uses the local engine and the UI explains why (see the voice screen).

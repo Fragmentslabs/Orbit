@@ -1591,6 +1591,27 @@
     "retrying": "Reconectando...",
     "failed": "Falha na conexão: {{error}}"
   },
+  "background": {
+    "running_one": "{{count}} tarefa em segundo plano",
+    "running_other": "{{count}} tarefas em segundo plano",
+    "state": {
+      "running": "Rodando",
+      "done": "Concluída",
+      "failed": "Falhou",
+      "cancelled": "Cancelada",
+      "interrupted": "Interrompida quando o app fechou"
+    },
+    "kind": {
+      "shell": "Comando",
+      "tool": "Ferramenta",
+      "adopted": "Ferramenta"
+    },
+    "title": "Tarefas em segundo plano",
+    "cancel": "Cancelar tarefa",
+    "dismiss": "Dispensar",
+    "resultNotice": "Tarefa em segundo plano concluída",
+    "noResult": "Sem resposta em texto."
+  },
   "taskProgress": {
     "rejoin": "Juntar de novo",
     "title": "Tarefas",
@@ -4697,6 +4718,13 @@
         "langHint": "Automático fala no idioma de cada resposta. Escolher um idioma força esse sotaque em tudo.",
         "speedTitle": "Velocidade",
         "speedHint": "Ritmo da leitura.",
+        "voiceHintMagpie": "Voz do Magpie. Sofia e Jason foram as mais bem avaliadas nos testes; não há clonagem de voz.",
+        "speedHintMagpie": "O Magpie acelera ou desacelera esticando o áudio sem mudar o tom; acima de 1,5x pode soar artificial.",
+        "voiceHintOmnivoice": "Voz de teste do OmniVoice: duas vozes fixas clonadas de clipes curtos de referência (licença não comercial, só para testes internos).",
+        "omnivoiceVoice": {
+          "female": "Feminina (clonada)",
+          "male": "Masculina (clonada)"
+        },
         "ready": "A voz de leitura está pronta.",
         "downloadedNotReady": "O modelo de leitura está no disco, mas o motor de fala não está disponível nesta versão.",
         "notReady": "Nenhum modelo de leitura baixado ainda — veja os modelos abaixo."
@@ -4976,11 +5004,13 @@
       "stop": "Parar",
       "stopTitle": "Parar o controle do computador ({{shortcut}})"
     },
+    "card": {
+      "title": "Uso do computador",
+      "dismiss": "Fechar",
+      "strip": "Capturas da tela",
+      "shotN": "Captura {{n}}"
+    },
     "thumb": {
-      "openTitle": "Ver a tela do {{app}}",
-      "live": "ao vivo",
-      "pin": "Fixar acima da mensagem",
-      "unpin": "Desafixar",
       "focus": "Trazer {{app}} à frente",
       "noShot": "Ainda sem imagem — a próxima observação traz.",
       "last": "Último: {{action}}",

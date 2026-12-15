@@ -48,6 +48,8 @@ function getService(): CallService {
     subscribeChat: subscribeChatEvents,
     now: () => Date.now(),
     log: (message) => console.log(message),
+    // Imported on use, like the synthesis source: loading the call does not pull the voice module in.
+    warmSpeech: () => void import('../voice').then((voice) => voice.warmSpeech()).catch(() => {}),
   })
   return service
 }

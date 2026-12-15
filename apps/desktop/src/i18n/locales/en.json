@@ -1591,6 +1591,27 @@
     "retrying": "Reconnecting...",
     "failed": "Connection failed: {{error}}"
   },
+  "background": {
+    "running_one": "{{count}} task in the background",
+    "running_other": "{{count}} tasks in the background",
+    "state": {
+      "running": "Running",
+      "done": "Finished",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "interrupted": "Interrupted when the app closed"
+    },
+    "kind": {
+      "shell": "Command",
+      "tool": "Tool",
+      "adopted": "Tool"
+    },
+    "title": "Background tasks",
+    "cancel": "Cancel task",
+    "dismiss": "Dismiss",
+    "resultNotice": "Background task finished",
+    "noResult": "No text answer."
+  },
   "taskProgress": {
     "rejoin": "Merge again",
     "title": "Tasks",
@@ -4671,6 +4692,13 @@
         "langHint": "Automatic speaks in the language of each answer. Picking a language forces that accent on everything.",
         "speedTitle": "Speed",
         "speedHint": "Reading pace.",
+        "voiceHintMagpie": "Magpie speaker. Sofia and Jason were the best liked in tests; there is no voice cloning.",
+        "speedHintMagpie": "Magpie speeds up or slows down by stretching the audio without changing the pitch; above 1.5x it can sound artificial.",
+        "voiceHintOmnivoice": "OmniVoice test voice: two fixed voices cloned from short reference clips (non-commercial licence, for internal testing only).",
+        "omnivoiceVoice": {
+          "female": "Female (cloned)",
+          "male": "Male (cloned)"
+        },
         "ready": "The reading voice is ready.",
         "downloadedNotReady": "The reading model is on disk, but the speech engine is not available in this build.",
         "notReady": "No reading model is downloaded yet — see the models below."
@@ -4950,11 +4978,13 @@
       "stop": "Stop",
       "stopTitle": "Stop controlling the computer ({{shortcut}})"
     },
+    "card": {
+      "title": "Computer use",
+      "dismiss": "Dismiss",
+      "strip": "Screen captures",
+      "shotN": "Capture {{n}}"
+    },
     "thumb": {
-      "openTitle": "See the {{app}} screen",
-      "live": "live",
-      "pin": "Pin above the message box",
-      "unpin": "Unpin",
       "focus": "Bring {{app}} to the front",
       "noShot": "No image yet — the next observation brings it.",
       "last": "Last: {{action}}",

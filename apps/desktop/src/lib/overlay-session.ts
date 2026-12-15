@@ -16,3 +16,27 @@ export function overlayThreadIsFresh(updatedAt: number, now: number, ttlMs: numb
   // A clock that went back is not a reason to drop the thread; a pause longer than the TTL is.
   return now - updatedAt <= ttlMs
 }
+
+/**
+ * Overlay conversations to delete when a new thread starts: every stale one (past the TTL) except
+ * what the person kept (pinned) or what is still working. The one being continued is never listed.
+ */
+export function planOverlayCleanup(
+  sessions: ReadonlyArray<{ id: string; overlay?: true; pinned: boolean; updatedAt: number; parentId?: string }>,
+  now: number,
+  running: ReadonlySet<string>,
+  keepId?: string,
+  ttlMs: number = OVERLAY_THREAD_TTL_MS,
+): string[] {
+  return sessions
+    .filter(
+      (s) =>
+        s.overlay === true &&
+        !s.parentId &&
+        s.id !== keepId &&
+        !s.pinned &&
+        !running.has(s.id) &&
+        !overlayThreadIsFresh(s.updatedAt, now, ttlMs),
+    )
+    .map((s) => s.id)
+}

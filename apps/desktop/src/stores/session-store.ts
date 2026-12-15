@@ -33,6 +33,7 @@ import {
 import { chatApi, companionApi, docsApi, mediaApi, sessionApi, storage } from "@/src/lib/ipc"
 import { MEDIA_SCHEME } from "@shared/media"
 import { visibleMessageText } from "@/src/lib/message-utils"
+import { useBackgroundStore } from "@/src/stores/background-store"
 import { brainEnabledFor, useBrainPrefs } from "@/src/stores/brain-prefs"
 import { simpleModeFor, useSimplePrefs } from "@/src/stores/simple-prefs"
 import { modeActiveFor, useModeOverrides } from "@/src/stores/mode-overrides"
@@ -1898,6 +1899,10 @@ case "message": {
       // The agent named the chat: mirrors the new title into the side panel's chat
       // tabs that point to that session.
       if (!passiveMirror) usePanelStore.getState().renameChatTabs(sessionId, event.title)
+      break
+
+    case "background":
+      useBackgroundStore.getState().apply(sessionId, event.tasks)
       break
 
     case "orchestration:plan":
