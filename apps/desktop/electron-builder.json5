@@ -15,7 +15,12 @@
     "**/node_modules/onnxruntime-node/**",
     // Dictation engine (Parakeet): the N-API addon of sherpa-onnx comes in a package
     // per platform (sherpa-onnx-darwin-arm64 etc.), with .node and dylibs.
-    "**/node_modules/sherpa-onnx-*/**"
+    "**/node_modules/sherpa-onnx-*/**",
+    // Dictation engine (Cohere Transcribe): transcribe-cpp loads its prebuilt libraries
+    // (@transcribe-cpp/<platform>) through koffi's native addon — none of it loads from the asar.
+    "**/node_modules/transcribe-cpp/**",
+    "**/node_modules/@transcribe-cpp/**",
+    "**/node_modules/koffi/**"
   ],
   "productName": "Orbit",
   // Fails the build (before signing) when the packaged main process imports a chunk the
@@ -50,7 +55,11 @@
     // Dictation (Parakeet). Without these the `voice:status` reports the engine as
     // unavailable and the microphone can only send to the Preferences.
     "node_modules/sherpa-onnx-node/**/*",
-    "node_modules/sherpa-onnx-*/**/*"
+    "node_modules/sherpa-onnx-*/**/*",
+    // Dictation (Cohere Transcribe 2.0 nano).
+    "node_modules/transcribe-cpp/**/*",
+    "node_modules/@transcribe-cpp/**/*",
+    "node_modules/koffi/**/*"
   ],
   "extraResources": [
     {
