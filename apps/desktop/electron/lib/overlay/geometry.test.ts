@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { movedAnchor, placeWindow, validAnchor } from './geometry'
+import { anchorAfterDrag, movedAnchor, placeWindow, settleAnchor, validAnchor } from './geometry'
 
 const area = { x: 0, y: 25, width: 1440, height: 875 }
 const base = { area, marginSide: 8, preset: 'center' as const }
@@ -11,10 +11,10 @@ describe('placeWindow', () => {
     expect(placeWindow({ ...base, preset: 'right', width: 660, height: 100, anchor: null }).x).toBe(1440 - 660 - 8)
   })
 
-  it('lines the collapsed bar up with the left edge of the expanded card', () => {
-    const expanded = placeWindow({ ...base, width: 660, height: 74, anchor: null })
-    const bar = placeWindow({ ...base, width: 64, height: 64, anchor: null, presetWidth: 660 })
-    expect(bar.x).toBe(expanded.x)
+  it('folds the bar into the same corner as the card (left, center, right)', () => {
+    expect(placeWindow({ ...base, preset: 'left', width: 64, height: 64, anchor: null }).x).toBe(8)
+    expect(placeWindow({ ...base, preset: 'right', width: 64, height: 64, anchor: null }).x).toBe(1440 - 64 - 8)
+    expect(placeWindow({ ...base, width: 64, height: 64, anchor: null }).x).toBe((1440 - 64) / 2)
   })
 
   it('keeps the bottom edge anchored while the height changes', () => {
@@ -41,5 +41,32 @@ describe('movedAnchor / validAnchor', () => {
     expect(validAnchor({ x: 5000, bottom: 500 }, [area])).toBeNull()
     expect(validAnchor({ x: 'a', bottom: 1 }, [area])).toBeNull()
     expect(validAnchor(null, [area])).toBeNull()
+  })
+})
+
+describe('anchorAfterDrag', () => {
+  it('keeps the bar where it was dropped when it was already collapsed', () => {
+    expect(anchorAfterDrag({ x: 300, y: 800, width: 64, height: 64 }, area, 64)).toEqual({ x: 300, bottom: 864 })
+  })
+
+  it('folds a card dragged to the right corner to the right edge, not the middle', () => {
+    // Card dragged to the right edge: x = 1440 - 660 is where clamping leaves it.
+    expect(anchorAfterDrag({ x: 780, y: 500, width: 660, height: 100 }, area, 64)).toEqual({ x: 1440 - 64, bottom: 600 })
+  })
+
+  it('folds a card dragged to the left half to its left edge', () => {
+    expect(anchorAfterDrag({ x: 40, y: 500, width: 660, height: 100 }, area, 64)).toEqual({ x: 40, bottom: 600 })
+  })
+})
+
+describe('settleAnchor', () => {
+  it('migrates an old anchor saved from a right-edge card to the right corner', () => {
+    expect(settleAnchor({ x: 780, bottom: 900 }, [area], 660, 64)).toEqual({ x: 1440 - 64, bottom: 900 })
+  })
+
+  it('leaves a left or middle anchor untouched', () => {
+    expect(settleAnchor({ x: 100, bottom: 900 }, [area], 660, 64)).toEqual({ x: 100, bottom: 900 })
+    expect(settleAnchor({ x: 1440 - 64, bottom: 900 }, [area], 660, 64)).toEqual({ x: 1440 - 64, bottom: 900 })
+    expect(settleAnchor(null, [area], 660, 64)).toBeNull()
   })
 })

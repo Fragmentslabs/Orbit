@@ -41,7 +41,20 @@ export function OverlayPanel() {
   }, [routerDownload])
 
   useEffect(() => {
-    void overlayApi.status().then(setStatus)
+    let live = true
+    const refresh = () => {
+      void overlayApi.status().then((next) => {
+        if (live) setStatus(next)
+      })
+    }
+    refresh()
+    // The shortcut may belong to another Orbit instance (or come back to this one): the
+    // notice follows it while the screen is open.
+    const timer = overlay.enabled ? setInterval(refresh, 4000) : null
+    return () => {
+      live = false
+      if (timer) clearInterval(timer)
+    }
   }, [overlay.enabled])
 
   const set = (patch: Partial<OverlaySettings>) => update({ overlay: { ...overlay, ...patch } })
@@ -109,7 +122,13 @@ export function OverlayPanel() {
 
   return (
     <SettingsPage>
-      {status && !status.ok && overlay.enabled && <SettingNotice tone="warning">{t("overlaySettings.shortcutConflict")}</SettingNotice>}
+      {status && !status.ok && overlay.enabled && (
+        <SettingNotice tone="warning">
+          {status.error === "otherInstance"
+            ? t("overlaySettings.shortcutOtherInstance")
+            : t("overlaySettings.shortcutConflict")}
+        </SettingNotice>
+      )}
 
       <SettingsSection title={t("settings.sections.shortcut")}>
       <SettingRow

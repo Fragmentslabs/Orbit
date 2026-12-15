@@ -1,7 +1,7 @@
 import type React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AudioLines, Check, Copy, HeadphoneOff, Headphones, Keyboard, ShieldAlert, X } from "lucide-react"
+import { AudioLines, Check, Copy, HeadphoneOff, Headphones, Keyboard, ShieldAlert, Volume2, VolumeX, X } from "lucide-react"
 import { OVERLAY_DEFAULTS, type OverlayContext, type OverlaySettings } from "@shared/overlay"
 import { ImageGroupView } from "@/src/components/ai/image"
 import { MessageResponse } from "@/src/components/ai/message"
@@ -69,9 +69,9 @@ export function OverlayApp() {
   const [routerLine, setRouterLine] = useState<{ text: string; ok: boolean } | null>(null)
   /** Focus was in an editable text field of the app behind the panel when it opened. */
   const [inTextInput, setInTextInput] = useState(false)
-  /** Pointer over the panel / window focused: either keeps the collapsed bar open. */
+  /** Pointer over the panel / field being edited: either holds the open card instead of the bar. */
   const [pointerInside, setPointerInside] = useState(false)
-  const [windowFocused, setWindowFocused] = useState(true)
+  const [inputFocused, setInputFocused] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
@@ -198,13 +198,18 @@ export function OverlayApp() {
         visionModel: vision ?? undefined,
         // Realtime calls run in the main process: this tells them to ask the local router first.
         router: look.router || undefined,
+        // Same for pure arithmetic: a spoken sum is answered locally, without the model.
+        quickMath: look.quick.math || undefined,
       }
     },
-    [sessionId, model, look.vision, look.modes, look.permission, look.router],
+    [sessionId, model, look.vision, look.modes, look.permission, look.router, look.quick.math],
   )
   const turnConfigRef = useRef(turnConfig)
   turnConfigRef.current = turnConfig
   const callTurn = useCallback(() => turnConfigRef.current(true), [])
+
+  /** Line spoken locally in the classic call (the realtime call gets its line from main). */
+  const speakLocalRef = useRef<(text: string) => void>(() => {})
 
   const submit = useCallback(
     (raw: string, spoken: boolean, isolated = false): boolean => {
@@ -227,6 +232,8 @@ export function OverlayApp() {
           setAskedAt(Date.now())
           setQuickAnswer(local)
           setText("")
+          // Spoken in a call: says the result and gives the turn back to listening.
+          if (spoken) speakLocalRef.current(t("overlay.mathSpoken", { result: local.formatted }))
           return true
         }
       }
@@ -252,7 +259,16 @@ export function OverlayApp() {
       // goes to the chat exactly as before.
       if (look.router && !isolated) {
         setText("")
-        void routeThroughRouter(body, toChat, (line) => setRouterLine(line), overlayApi)
+        void routeThroughRouter(
+          body,
+          toChat,
+          (line) => {
+            setRouterLine(line)
+            // A local command inside a call is spoken like an answer, then the call listens again.
+            if (spoken) speakLocalRef.current(line.text)
+          },
+          overlayApi,
+        )
         return true
       }
       toChat()
@@ -271,6 +287,7 @@ export function OverlayApp() {
   })
   const controlRef = useRef(control)
   controlRef.current = control
+  speakLocalRef.current = (text: string) => control.call.speakLocal(text)
   // Panel modes changed during the call: the next utterance carries them (see CALL_CHANNELS.turn).
   const callLive = control.call.active && control.call.engine === "realtime"
   useEffect(() => {
@@ -312,9 +329,10 @@ export function OverlayApp() {
       setQuickAnswer(null)
       setRouterLine(null)
       setInTextInput(false)
-      // Opening shows the full card; a call opens without taking the focus but is "active" soon after.
-      setWindowFocused(true)
-      setCollapsed(false)
+      setPointerInside(false)
+      setInputFocused(false)
+      // With the collapsed bar on, the bar is what opens; the card opens when there is something to show.
+      setCollapsed(next.settings.collapsible)
       // Opening clean: the answer from the previous use does not reappear on screen. The thread of the
       // conversation goes on in the history (the "and now translate this" still points
       // to what was said before), but the panel is born empty.
@@ -366,17 +384,10 @@ export function OverlayApp() {
     return () => cancelAnimationFrame(handle)
   }, [context])
 
-  // Focus leaving the window lets an idle panel fold into the bar.
+  // The field leaves the screen during a call: it no longer holds the card open.
   useEffect(() => {
-    const onFocus = () => setWindowFocused(true)
-    const onBlur = () => setWindowFocused(false)
-    window.addEventListener("focus", onFocus)
-    window.addEventListener("blur", onBlur)
-    return () => {
-      window.removeEventListener("focus", onFocus)
-      window.removeEventListener("blur", onBlur)
-    }
-  }, [])
+    if (control.call.active) setInputFocused(false)
+  }, [control.call.active])
 
   // Esc closes it in any mode; the panel is not a work window.
   useEffect(() => {
@@ -413,6 +424,8 @@ export function OverlayApp() {
         ? t(`overlay.chipPrompt.${id}`, { text: clampChipText(selectedText), interpolation: { escapeValue: false } })
         : t("overlay.chipPrompt.improveField")
       setQuickAnswer(null)
+      // A chip picked while the call is listening is answered in writing: the call steps aside.
+      if (controlRef.current.call.active) controlRef.current.call.hangUp()
       submitRef.current(body, false, true)
     },
     [selectedText, t],
@@ -458,22 +471,24 @@ export function OverlayApp() {
    * to show — the answer arriving, a warning or an error. The selection alone opens
    * nothing (it appears as the field placeholder and as context of the turn).
    */
-  const showChips = chips.length > 0 && !quickAnswer && !routerLine && !answer && !busy && !call.active
+  // While a call only listens, the chips are on offer just as in text mode: picking one ends the call.
+  const callQuiet = !call.active || call.phase === "listening"
+  const showChips = chips.length > 0 && !quickAnswer && !routerLine && !answer && !busy && callQuiet
   const showBody = Boolean(showChips || quickAnswer || routerLine || selectionMath || answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
-
-  /** Nothing to show or do: the panel may fold into the persona. */
-  const idle =
-    !busy && !answer && !sectioned && !quickAnswer && !routerLine && !errorText && !notice && !text && !showChips && !pickingModel && !call.active && asks.length === 0
-  const wantCollapsed = look.collapsible && idle && !pointerInside && !windowFocused
+  /** Something to read or answer: while it is on screen the card cannot fold back to the bar. */
+  const somethingToShow = Boolean(showBody || busy || asks.length > 0 || pickingModel || (call.active && call.phase !== "listening"))
+  const wantCollapsed = look.collapsible && !somethingToShow && !text && !pointerInside && !inputFocused
   useEffect(() => {
-    // Folds after a short grace (no flicker as the pointer crosses the edge); opens at once.
-    if (!wantCollapsed) {
+    // Off, or something to show: the card opens (or stays open). With nothing pending, it folds into
+    // the bar after a short grace (no flicker as the pointer crosses the edge).
+    if (!look.collapsible || somethingToShow) {
       setCollapsed(false)
       return
     }
+    if (!wantCollapsed) return
     const timer = setTimeout(() => setCollapsed(true), 700)
     return () => clearTimeout(timer)
-  }, [wantCollapsed])
+  }, [look.collapsible, somethingToShow, wantCollapsed])
   collapsedRef.current = collapsed
   // The window follows the shape (width and height), including when only the mode changes.
   useEffect(() => {
@@ -481,11 +496,22 @@ export function OverlayApp() {
   }, [collapsed, reportHeight])
 
   const drag = usePanelDrag()
+  // Clicking the bar (no drag) opens the card and puts the cursor in the field.
+  const barDrag = usePanelDrag(() => {
+    setCollapsed(false)
+    requestAnimationFrame(() => {
+      if (!controlRef.current.call.active) inputRef.current?.focus()
+    })
+  })
 
   return (
     <div
       className="flex h-full w-full items-end justify-start p-2"
-      onPointerEnter={() => setPointerInside(true)}
+      onPointerEnter={() => {
+        setPointerInside(true)
+        // Hovering the bar opens the card; with nothing typed or shown it folds back on leaving.
+        if (look.collapsible) setCollapsed(false)
+      }}
       onPointerLeave={() => setPointerInside(false)}
     >
       <div
@@ -497,7 +523,7 @@ export function OverlayApp() {
         style={{ backgroundColor: `color-mix(in oklab, var(--card) ${opacity}%, transparent)` }}
       >
         {collapsed ? (
-          <div {...drag} className="flex size-9 cursor-grab touch-none items-center justify-center" aria-label={t("overlay.bar")} title={t("overlay.bar")} role="button">
+          <div {...barDrag} className="flex size-9 cursor-grab touch-none items-center justify-center" aria-label={t("overlay.bar")} title={t("overlay.bar")} role="button">
             <Persona state={personaState} className="size-9" />
           </div>
         ) : (
@@ -566,6 +592,7 @@ export function OverlayApp() {
                 value={text}
                 onChange={setText}
                 onSubmit={(value) => submit(value, false)}
+                onFocusChange={setInputFocused}
                 placeholder={selection ? t("overlay.placeholderSelection") : t("overlay.placeholder")}
               />
             )}
@@ -761,6 +788,23 @@ export function OverlayApp() {
                       {copied ? t("overlay.copied") : t("overlay.copy")}
                     </button>
                   </div>
+                  {call.active && call.remainder && !busy && (
+                    // The voice read only part of the answer: the rest is marked here and can be heard on demand.
+                    <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-2.5 py-1.5">
+                      <VolumeX className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="min-w-0 flex-1 text-[11px] leading-tight text-muted-foreground">
+                        {t("overlay.restOnScreen")}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => call.speakRemainder()}
+                        className="flex shrink-0 items-center gap-1 rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-muted"
+                      >
+                        <Volume2 className="size-3" />
+                        {t("overlay.readRest")}
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -785,7 +829,7 @@ export function OverlayApp() {
  * deltas go to the main process, which clamps them to the work area and remembers where
  * the bar was dropped. A click without movement is left alone.
  */
-function usePanelDrag() {
+function usePanelDrag(onActivate?: () => void) {
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   return {
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
@@ -811,6 +855,7 @@ function usePanelDrag() {
       start.current = null
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
       if (origin?.moved) overlayApi.dragEnd()
+      else if (origin) onActivate?.()
     },
   }
 }
