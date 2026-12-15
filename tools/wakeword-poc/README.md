@@ -36,8 +36,15 @@ node --experimental-transform-types scripts/gen-audio.ts say 8
 for i in 0 1 2; do node --experimental-transform-types scripts/gen-audio.ts supertonic $i 3 & done; wait
 node --experimental-transform-types scripts/finalize.ts       # audio/manifest.json
 npm test                                                      # conformance suite
-scripts/ev.sh zhen-all 0.2 1.5                                # one detector configuration
-node --experimental-transform-types scripts/analyze.ts        # results/summary-all.md
+scripts/ev.sh giga-pt 0.3 1.0 --neg-conds clean,laptop       # one detector configuration (results/runs/, git-ignored)
+scripts/ev.sh giga-all 0.3 1.0 --gate energy                  # same behind the energy gate (or --gate silero)
+node --experimental-transform-types scripts/oww-extract.ts 0 3   # openWakeWord head: features (3 shards) ...
+.venv/bin/python -I python/train_head.py models/oww-train models/oww-head.json   # ... training ...
+node --experimental-transform-types scripts/eval-oww.ts trials   # ... evaluation on held-out voices (+ `neg`), then oww-threshold.ts
+node --experimental-transform-types scripts/bench.ts 90       # CPU/RSS benchmark -> results/bench.json
+node --experimental-transform-types scripts/compare.ts giga-pt_t0.3_b1 ...   # results/comparison.md
 ```
 
 Pinned: `sherpa-onnx-node` 1.13.8, `onnxruntime-node` 1.30.0, `sentencepiece` 0.2.0, `numpy` 2.0.2.
+
+`results/raw/final-runs.tar.gz` holds the raw per-trial JSON behind `results/comparison.md`.
