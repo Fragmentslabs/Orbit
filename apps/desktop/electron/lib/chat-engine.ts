@@ -2407,7 +2407,7 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
     const profileBlock = input.options.profile
       ? await profileTurnBlock(input.options.profile, input.sessionId).catch(() => '')
       : ''
-    const modelHistory = input.options.overlay ? recentOverlayHistory(history.slice(0, -1)) : history.slice(0, -1)
+    const modelHistory = input.options.isolated ? [] : input.options.overlay ? recentOverlayHistory(history.slice(0, -1)) : history.slice(0, -1)
     let autoContinues = 0
     const filterLeaks = input.options.overlay === true || input.options.voiceCall === true
     const rawTexts = new Map<string, string>()

@@ -4907,9 +4907,28 @@
     "copied": "Copied",
     "noModel": "Pick a model in Settings → Overlay.",
     "preparing": "Preparing the conversation…",
-    "callUnavailable": "Turn on speech and dictation in Settings → Voice to talk to Orbit."
+    "callUnavailable": "Turn on speech and dictation in Settings → Voice to talk to Orbit.",
+    "chips": { "label": "Suggestions", "translate": "Translate", "explain": "Explain", "improve": "Improve writing", "search": "Search", "summarize": "Summarize" },
+    "chipPrompt": {
+      "translate": "Translate this text into my language: {{text}}",
+      "explain": "Explain this briefly: {{text}}",
+      "improve": "Improve the writing of this text, keeping its meaning and language: {{text}}",
+      "search": "Search the web for: {{text}}",
+      "summarize": "Summarize this text briefly: {{text}}",
+      "improveField": "Improve the writing of the text in the field I am typing in (read it from the focused field)."
+    },
+    "bar": "Orbit bar — hover to open, drag to move",
+    "drag": "Drag to move",
+    "mathOf": "Calculated locally"
   },
   "overlaySettings": {
+    "collapsible": { "title": "Collapsed bar", "description": "Shrinks the panel to the persona alone when idle; it opens on hover or when there is something to show. Drag the persona to move it — the position is remembered." },
+    "quick": {
+      "title": "Instant answers",
+      "description": "Answered on this computer, with no model and no wait.",
+      "math": { "title": "Math", "description": "Shows the result of expressions like 2 + 3 or 15% of 200, selected or typed, without starting a chat." },
+      "chips": { "title": "Suggestion chips", "description": "Shows quick actions (translate, explain, improve writing…) that fit the selected text, and offers to improve writing when a text field is focused." }
+    },
     "permission": {
       "title": "Permissions",
       "hint": "How much the panel may do without asking. It is the panel's own level: it does not follow your chats.",

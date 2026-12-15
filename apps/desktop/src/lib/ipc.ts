@@ -162,7 +162,12 @@ export const overlayApi = {
   open: (call?: boolean) => window.ipcRenderer.invoke("overlay:open", call),
   close: () => window.ipcRenderer.invoke("overlay:close"),
   /** Content height; the window keeps the bottom edge anchored. */
-  resize: (height: number) => window.ipcRenderer.invoke("overlay:resize", height),
+  resize: (height: number, collapsed = false) => window.ipcRenderer.invoke("overlay:resize", height, collapsed),
+  /** Drag of the bar: deltas in screen pixels from where the drag began. */
+  dragStart: () => window.ipcRenderer.send("overlay:dragStart"),
+  dragMove: (dx: number, dy: number) => window.ipcRenderer.send("overlay:dragMove", dx, dy),
+  dragEnd: () => window.ipcRenderer.send("overlay:dragEnd"),
+  resetPosition: () => window.ipcRenderer.invoke("overlay:resetPosition") as Promise<void>,
   status: () =>
     window.ipcRenderer.invoke("overlay:status") as Promise<{ shortcut: string; ok: boolean; error?: string }>,
   settings: () => window.ipcRenderer.invoke("overlay:settings") as Promise<OverlaySettings>,

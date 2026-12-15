@@ -1297,6 +1297,11 @@ export interface SendMessageOptions {
    * in text mode sends `overlay` without `voiceCall`.
    */
   overlay?: boolean
+  /**
+   * The turn is self-contained (an overlay suggestion chip): the model gets ONLY this
+   * message, not the conversation so far.
+   */
+  isolated?: boolean
   /** Reasoning/thinking configuration of the model when supported */
   reasoning?: ReasoningConfig
   /** Subagents mode: exposes the subagent tool (ephemeral workers in the background) */
