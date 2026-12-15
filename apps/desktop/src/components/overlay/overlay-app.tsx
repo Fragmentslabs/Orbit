@@ -16,7 +16,7 @@ import { CallCaption, useVoiceCallControl } from "@/src/components/voice-call"
 import { voiceCallApi } from "@/src/lib/voice-call-ipc"
 import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { assistantView } from "@/src/lib/overlay-answer"
-import { overlayThreadIsFresh } from "@/src/lib/overlay-session"
+import { overlayThreadIsFresh, planOverlayCleanup } from "@/src/lib/overlay-session"
 import { chatApi, overlayApi } from "@/src/lib/ipc"
 import { sessionReasoningFor } from "@/src/stores/session-reasoning"
 import { readVisionModel, useProviderStore } from "@/src/stores/provider-store"
@@ -111,9 +111,18 @@ export function OverlayApp() {
     const created = await state.createSession("chat", {
       title: `${t("overlay.sessionTitle")} · ${new Date().toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`,
       setActive: false,
+      overlay: true,
     })
     await state.ensureMessages(created.id)
     localStorage.setItem(SESSION_KEY, created.id)
+    // The new thread replaces the stale ones: they do not pile up in the sidebar.
+    try {
+      const running = new Set(await chatApi.running().catch(() => [] as string[]))
+      const stale = planOverlayCleanup(useSessionStore.getState().sessions, Date.now(), running, created.id)
+      if (stale.length > 0) await useSessionStore.getState().deleteSessions(stale)
+    } catch (err) {
+      console.error("[overlay] cleanup failed:", err)
+    }
     return created.id
   }, [t])
   const ensureSessionRef = useRef(ensureSession)

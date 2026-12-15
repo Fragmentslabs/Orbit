@@ -185,6 +185,11 @@ export interface SessionInfo {
    * for; absent while the artifact does not exist yet (the first chat of a new fragment).
    */
   artifact?: { kind: SpecialistProfile; id?: string }
+  /**
+   * A conversation of the overlay panel (⇧⌘Space). It goes on only while fresh; once a newer one
+   * starts, the stale ones are deleted (unless pinned or still running). See `planOverlayCleanup`.
+   */
+  overlay?: true
   /** Active revert (code mode) — cleared when undoing or sending a new message */
   revert?: SessionRevert
   createdAt: number

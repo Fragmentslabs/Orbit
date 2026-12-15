@@ -1576,7 +1576,7 @@ function ChatHistory() {
       sessions
         // A fragment's own chat belongs to the fragment (its conversation card); it only shows
         // here as a subchat of the chat it was born in.
-        .filter((s) => s.mode === mode && !s.routineId && !isEmbeddedArtifactChat(s))
+        .filter((s) => s.mode === mode && !s.routineId && !s.overlay && !isEmbeddedArtifactChat(s))
         .sort((a, b) => (activity.get(b.id) ?? b.updatedAt) - (activity.get(a.id) ?? a.updatedAt)),
     [sessions, mode, activity],
   )
@@ -2375,7 +2375,7 @@ function RemoteChatHistory({ peerId }: { peerId: string }) {
   const modeSessions = useMemo(
     () =>
       sessions
-        .filter((s) => s.mode === mode && !s.routineId && !isEmbeddedArtifactChat(s))
+        .filter((s) => s.mode === mode && !s.routineId && !s.overlay && !isEmbeddedArtifactChat(s))
         .sort((a, b) => (activity.get(b.id) ?? b.updatedAt) - (activity.get(a.id) ?? a.updatedAt)),
     [sessions, mode, activity],
   )
