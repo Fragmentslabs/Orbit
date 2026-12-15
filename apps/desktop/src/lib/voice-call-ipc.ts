@@ -28,6 +28,8 @@ export const voiceCallApi = {
   updateTurn: (turn: CallTurnConfig) => window.ipcRenderer.send(CALL_CHANNELS.turn, turn),
   hangUp: () => window.ipcRenderer.invoke(CALL_CHANNELS.hangup) as Promise<unknown>,
   interrupt: () => window.ipcRenderer.send(CALL_CHANNELS.interrupt),
+  /** Reads aloud text already on screen (the rest of a cut answer); ignored when no call is running. */
+  speak: (text: string) => window.ipcRenderer.send(CALL_CHANNELS.speak, text),
   sendAudio: (frame: ArrayBuffer) => window.ipcRenderer.send(CALL_CHANNELS.audio, frame),
   sendPlayback: (ack: PlaybackAck) => window.ipcRenderer.send(CALL_CHANNELS.playback, ack),
   onAudioOut: (l: Listener<AudioOutMessage>) => subscribe(CALL_CHANNELS.audioOut, l),

@@ -30,9 +30,18 @@ export function describeToolResult(result: unknown): string {
   }
 }
 
-/** A tool that says "Error: …" in its result failed, even though it did not throw. */
-function looksFailed(result: unknown): boolean {
-  return typeof result === 'string' && /^\s*error\b/i.test(result)
+/**
+ * Text a tool returns when the work did not end: an "Error: …" result, or a `run_tools`
+ * script cut by its own wall clock. Either one must not pass as a finished task.
+ */
+function reportsFailure(text: string): boolean {
+  return /^\s*error\b/i.test(text) || /^\(stopped after\b/i.test(text)
+}
+
+/** What a tool returned, read as a task outcome: the text the agent gets and whether it failed. */
+export function toTaskOutcome(result: unknown): TaskOutcome {
+  const text = describeToolResult(result)
+  return { ok: !reportsFailure(text), text }
 }
 
 /**
@@ -57,6 +66,6 @@ export class ToolRunner implements TaskRunner<'tool'> {
       messages: [],
       abortSignal: signal,
     })
-    return { ok: !looksFailed(result), text: describeToolResult(result) }
+    return toTaskOutcome(result)
   }
 }

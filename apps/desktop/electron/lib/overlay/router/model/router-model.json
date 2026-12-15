@@ -1,0 +1,17 @@
+{
+  "id": "overlay-router-mmbert-small-int8",
+  "_note": "sha256 and bytes below pin the PoC export (tools/router-poc, branch claude/confident-sammet-bc00d1); re-pin with `node scripts/bundle-router-model.mjs --print-checksums <folder>` after a retrain. NOT HOSTED YET. `repo` and `revision` are placeholders: publish the fine-tuned mmBERT-small int8 export (jhu-clsp/mmBERT-small, MIT) to a Hugging Face repo, then fill repo, a 40-hex commit as revision, and the real bytes and sha256 of each file (see model-pinning.ts). `hosted` stays false until then and the download refuses to run.",
+  "hosted": false,
+  "repo": "TODO-publish/orbit-overlay-router-mmbert-small",
+  "revision": "0000000000000000000000000000000000000000",
+  "license": "mit",
+  "baseModel": "jhu-clsp/mmBERT-small",
+  "temperature": 2.45,
+  "threshold": 0.845,
+  "maxTokens": 48,
+  "labels": ["open_application", "open_url", "control_media", "system_volume", "calculate", "translate", "read_selection", "computer_use_click", "web_search", "ask_question", "complex_agent_task", "unknown"],
+  "files": [
+    { "path": "onnx/model_int8.onnx", "bytes": 141552798, "sha256": "f2cc3b485f35fc7f05ff28abf5e66645662a9ecc1e564ee72e3540a85a4aa6e8" },
+    { "path": "tokenizer.json", "bytes": 34363440, "sha256": "c53f8401bf5306c3ce00341813f48f3f7f50a1d5d740f6caf359578061aee937" }
+  ]
+}

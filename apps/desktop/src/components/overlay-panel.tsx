@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Command, Eye, Monitor, Search, Shield, Volume2 } from "lucide-react"
+import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Calculator, Command, Cpu, PanelBottom, Sparkles, Eye, Monitor, Search, Shield, Volume2, Zap } from "lucide-react"
 import { modelSupportsVision, type PermissionMode } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlayPosition, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
@@ -33,9 +33,28 @@ export function OverlayPanel() {
   const setVisionModel = useProviderStore((s) => s.setVisionModel)
   const openSettings = useSettingsUi((s) => s.openSettings)
   const [status, setStatus] = useState<{ shortcut: string; ok: boolean; error?: string } | null>(null)
+  const [routerModel, setRouterModel] = useState<Awaited<ReturnType<typeof overlayApi.routerModel>> | null>(null)
+  const [routerDownload, setRouterDownload] = useState<"idle" | "busy" | "error">("idle")
 
   useEffect(() => {
-    void overlayApi.status().then(setStatus)
+    void overlayApi.routerModel().then(setRouterModel)
+  }, [routerDownload])
+
+  useEffect(() => {
+    let live = true
+    const refresh = () => {
+      void overlayApi.status().then((next) => {
+        if (live) setStatus(next)
+      })
+    }
+    refresh()
+    // The shortcut may belong to another Orbit instance (or come back to this one): the
+    // notice follows it while the screen is open.
+    const timer = overlay.enabled ? setInterval(refresh, 4000) : null
+    return () => {
+      live = false
+      if (timer) clearInterval(timer)
+    }
   }, [overlay.enabled])
 
   const set = (patch: Partial<OverlaySettings>) => update({ overlay: { ...overlay, ...patch } })
@@ -103,7 +122,13 @@ export function OverlayPanel() {
 
   return (
     <SettingsPage>
-      {status && !status.ok && overlay.enabled && <SettingNotice tone="warning">{t("overlaySettings.shortcutConflict")}</SettingNotice>}
+      {status && !status.ok && overlay.enabled && (
+        <SettingNotice tone="warning">
+          {status.error === "otherInstance"
+            ? t("overlaySettings.shortcutOtherInstance")
+            : t("overlaySettings.shortcutConflict")}
+        </SettingNotice>
+      )}
 
       <SettingsSection title={t("settings.sections.shortcut")}>
       <SettingRow
@@ -152,6 +177,73 @@ export function OverlayPanel() {
           ]}
         />
       </SettingRow>
+
+      <SettingRow icon={PanelBottom} title={t("overlaySettings.collapsible.title")} description={t("overlaySettings.collapsible.description")}>
+        <SettingSwitch
+          checked={overlay.collapsible}
+          onChange={(collapsible) => set({ collapsible })}
+          label={t("overlaySettings.collapsible.title")}
+        />
+      </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection title={t("overlaySettings.quick.title")} description={t("overlaySettings.quick.description")}>
+        <SettingRow icon={Calculator} title={t("overlaySettings.quick.math.title")} description={t("overlaySettings.quick.math.description")}>
+          <SettingSwitch
+            checked={overlay.quick.math}
+            onChange={(math) => set({ quick: { ...overlay.quick, math } })}
+            label={t("overlaySettings.quick.math.title")}
+          />
+        </SettingRow>
+        <SettingRow icon={Sparkles} title={t("overlaySettings.quick.chips.title")} description={t("overlaySettings.quick.chips.description")}>
+          <SettingSwitch
+            checked={overlay.quick.chips}
+            onChange={(chips) => set({ quick: { ...overlay.quick, chips } })}
+            label={t("overlaySettings.quick.chips.title")}
+          />
+        </SettingRow>
+        <SettingRow icon={Zap} title={t("overlaySettings.router.title")} description={t("overlaySettings.router.description")}>
+          <SettingSwitch
+            checked={overlay.router}
+            onChange={(router) => set({ router })}
+            label={t("overlaySettings.router.title")}
+          />
+        </SettingRow>
+        {routerModel && routerModel.source !== "missing" && (
+          <SettingRow
+            icon={Cpu}
+            title={t("overlaySettings.router.model.title")}
+            description={t(`overlaySettings.router.model.${routerModel.source}`, {
+              size: Math.round(routerModel.bytes / 1_000_000),
+              dir: routerModel.dir,
+            })}
+          />
+        )}
+        {routerModel && routerModel.source === "missing" && (
+          <SettingNotice tone={overlay.router ? "warning" : "info"}>
+            <p className="font-medium">{t("overlaySettings.router.missing.title")}</p>
+            <p>
+              {routerModel.hosted
+                ? t("overlaySettings.router.consent", { size: Math.round(routerModel.downloadBytes / 1_000_000) })
+                : t("overlaySettings.router.missing.unavailable")}
+            </p>
+            {routerModel.hosted && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-2"
+                disabled={routerDownload === "busy"}
+                onClick={() => {
+                  setRouterDownload("busy")
+                  void overlayApi.routerModelDownload().then((r) => setRouterDownload(r.ok ? "idle" : "error"))
+                }}
+              >
+                {routerDownload === "busy" ? t("overlaySettings.router.downloading") : t("overlaySettings.router.download")}
+              </Button>
+            )}
+            {routerDownload === "error" && <span className="ml-2 text-destructive">{t("overlaySettings.router.downloadFailed")}</span>}
+          </SettingNotice>
+        )}
       </SettingsSection>
 
       <SettingsSection title={t("overlaySettings.modes.title")} description={t("overlaySettings.modes.description")}>

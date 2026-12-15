@@ -81,6 +81,42 @@ describe('call mode in the system prompt', () => {
   })
 })
 
+describe('voice delivery in the prompt', () => {
+  const withText = (text: string, options: Record<string, unknown> = { voiceCall: true }) =>
+    buildSystemPrompt({ ...turn(false), text, options } as SendMessageInput)
+
+  it('a story / "lê tudo" drops the short-answer cap and says the whole reply will be read', async () => {
+    const prompt = await withText('me conta uma história')
+    expect(prompt).toContain('VOICE CALL ACTIVE')
+    expect(prompt).toMatch(/EVERYTHING you write is read aloud/)
+    expect(prompt).not.toMatch(/usually in one to three short sentences/)
+    expect(prompt).not.toMatch(/The voice reads only each paragraph's opening/)
+  })
+
+  it('the default request keeps the digest instructions', async () => {
+    const prompt = await withText('what time does the market open?')
+    expect(prompt).toMatch(/The voice reads only each paragraph's opening/)
+    expect(prompt).toMatch(/one to three short sentences/)
+  })
+
+  it('"só na tela" silences the voice for this reply inside a call', async () => {
+    const prompt = await withText('what time does the market open? só na tela')
+    expect(prompt).toContain('VOICE CALL ACTIVE')
+    expect(prompt).toMatch(/nothing will be read aloud/)
+    expect(prompt).not.toMatch(/NEVER use Markdown/)
+  })
+
+  it('the overlay drops the voice-only wording without a call, and follows the mode inside one', async () => {
+    const silent = await withText('what does this say?', { overlay: true })
+    expect(silent).toContain('OVERLAY')
+    expect(silent).not.toContain('and spoken exactly as you write it')
+    expect(silent).not.toMatch(/its first sentence is the one spoken/)
+    const told = await withText('me conta uma história', { overlay: true, voiceCall: true })
+    expect(told).toMatch(/no short-answer cap/)
+    expect(told).toMatch(/EVERYTHING you write is read aloud/)
+  })
+})
+
 describe('audio off in Preferences', () => {
   it('with both halves on, nothing to explain', async () => {
     voiceFlags.tts = true

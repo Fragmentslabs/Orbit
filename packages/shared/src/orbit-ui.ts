@@ -240,6 +240,40 @@ const entity = z.object({
   tag: text(40).optional(),
 })
 
+/**
+ * An audio the app already holds, with the same player as the one in the reply
+ * (AudioPlayerCard). Like `entity`, the source is never an address from the model:
+ * only the copy the app registered (the orbit-audio:// URL that show_audio /
+ * audio_generate / speak returned), so a block cannot make the chat load something
+ * from an arbitrary server or disk path.
+ */
+const audio = z.object({
+  type: z.literal("audio"),
+  src: z
+    .string()
+    .max(120)
+    .regex(/^orbit-audio:\/\/aud_[a-z0-9]+\.(wav|mp3|m4a|aac|ogg|oga|opus|webm|flac)$/),
+  title: text(120).optional(),
+  durationMs: z.number().int().nonnegative().optional(),
+})
+
+/**
+ * A file or folder of the project, as a card with its name, the path in muted text
+ * and the buttons to reveal it. `path` is a filesystem path (absolute, or relative
+ * to the working folder) — never a URL; the screen decides what it can open (the
+ * Finder/reveal IPC, or Orbit's own files tab when it is inside the open workspace).
+ */
+const file = z.object({
+  type: z.literal("file"),
+  path: z
+    .string()
+    .min(1)
+    .max(600)
+    .refine((v) => !/[\u0000-\u001f]/.test(v) && !v.includes("://"), "path must be a file path, not a URL"),
+  kind: z.enum(["file", "folder"]).default("file"),
+  label: text(120).optional(),
+})
+
 /** The types that store a value and enter the scope of the expressions. */
 export const INPUT_TYPES = ["slider", "number", "select", "tabs", "toggle", "text"] as const
 
@@ -262,6 +296,8 @@ export const orbitUiBlock = z.discriminatedUnion("type", [
   buttons.extend(showIf),
   nav.extend(showIf),
   entity.extend(showIf),
+  audio.extend(showIf),
+  file.extend(showIf),
 ])
 
 export type OrbitUiBlock = z.infer<typeof orbitUiBlock>

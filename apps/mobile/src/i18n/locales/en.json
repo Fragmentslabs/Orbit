@@ -55,6 +55,10 @@
     "nav": {
       "open": "Open",
       "otherSurface": "Only in the desktop app"
+    },
+    "audio": {
+      "title": "Audio",
+      "otherSurface": "Only in the desktop app"
     }
   },
   "settings": {

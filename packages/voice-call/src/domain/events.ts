@@ -18,6 +18,11 @@ export type CallEvent =
   /** The audio of a sentence is complete: its exact length, so a caption can follow the voice. */
   | { readonly type: 'agent-sentence-audio'; readonly displayText: string; readonly durationMs: number }
   | { readonly type: 'agent-finished'; readonly text: string }
+  /**
+   * What the voice did NOT say of the last answer (kept for "read the rest" / "continue").
+   * Empty clears it. The screen can mark the part and offer it back.
+   */
+  | { readonly type: 'held-text'; readonly text: string }
   | { readonly type: 'speaking-started'; readonly atMs: number }
   | { readonly type: 'speaking-ended'; readonly atMs: number; readonly reason: 'finished' | 'interrupted' | 'hung-up' }
   /** The person cut the agent off. `spokenText` is what had already been heard. */

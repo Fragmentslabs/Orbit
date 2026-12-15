@@ -90,6 +90,7 @@ export const CORE: readonly string[] = [
   'pdf_view_page',
   'sheet_query',
   'show_image',
+  'show_audio',
   // The mechanism's two bridges: without them the funnel has no door.
   'tools_load',
   'tools_list',
@@ -206,8 +207,9 @@ const FAMILIES: readonly FamilyDecl[] = [
     id: 'media',
     label: 'media',
     description: 'Shrink or convert a video/audio file to a size limit or quality (images: use image).',
-    tags: ['comprimir video', 'compress video', 'comprimir audio', 'compress audio'],
+    tags: ['comprimir video', 'compress video', 'comprimir audio', 'compress audio', 'tocar audio', 'mostrar audio', 'play audio'],
     prefixes: ['media_'],
+    exact: ['show_audio'],
   },
   {
     id: 'ytdlp',

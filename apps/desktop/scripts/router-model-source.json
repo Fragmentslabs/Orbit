@@ -1,0 +1,4 @@
+{
+  "_note": "Where the build gets the Overlay router model from (see docs/overlay-router-model.md). `source` is a local folder or an http(s) base URL that serves onnx/model_int8.onnx and tokenizer.json. Size and sha256 are pinned in electron/lib/overlay/router/model/router-model.json, not here. ORBIT_ROUTER_MODEL_SOURCE overrides it. Nothing is uploaded by the build.",
+  "source": null
+}

@@ -7,11 +7,16 @@ import {
   overlayShortcutStatus,
   prewarmOverlay,
   resizeOverlay,
+  beginOverlayDrag,
+  moveOverlayDrag,
+  endOverlayDrag,
+  resetOverlayPosition,
   setupOverlay,
   syncOverlayShortcut,
   toggleOverlay,
   watchOverlaySettings,
 } from './lib/overlay/window'
+import { downloadRouterModelForUser, overlayRouter, routerModelStatus } from './lib/overlay/router/desktop'
 import { registerRuntimesIpc, shutdownRuntimes } from './lib/agent-runtimes'
 import { audioIdFrom, readAudio, registerAudioProtocol } from './lib/audio-store'
 import { registerProviderLogosIpc } from './lib/provider-logos'
@@ -208,6 +213,7 @@ import { startBackgroundTasks, stopBackgroundTasks } from './lib/background'
 import { registerImageIpc, shutdownImageEngine } from './lib/image-gen'
 import { registerLabIpc } from './lib/lab'
 import { registerVoiceIpc as registerSpeechLabIpc, shutdownVoiceEngine } from './lib/voice-gen'
+import { registerSoundIpc, shutdownSoundEngine } from './lib/sound-gen'
 import { registerGitIpc } from './lib/git'
 import { stopWorker as stopEmbeddingWorker } from './lib/memory/embedding'
 import { setupMemoryScheduler } from './lib/memory/scheduler'
@@ -1508,6 +1514,7 @@ app.whenReady().then(async () => {
   // The Lab around the sections (activation, hiding) and its Voice section (speech + cloning).
   registerLabIpc()
   registerSpeechLabIpc()
+  registerSoundIpc()
 
   // Provider/model catalog (models.dev)
   ipcMain.handle('catalog:get', () => getCatalog())
@@ -2606,9 +2613,21 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay:toggle', () => toggleOverlay())
   ipcMain.handle('overlay:open', (_event, call?: boolean) => openOverlay({ call }))
   ipcMain.handle('overlay:close', () => hideOverlay())
-  ipcMain.handle('overlay:resize', (_event, height: number) => resizeOverlay(height))
+  ipcMain.handle('overlay:resize', (_event, height: number, collapsed?: boolean) => resizeOverlay(height, collapsed === true))
+  ipcMain.on('overlay:dragStart', () => beginOverlayDrag())
+  ipcMain.on('overlay:dragMove', (_event, dx: number, dy: number) => {
+    if (Number.isFinite(dx) && Number.isFinite(dy)) moveOverlayDrag(dx, dy)
+  })
+  ipcMain.on('overlay:dragEnd', () => endOverlayDrag())
+  ipcMain.handle('overlay:resetPosition', () => resetOverlayPosition())
   ipcMain.handle('overlay:status', () => overlayShortcutStatus())
   ipcMain.handle('overlay:settings', () => getAppSettings().overlay)
+  // Local intent router (off by default): a simple command runs here, anything else goes to the chat.
+  ipcMain.handle('overlay:routerModel', () => routerModelStatus())
+  ipcMain.handle('overlay:routerModelDownload', () => downloadRouterModelForUser())
+  ipcMain.handle('overlay:route', (_event, text: unknown) =>
+    typeof text === 'string' ? overlayRouter().handle(text) : { handled: false },
+  )
   // "Copy" of the panel: navigator.clipboard depends on a gesture/permission of the
   // page; the main process writes directly.
   ipcMain.handle('clipboard:write', (_event, text: string) => clipboard.writeText(String(text ?? '')))
@@ -2975,6 +2994,7 @@ app.whenReady().then(async () => {
     void shutdownRuntimes()
     void shutdownImageEngine()
     void shutdownVoiceEngine()
+    void shutdownSoundEngine()
     stopWatchingNodaraBridge()
     stopWatchingFractaSettings()
     // Pipeline mode runs outside any session: without this, a phase in flight

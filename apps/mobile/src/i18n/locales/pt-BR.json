@@ -55,6 +55,10 @@
     "nav": {
       "open": "Abrir",
       "otherSurface": "Só no app de computador"
+    },
+    "audio": {
+      "title": "Áudio",
+      "otherSurface": "Só no app de computador"
     }
   },
   "settings": {

@@ -8,12 +8,15 @@ import {
   callSpeech,
   captionIndexAt,
   captionLines,
+  detectVoiceDelivery,
   isSpeech,
+  isVoiceContinue,
   normalizeSpeech,
   trackNoise,
   speechText,
   takeSpeakable,
   turnEnded,
+  type VoiceDelivery,
 } from "@/src/lib/voice-call"
 import { useAppSettings } from "@/src/stores/app-settings"
 import { useSessionStatus, useSessionStore } from "@/src/stores/session-store"
@@ -51,9 +54,11 @@ interface ReplyState {
   /** The turn is already busy: only after that does an `idle` mean "finished"
    *  (right after sending, the message may exist empty with the status still idle). */
   sawBusy: boolean
+  /** How much of the answer this turn is read aloud (from the person's own words). */
+  delivery: VoiceDelivery
 }
 
-const idleReply = (): ReplyState => ({ sentAt: 0, offset: 0, streaming: false, toolSeen: false, done: true, ignore: true, sawBusy: false })
+const idleReply = (): ReplyState => ({ sentAt: 0, offset: 0, streaming: false, toolSeen: false, done: true, ignore: true, sawBusy: false, delivery: "digest" })
 
 export function useVoiceCall({
   sessionId,
@@ -83,6 +88,13 @@ export function useVoiceCall({
   const replyRef = useRef<ReplyState>(idleReply())
   const submitRef = useRef(submit)
   submitRef.current = submit
+  /** The rest of the last answer the voice did not say: offered as "read the rest" / "continue". */
+  const [remainder, setRemainder] = useState("")
+  const heldRef = useRef("")
+  const setHeld = useCallback((text: string) => {
+    heldRef.current = text
+    setRemainder(text)
+  }, [])
 
   const setPhase = useCallback((next: CallPhase) => {
     phaseRef.current = next
@@ -131,6 +143,9 @@ export function useVoiceCall({
     lastPartialRef.current = text
   }, [])
 
+  // `speakLocal` is defined below; `onFinal` only runs after a turn, when it is already set.
+  const speakLocalRef = useRef<(raw: string) => void>(() => {})
+
   const onFinal = useCallback(
     (text: string) => {
       if (!activeRef.current || phaseRef.current !== "listening") return
@@ -142,11 +157,30 @@ export function useVoiceCall({
         return
       }
       setHeard(said)
-      replyRef.current = { sentAt: Date.now(), offset: 0, streaming: false, toolSeen: false, done: false, ignore: false, sawBusy: false }
+      // "continua" / "lê o resto": reads the rest of the last answer, with no new chat turn.
+      const held = heldRef.current
+      if (held && isVoiceContinue(said)) {
+        setHeld("")
+        replyRef.current = { sentAt: Date.now(), offset: 0, streaming: false, toolSeen: false, done: false, ignore: false, sawBusy: false, delivery: "all" }
+        setPhase("thinking")
+        speakLocalRef.current(held)
+        return
+      }
+      setHeld("")
+      replyRef.current = {
+        sentAt: Date.now(),
+        offset: 0,
+        streaming: false,
+        toolSeen: false,
+        done: false,
+        ignore: false,
+        sawBusy: false,
+        delivery: detectVoiceDelivery(said) ?? "digest",
+      }
       setPhase("thinking")
       if (!submitRef.current(said)) hangUpRef.current()
     },
-    [setPhase],
+    [setPhase, setHeld],
   )
 
   // The "listening" cue plays once per call (first turn), not at every turn.
@@ -240,7 +274,7 @@ export function useVoiceCall({
     // Speech policy (see `callSpeech`): the beginning of the answer goes right away;
     // with tools, the narration in the middle stays out and the final answer goes
     // when the turn ends.
-    const speech = callSpeech(message)
+    const speech = callSpeech(message, reply.delivery)
     const say = (raw: string) => {
       const spoken = speechText(raw)
       if (!spoken) return
@@ -267,12 +301,13 @@ export function useVoiceCall({
     if (finished && !reply.done) {
       reply.done = true
       if (speech.hasTool && speech.final) say(speech.final)
+      setHeld(speech.rest)
       // With the speech open, it ends when the rest plays (the effect above gives the
       // turn back); with nothing to say, the turn comes back right away.
       if (reply.streaming) endSpeech()
       else backToListening()
     }
-  }, [active, messages, status, backToListening, setPhase, speakStream, appendSpeech, endSpeech, trimSpeech, ttsPrefs, ttsEngine])
+  }, [active, messages, status, backToListening, setPhase, setHeld, speakStream, appendSpeech, endSpeech, trimSpeech, ttsPrefs, ttsEngine])
 
   // A turn the system started while the call went on (a computer task that finished): it is spoken
   // like an answer, instead of appearing on screen in silence. The microphone is set aside for it
@@ -288,7 +323,7 @@ export function useVoiceCall({
     if (!trigger || trigger.origin !== "computer" || trigger.createdAt <= adoptedAtRef.current) return
     adoptedAtRef.current = trigger.createdAt
     dictationRef.current.cancel()
-    replyRef.current = { sentAt: trigger.createdAt, offset: 0, streaming: false, toolSeen: false, done: false, ignore: false, sawBusy: true }
+    replyRef.current = { sentAt: trigger.createdAt, offset: 0, streaming: false, toolSeen: false, done: false, ignore: false, sawBusy: true, delivery: "digest" }
     setPhase("thinking")
   }, [active, messages, status, setPhase])
 
@@ -309,6 +344,7 @@ export function useVoiceCall({
     setActive(true)
     setError(null)
     setHeard("")
+    setHeld("")
     replyRef.current = idleReply()
     // An error from a previous dictation would take the call down right at the start.
     dictationRef.current.dismissError()
@@ -317,16 +353,55 @@ export function useVoiceCall({
     dictationRef.current.cancel()
     useVoiceActivity.getState().setInCall(true)
     listen()
-  }, [listen])
+  }, [listen, setHeld])
 
   /** Cuts the speech (or the wait) and gives the turn back to the person. */
   const interrupt = useCallback(() => {
     if (!activeRef.current) return
     replyRef.current.ignore = true
     replyRef.current.streaming = false
+    setHeld("")
     stopSpeaking()
     listen()
-  }, [listen, stopSpeaking])
+  }, [listen, setHeld, stopSpeaking])
+
+  /**
+   * Says a line produced here, without a chat turn (quick arithmetic, a command the local
+   * router ran): the turn comes back to listening when the voice ends, like any answer.
+   */
+  const speakLocal = useCallback(
+    (raw: string) => {
+      if (!activeRef.current || phaseRef.current === "listening") return
+      const spoken = speechText(raw)
+      if (!spoken) {
+        backToListening()
+        return
+      }
+      const reply = replyRef.current
+      reply.offset = 0
+      reply.toolSeen = true
+      reply.done = true
+      reply.ignore = false
+      reply.streaming = true
+      reply.sawBusy = false
+      setPhase("speaking")
+      speakStream({ voice: ttsPrefs.voice, lang: ttsPrefs.lang, speed: ttsPrefs.speed, engine: ttsEngine })
+      appendSpeech(spoken)
+      endSpeech()
+    },
+    [appendSpeech, backToListening, endSpeech, setPhase, speakStream, ttsEngine, ttsPrefs],
+  )
+  speakLocalRef.current = speakLocal
+
+  /** Reads the rest of the last answer aloud ("read the rest" button): no new chat turn. */
+  const speakRemainder = useCallback(() => {
+    const held = heldRef.current
+    if (!held || !activeRef.current || phaseRef.current !== "listening") return
+    setHeld("")
+    replyRef.current = { sentAt: Date.now(), offset: 0, streaming: false, toolSeen: false, done: false, ignore: false, sawBusy: false, delivery: "all" }
+    setPhase("thinking")
+    speakLocalRef.current(held)
+  }, [setHeld, setPhase])
 
   const hangUp = useCallback(() => {
     if (!activeRef.current) return
@@ -336,12 +411,13 @@ export function useVoiceCall({
     setActive(false)
     playStoppedCue()
     replyRef.current = idleReply()
+    setHeld("")
     stopSpeaking()
     dictationRef.current.cancel()
     setPartial("")
     setPhase("listening")
     useVoiceActivity.getState().setInCall(false)
-  }, [setPhase, stopSpeaking])
+  }, [setPhase, setHeld, stopSpeaking])
   hangUpRef.current = hangUp
 
   // Left the screen in the middle of the call: turns everything off.
@@ -409,6 +485,11 @@ export function useVoiceCall({
     setMuted,
     start,
     interrupt,
+    speakLocal,
+    /** The rest of the last answer the voice did not say (empty when everything was read). */
+    remainder,
+    /** Reads that rest aloud with no new chat turn. */
+    speakRemainder,
     hangUp,
     dismissError: useCallback(() => setError(null), []),
   }

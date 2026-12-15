@@ -22,6 +22,24 @@ describe("reduceEvent", () => {
     expect(v.latencyLine).toContain("total 910")
     expect(v.latencyLine).toContain("endpointing -")
   })
+
+  it("drops the previous answer's sentences when a new answer starts thinking", () => {
+    let v = reduceEvent(initialView(), { type: "agent-sentence", displayText: "Primeira.", spokenText: "Primeira." })
+    v = reduceEvent(v, { type: "phase", phase: "speaking" })
+    expect(v.sentences).toEqual(["Primeira."])
+    v = reduceEvent(v, { type: "phase", phase: "listening" })
+    v = reduceEvent(v, { type: "phase", phase: "thinking" })
+    expect(v.sentences).toEqual([])
+  })
+
+  it("keeps the held rest of the last answer until it is read or a new turn starts", () => {
+    let v = reduceEvent(initialView(), { type: "held", text: "o resto da resposta" })
+    expect(v.held).toBe("o resto da resposta")
+    v = reduceEvent(v, { type: "held", text: "" })
+    expect(v.held).toBe("")
+    v = reduceEvent(reduceEvent(v, { type: "held", text: "de novo" }), { type: "turn", text: "continua" })
+    expect(v.held).toBe("")
+  })
 })
 
 describe("helpers", () => {

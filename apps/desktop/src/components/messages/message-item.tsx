@@ -1,6 +1,6 @@
 import { memo, useCallback, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronDown, ClockIcon, GitBranch, PaperclipIcon } from "lucide-react"
+import { ChevronDown, CircleCheck, ClockIcon, GitBranch, PaperclipIcon, XCircleIcon } from "lucide-react"
 import { BACKGROUND_NOTE_MARKER, type ChatMessage, type FilePart } from "@shared/chat"
 import { cn } from "@/lib/utils"
 import { Hint } from "@/components/ui/hint"
@@ -22,6 +22,7 @@ import { docsApi } from "@/src/lib/ipc"
 import type { SendConfig } from "@/src/stores/session-store"
 import { messageText, visibleMessageText } from "@/src/lib/message-utils"
 import { usePanelStore } from "@/src/stores/panel-store"
+import { formatElapsed } from "@/src/components/background-tasks"
 
 /** Extensions that become a conversation document — it is what decides whether the chip opens. */
 const DOCUMENT_FILE = /\.(pdf|docx|xlsx|xls|ods|csv)$/i
@@ -132,7 +133,7 @@ const MessageItem = memo(
   }
   // The outcome of a background task that woke the conversation up: a notice, not a user bubble.
   if (msg.role === "user" && msg.origin === "background") {
-    return <SubchatResultNotice message={msg} kind="background" />
+    return <BackgroundResultNotice message={msg} />
   }
 
   if (msg.role === "user") {
@@ -264,10 +265,9 @@ const MessageItem = memo(
 export { MessageItem }
 
 /** The result a subchat sent back: its first line as the title, the rest folded. */
-function SubchatResultNotice({ message, kind = "subchat" }: { message: ChatMessage; kind?: "subchat" | "background" }) {
+function SubchatResultNotice({ message }: { message: ChatMessage }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  // For a background task the text after the marker is an instruction to the model, not for the person.
   const text = messageText(message).split(BACKGROUND_NOTE_MARKER)[0]
   const [head, ...rest] = text.split("\n")
   const body = rest.join("\n").trim()
@@ -279,14 +279,74 @@ function SubchatResultNotice({ message, kind = "subchat" }: { message: ChatMessa
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        {kind === "background" ? <ClockIcon className="size-3.5 shrink-0" /> : <GitBranch className="size-3.5 shrink-0" />}
+        <GitBranch className="size-3.5 shrink-0" />
         <span className="flex-1">{head}</span>
         {body && <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-180")} />}
       </button>
       {body && (
         <p className={cn("whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-2")}>{body}</p>
       )}
-      {!body && <p className="text-muted-foreground">{t(kind === "background" ? "background.noResult" : "subchat.noResult")}</p>}
+      {!body && <p className="text-muted-foreground">{t("subchat.noResult")}</p>}
+    </div>
+  )
+}
+
+/**
+ * The outcome of a background task that woke the conversation up: one quiet line in the chat flow,
+ * no box — the output stays folded until a click, and the sentence written for the model (with the
+ * task id) never shows.
+ */
+function BackgroundResultNotice({ message }: { message: ChatMessage }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  // The text after the marker is an instruction to the model, not for the person.
+  const text = messageText(message).split(BACKGROUND_NOTE_MARKER)[0]
+  const [head, ...rest] = text.split("\n")
+  const body = rest.join("\n").trim()
+  const notice = message.backgroundNotice
+  // Messages recorded before the notice metadata only carry the sentence made for the model
+  // ("... the task "x" (id bg1) finished."): the title in quotes still reads, without state or time.
+  const quoted = /"([^"]+)"/.exec(head)?.[1]
+  const title = notice?.title ?? quoted ?? head.replace(/\s*\(id [^)]+\)/, "").trim()
+  const failed = notice?.state === "failed"
+  const elapsed = notice?.durationMs !== undefined ? formatElapsed(notice.durationMs) : undefined
+  return (
+    <div data-msg-id={message.id} data-msg-role="user" className="text-xs">
+      <button
+        type="button"
+        disabled={!body}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={body ? open : undefined}
+        className={cn(
+          "group flex w-fit max-w-full items-center gap-2 py-0.5 text-left leading-none text-muted-foreground transition-colors",
+          body && "hover:text-foreground",
+        )}
+      >
+        {notice ? (
+          failed ? (
+            <XCircleIcon className="size-3.5 shrink-0" />
+          ) : (
+            <CircleCheck className="size-3.5 shrink-0" />
+          )
+        ) : (
+          <ClockIcon className="size-3.5 shrink-0" />
+        )}
+        <span className="min-w-0 truncate font-medium text-foreground/80 transition-colors group-hover:text-foreground">{title}</span>
+        {notice && (
+          <span className={cn("shrink-0", failed && "text-destructive/80")}>{t(`background.state.${notice.state}`)}</span>
+        )}
+        {elapsed && <span className="shrink-0 text-[11px] tabular-nums opacity-75">{elapsed}</span>}
+        {body && (
+          <ChevronDown
+            className={cn("size-3 shrink-0 opacity-0 transition-all group-hover:opacity-60", open && "rotate-180 opacity-80")}
+          />
+        )}
+      </button>
+      {open && body && (
+        <div className="ml-5 mt-2 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-[1.7] text-muted-foreground">
+          {body}
+        </div>
+      )}
     </div>
   )
 }

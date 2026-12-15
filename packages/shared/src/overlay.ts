@@ -58,6 +58,25 @@ export interface OverlaySettings {
    * reads the level of the chats, and it has no per-chat selector.
    */
   permission: PermissionMode
+  /** Instant local answers: no model, no chat turn. */
+  quick: OverlayQuick
+  /**
+   * The panel shrinks to the persona alone while idle and opens on hover (or when there is
+   * something to show). It can be dragged either way; the position is remembered.
+   */
+  collapsible: boolean
+  /**
+   * Local intent router: simple commands ("open Figma", "turn the volume down") run right away,
+   * with no model turn. Off by default; anything it is unsure about goes to the chat unchanged.
+   */
+  router: boolean
+}
+
+export interface OverlayQuick {
+  /** Arithmetic ("2 + 3", "15% of 200") is answered locally, instantly. */
+  math: boolean
+  /** Suggestion chips (translate, explain, improve writing…) for the selected text. */
+  chips: boolean
 }
 
 export interface OverlayModes {
@@ -101,6 +120,9 @@ export const OVERLAY_DEFAULTS: OverlaySettings = {
   // A quick question from a shortcut should not stop at a permission card: the panel is a
   // one-line surface. Critical actions still ask, so this is "Autonomy", not "Unrestricted".
   permission: "approve",
+  quick: { math: true, chips: true },
+  collapsible: false,
+  router: false,
 }
 
 /** Completes a partial/old block, discarding values outside the domain. */
@@ -117,6 +139,7 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
         }
       : null
   const modes = (value.modes && typeof value.modes === "object" ? value.modes : {}) as Partial<OverlayModes>
+  const quick = (value.quick && typeof value.quick === "object" ? value.quick : {}) as Partial<OverlayQuick>
   const opacity =
     typeof value.opacity === "number" && Number.isFinite(value.opacity)
       ? Math.min(1, Math.max(OVERLAY_OPACITY_MIN, value.opacity))
@@ -133,6 +156,12 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
     permission: OVERLAY_PERMISSIONS.includes(value.permission as PermissionMode)
       ? (value.permission as PermissionMode)
       : OVERLAY_DEFAULTS.permission,
+    collapsible: typeof value.collapsible === "boolean" ? value.collapsible : OVERLAY_DEFAULTS.collapsible,
+    router: typeof value.router === "boolean" ? value.router : OVERLAY_DEFAULTS.router,
+    quick: {
+      math: typeof quick.math === "boolean" ? quick.math : OVERLAY_DEFAULTS.quick.math,
+      chips: typeof quick.chips === "boolean" ? quick.chips : OVERLAY_DEFAULTS.quick.chips,
+    },
     modes: {
       web: typeof modes.web === "boolean" ? modes.web : OVERLAY_DEFAULTS.modes.web,
       memory: typeof modes.memory === "boolean" ? modes.memory : OVERLAY_DEFAULTS.modes.memory,
@@ -164,4 +193,4 @@ export type OverlayEvent =
   /** Preferences changed with the overlay open (opacity, persona, model). */
   | { type: "settings"; settings: OverlaySettings }
   /** The selection read after the opening (the panel does not wait for `osascript`). */
-  | { type: "selection"; text: string | null; app: string | null }
+  | { type: "selection"; text: string | null; app: string | null; inTextInput?: boolean }

@@ -38,9 +38,24 @@ export function wakeText(task: Pick<TaskRecord, 'title' | 'state' | 'id'>, outco
 }
 
 /** Options of the turn that started the task, without what belonged only to that turn. */
-export function wakeInput(opener: SendMessageInput, text: string): SendMessageInput {
+export function wakeInput(
+  opener: SendMessageInput,
+  text: string,
+  task: Pick<TaskRecord, 'title' | 'state' | 'startedAt' | 'endedAt'>,
+): SendMessageInput {
   const { files: _files, retryOf: _retryOf, routineContext: _routine, ...rest } = opener
-  return { ...rest, text, messageOrigin: 'background', options: { ...opener.options, plan: undefined } }
+  return {
+    ...rest,
+    text,
+    messageOrigin: 'background',
+    // What the chat's line shows — the head of `text` is the sentence written for the model.
+    backgroundNotice: {
+      title: task.title,
+      state: task.state === 'failed' ? 'failed' : 'done',
+      durationMs: Math.max(0, (task.endedAt ?? Date.now()) - task.startedAt),
+    },
+    options: { ...opener.options, plan: undefined },
+  }
 }
 
 /**
@@ -80,7 +95,7 @@ export class WakeNotifier implements TaskNotifier<SendMessageInput> {
       if (this.deps.speak(task.sessionId, text)) return { delivered: true }
       const base = opener ?? this.deps.fallbackOpener(task.sessionId)
       if (!base) return { delivered: false }
-      await this.deps.send(wakeInput(base, text))
+      await this.deps.send(wakeInput(base, text, task))
       return { delivered: true }
     } catch (err) {
       console.error('[background] waking the conversation failed:', err)

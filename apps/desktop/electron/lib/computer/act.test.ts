@@ -285,3 +285,50 @@ function fakeSecureNode() {
     actions: [],
   }
 }
+
+describe('delivery (what the ledger records)', () => {
+  it('an element press is accessibility only: no pointer, no focus', async () => {
+    await look()
+    const out = await run({ action: 'left_click', element: 2 })
+    expect(out.delivery).toEqual({ channel: 'accessibility', pointerMoved: false, focusMoved: false })
+  })
+
+  it('typing in directed mode goes by pid', async () => {
+    await look()
+    const out = await run({ action: 'type', text: 'oi' })
+    expect(out.delivery).toMatchObject({ channel: 'keyboard', pointerMoved: false })
+  })
+
+  it('the global pointer is reported as moving the cursor', async () => {
+    await look()
+    const out = await run({ action: 'double_click', element: 2, pointer: 'global' })
+    expect(out.delivery).toEqual({ channel: 'hid-pointer', pointerMoved: true, focusMoved: true })
+  })
+
+  it('a click that falls back from accessibility to the pointer reports the pointer', async () => {
+    await look()
+    driver.elementResult = { done: null }
+    const out = await run({ action: 'left_click', element: 2, pointer: 'global' })
+    expect(out.delivery.channel).toBe('hid-pointer')
+    expect(out.delivery.pointerMoved).toBe(true)
+  })
+
+  it('channel "hid" skips the accessibility attempt', async () => {
+    await look()
+    const out = await run({ action: 'left_click', element: 2, pointer: 'global', channel: 'hid' })
+    expect(driver.actions.some((a) => a.op === 'element')).toBe(false)
+    expect(out.delivery.pointerMoved).toBe(true)
+  })
+
+  it('flags an unconfirmed press so callers never repeat it blindly', async () => {
+    await look()
+    driver.elementResult = { done: 'press', action: 'AXPress', unconfirmed: true }
+    const out = await run({ action: 'left_click', element: 2 })
+    expect(out.unconfirmed).toBe(true)
+  })
+
+  it('wait and open_app have their own delivery', async () => {
+    expect((await run({ action: 'wait', seconds: 0.1 })).delivery.channel).toBe('none')
+    expect((await run({ action: 'open_app' })).delivery).toMatchObject({ channel: 'app-activate', focusMoved: true })
+  })
+})

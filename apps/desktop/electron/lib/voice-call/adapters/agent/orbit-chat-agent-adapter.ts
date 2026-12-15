@@ -21,6 +21,12 @@ export interface OrbitChatAgentOptions {
    */
   readonly normalize?: (text: string) => string
   readonly now?: () => number
+  /**
+   * Runs before the chat is asked, for what the person said (never for a system note). It returns the
+   * line to speak when it handled the sentence by itself, or null to let the chat answer as usual. A
+   * throw also means "not handled".
+   */
+  readonly intercept?: (text: string) => Promise<string | null>
 }
 
 interface Turn {
@@ -51,6 +57,15 @@ export class OrbitChatAgentAdapter implements AgentPort {
   async *ask(request: AgentRequest): AsyncGenerator<AgentEvent> {
     if (request.signal.aborted) return
     const { gateway, sessionId } = this.options
+    if (this.options.intercept && request.origin !== 'system') {
+      const line = await this.options.intercept(request.text).catch(() => null)
+      if (request.signal.aborted) return
+      if (line) {
+        yield { type: 'text-delta', text: line }
+        yield { type: 'done', text: line }
+        return
+      }
+    }
     const context = await this.options.resolveContext(sessionId)
     if (request.signal.aborted) return
 

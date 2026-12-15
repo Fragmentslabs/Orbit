@@ -87,20 +87,47 @@ export function createRunToolsTool(options: RunToolsOptions) {
         .optional()
         .describe(`Time limit in milliseconds (default ${DEFAULT_TIMEOUT_MS}, max ${MAX_TIMEOUT_MS}).`),
     }),
-    execute: async ({ code, timeout }, { abortSignal }) => {
+    execute: async ({ code, timeout }, execOptions) => {
+      const { abortSignal, onAdopted } = execOptions as {
+        abortSignal?: AbortSignal
+        /** Set by the auto-background wrapper: called when the call leaves the turn for the background. */
+        onAdopted?: (listener: () => void) => void
+      }
       if (!code.trim()) return 'The script is empty — write the JavaScript that does the work.'
       if (code.length > MAX_CODE_CHARS) {
         return `The script has ${code.length} characters (max ${MAX_CODE_CHARS}). Split the work in smaller scripts.`
       }
       const timeoutMs = Math.min(Math.max(timeout ?? DEFAULT_TIMEOUT_MS, 5_000), MAX_TIMEOUT_MS)
       const signal = abortSignal ?? ctx.abort
-      const bridge = createToolBridge({ tools: options.tools, approve, signal, idPrefix: `${input.sessionId}-exec` })
-      const run = await runScript({ code, names: bridge.names, bridge: bridge.call, timeoutMs, signal })
+      const bridge = createToolBridge({
+        tools: options.tools,
+        approve,
+        signal,
+        idPrefix: `${input.sessionId}-exec`,
+        onOutput: ctx.onToolOutput,
+      })
+      // A call that outlives the turn moves to the background without being interrupted: from
+      // there the script may use the full ceiling, not the shorter limit set for the turn.
+      let ceiling = timeoutMs
+      const handle: { extend?: (ms: number) => void } = {}
+      const pending = runScript({
+        code,
+        names: bridge.names,
+        bridge: bridge.call,
+        timeoutMs,
+        signal,
+        onReady: (extend) => (handle.extend = extend),
+      })
+      onAdopted?.(() => {
+        ceiling = MAX_TIMEOUT_MS
+        handle.extend?.(ceiling)
+      })
+      const run = await pending
       console.info(
         `[run_tools] ${(run.ms / 1000).toFixed(1)}s · ${bridge.calls.length} tool call(s) · ${run.printed} console line(s)` +
           `${run.stopped ? ` · ${run.stopped}` : ''}${run.error ? ' · error' : ''}`,
       )
-      return formatRun(run, bridge.calls, timeoutMs)
+      return formatRun(run, bridge.calls, ceiling)
     },
   })
 }

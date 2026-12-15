@@ -1,28 +1,39 @@
+import {
+  createSpokenDigestCursor,
+  DIGEST_LINE_WORDS,
+  DIGEST_TOTAL_WORDS,
+  digestSpeaks,
+  type SpokenDigestCursor,
+  type VoiceDelivery,
+} from '@orbit/shared/voice-call'
 import { findBoundary } from './sentence-splitter'
 
-/** Words one line (a paragraph, a list item) may speak; its first sentence is always spoken. */
-export const DIGEST_LINE_WORDS = 45
-/** Words the whole answer may speak; after it, the rest stays on the screen only. */
-export const DIGEST_TOTAL_WORDS = 120
+export { DIGEST_LINE_WORDS, DIGEST_TOTAL_WORDS }
 
 const wordCount = (text: string): number => text.split(/\s+/).filter(Boolean).length
 
 /**
- * What of the written answer is worth SAYING. The screen shows the whole text; the voice reads a
- * strict subset of it, never another text, so the history and the audio cannot disagree.
+ * Streaming form of the spoken digest: what of the written answer is worth SAYING (the rule lives
+ * in `@orbit/shared/voice-call`, shared with the classic call of the desktop and the phone).
  *
- * Per line (paragraph, list item): sentences are spoken while the line stays within
- * `DIGEST_LINE_WORDS` words, and always the first one. A short answer ("Abre às oito. Fecha às
- * dez.") goes whole; a long one is heard as the opening of each section. Past
- * `DIGEST_TOTAL_WORDS` in all, nothing more is spoken.
+ * In `"digest"` the screen shows the whole text and the voice reads the opening of each section
+ * within the word budget; `"all"` speaks everything the voice can read; `"screen"` speaks nothing.
+ * What the digest withholds is kept in `heldText()` so "continue" / "read the rest" can say it
+ * later without asking the model again.
  *
  * Streaming: sentences are released as they complete, and the decision for a sentence only
  * depends on the ones before it, so what was spoken never changes.
  */
 export class SpokenDigest {
   private pending = ''
-  private lineWords = 0
-  private totalWords = 0
+  private readonly cursor: SpokenDigestCursor
+  private held = ''
+  /** The open line already has a withheld tail: the line break that closes it stays in `held`. */
+  private lineHeld = false
+
+  constructor(delivery: VoiceDelivery = 'digest') {
+    this.cursor = createSpokenDigestCursor(delivery)
+  }
 
   push(delta: string): string {
     this.pending += delta
@@ -31,6 +42,11 @@ export class SpokenDigest {
 
   flush(): string {
     return this.drain(true)
+  }
+
+  /** What was not released to the voice, in order (empty after "all"). */
+  heldText(): string {
+    return this.held.trim()
   }
 
   private drain(final: boolean): string {
@@ -49,18 +65,15 @@ export class SpokenDigest {
   }
 
   private decide(sentence: string): string {
-    const endsLine = sentence.endsWith('\n')
+    const speaks = digestSpeaks(this.cursor, sentence)
     const words = wordCount(sentence)
-    const fitsLine = this.lineWords === 0 || this.lineWords + words <= DIGEST_LINE_WORDS
-    const open = this.totalWords < DIGEST_TOTAL_WORDS && fitsLine
-    let spoken = ''
-    if (words === 0) spoken = sentence
-    else if (open) {
-      this.lineWords += words
-      this.totalWords += words
-      spoken = sentence
+    if (!speaks) {
+      this.held += sentence
+      if (words > 0) this.lineHeld = true
+    } else if (words === 0 && this.lineHeld) {
+      this.held += sentence
     }
-    if (endsLine) this.lineWords = 0
-    return spoken
+    if (sentence.endsWith('\n')) this.lineHeld = false
+    return speaks ? sentence : ''
   }
 }

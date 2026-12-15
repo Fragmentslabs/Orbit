@@ -51,6 +51,12 @@ export interface ScriptOptions {
   /** Ceiling for the synchronous slice (default: SYNC_LIMIT_MS, never above `timeoutMs`). */
   syncLimitMs?: number
   signal?: AbortSignal
+  /**
+   * Called once with a way to push the wall-clock ceiling out while the run is alive: a call
+   * that outlives the turn and moves to the background may then use its full limit instead of
+   * ending at the one set for the turn.
+   */
+  onReady?: (extend: (timeoutMs: number) => void) => void
 }
 
 /**
@@ -168,13 +174,24 @@ export async function runScript(options: ScriptOptions): Promise<ScriptRun> {
       })
     }
     const onAbort = () => finish({ stopped: 'aborted' })
-    const wallTimer = setTimeout(() => finish({ stopped: 'timeout' }), options.timeoutMs)
+    let timeoutMs = options.timeoutMs
+    let wallTimer: ReturnType<typeof setTimeout> | undefined
+    const armWallTimer = () => {
+      clearTimeout(wallTimer)
+      wallTimer = setTimeout(() => finish({ stopped: 'timeout' }), Math.max(0, timeoutMs - (Date.now() - started)))
+    }
+    options.onReady?.((ms) => {
+      if (done || ms <= timeoutMs) return
+      timeoutMs = ms
+      armWallTimer()
+    })
 
     if (options.signal?.aborted) {
       finish({ stopped: 'aborted' })
       return
     }
     options.signal?.addEventListener('abort', onAbort, { once: true })
+    armWallTimer()
 
     let running: Promise<unknown>
     try {

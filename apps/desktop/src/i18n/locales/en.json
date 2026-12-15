@@ -4,6 +4,13 @@
       "open": "Open",
       "opened": "Opened",
       "otherPlatform": "Not available on this platform."
+    },
+    "audio": {
+      "title": "Audio"
+    },
+    "file": {
+      "open": "Open in Orbit",
+      "reveal": "Show in Finder"
     }
   },
   "mermaid": {
@@ -4905,11 +4912,51 @@
     "linkOpen": "Open",
     "linkClose": "Close",
     "copied": "Copied",
+    "restOnScreen": "The rest was not read aloud",
+    "readRest": "Read the rest",
     "noModel": "Pick a model in Settings → Overlay.",
     "preparing": "Preparing the conversation…",
-    "callUnavailable": "Turn on speech and dictation in Settings → Voice to talk to Orbit."
+    "callUnavailable": "Turn on speech and dictation in Settings → Voice to talk to Orbit.",
+    "chips": { "label": "Suggestions", "translate": "Translate", "explain": "Explain", "improve": "Improve writing", "search": "Search", "summarize": "Summarize" },
+    "chipPrompt": {
+      "translate": "Translate this text into my language: {{text}}",
+      "explain": "Explain this briefly: {{text}}",
+      "improve": "Improve the writing of this text, keeping its meaning and language: {{text}}",
+      "search": "Search the web for: {{text}}",
+      "summarize": "Summarize this text briefly: {{text}}",
+      "improveField": "Improve the writing of the text in the field I am typing in (read it from the focused field)."
+    },
+    "bar": "Orbit bar — hover to open, drag to move",
+    "drag": "Drag to move",
+    "mathOf": "Calculated locally",
+    "mathSpoken": "Result: {{result}}"
   },
   "overlaySettings": {
+    "collapsible": { "title": "Collapsed bar", "description": "The panel opens as the persona bar alone; it opens up on hover, click or when there is something to show. Drag the persona to move it — the position is remembered." },
+    "router": {
+      "title": "Instant commands",
+      "description": "Simple commands like “open Figma” or “turn the volume down” run right away on this computer, without waiting for the AI model. Anything unclear goes to the chat as usual. Experimental.",
+      "consent": "To understand free-form phrases, Orbit downloads a {{size}} MB model that runs only on this computer and is unloaded from memory when idle. Without it only direct commands work.",
+      "missing": {
+        "title": "Instant commands need their model",
+        "unavailable": "This version of Orbit does not include the commands model and has no download source, so it is not available here: only direct commands (“open …”, “volume to 40”) work."
+      },
+      "model": {
+        "title": "Commands model",
+        "bundled": "Included with Orbit · {{size}} MB · {{dir}}",
+        "downloaded": "Downloaded · {{size}} MB · {{dir}}",
+        "override": "Developer folder · {{size}} MB · {{dir}}"
+      },
+      "download": "Download model",
+      "downloading": "Downloading…",
+      "downloadFailed": "The download failed."
+    },
+    "quick": {
+      "title": "Instant answers",
+      "description": "Answered on this computer, with no model and no wait.",
+      "math": { "title": "Math", "description": "Shows the result of expressions like 2 + 3 or 15% of 200, selected or typed, without starting a chat." },
+      "chips": { "title": "Suggestion chips", "description": "Shows quick actions (translate, explain, improve writing…) that fit the selected text, and offers to improve writing when a text field is focused." }
+    },
     "permission": {
       "title": "Permissions",
       "hint": "How much the panel may do without asking. It is the panel's own level: it does not follow your chats.",
@@ -4932,6 +4979,7 @@
       "description": "⇧⌘space opens the panel over any app."
     },
     "shortcutConflict": "The system refused the shortcut — another app is probably using ⇧⌘space.",
+    "shortcutOtherInstance": "Another Orbit instance (such as the dev one) holds the shortcut — close it or turn the shortcut off there to use it here.",
     "openMode": {
       "title": "Open in",
       "description": "How the panel opens when you hit the shortcut.",
@@ -5733,17 +5781,79 @@
       "image": "Image",
       "voice": "Voice",
       "video": "Video",
-      "sounds": "Sound effects",
-      "music": "Music"
+      "sounds": "Music & SFX"
     },
     "soon": "Soon",
     "activate": {
       "voice": {
         "title": "Speech and voice cloning on this computer",
         "body": "Turn on Voice to read texts aloud with a model that runs here, offline and private, and to clone voices you have the right to use. Models are downloaded only when you choose them.",
-        "chat": "Once a model is installed, the chat agent also gets a tool to speak texts aloud. It can never clone a voice by itself."
+        "chat": "Once a model is installed, the chat agent also gets a tool to speak texts aloud. It can never clone a voice by itself.",
+        "button": "Turn on Voice"
       },
-      "button": "Turn on Voice"
+      "sounds": {
+        "title": "Sounds and music on this computer",
+        "body": "Turn on Music & SFX to generate sound effects, foley and music with Stable Audio 3, running here, offline. The runtime and the model files stay on your disk.",
+        "button": "Turn on Music & SFX"
+      }
+    }
+  },
+  "soundLab": {
+    "turnOff": "Turn off",
+    "engine": {
+      "running": "Runtime active",
+      "idle": "Runtime idle",
+      "free": "Free memory",
+      "freeHint": "Stops the runtime process, if one is running."
+    },
+    "setup": {
+      "title": "Generate sounds and music on this computer",
+      "body": "Stable Audio 3 runs here, offline: point the app at the sa3-generate executable and the folder with the model's GGUF files. A 5-second clip takes a few seconds on a GPU and about 20 seconds on the CPU, using roughly 1 GB of RAM.",
+      "local": "The runtime and the weights stay on your disk; nothing is uploaded.",
+      "button": "Setup",
+      "close": "Done",
+      "notChosen": "Not chosen yet",
+      "chooseBinary": "Choose executable",
+      "chooseModels": "Choose folder",
+      "model": "Model",
+      "missing": {
+        "binary": "runtime executable",
+        "modelsDir": "models folder",
+        "dit": "diffusion model (DiT)",
+        "autoencoder": "autoencoder (SAME)",
+        "conditioner": "conditioner",
+        "textEncoder": "text encoder (T5Gemma)",
+        "tokenizer": "tokenizer"
+      }
+    },
+    "seconds_one": "{{count}} s",
+    "seconds_other": "{{count}} s",
+    "duration": "Duration",
+    "steps": "Steps",
+    "advanced": "Advanced",
+    "negativePlaceholder": "Keep out: no music, no voices…",
+    "seedPlaceholder": "Seed",
+    "cfgPlaceholder": "CFG",
+    "promptPlaceholder": "Describe the sound: “rain on a window”, “motorcycle passing in a tunnel”, “808 bass with a long tail”…",
+    "generate": "Generate",
+    "cancel": "Cancel",
+    "dismiss": "Dismiss",
+    "play": "Play",
+    "stop": "Stop",
+    "favorite": "Favorite",
+    "reuse": "Use this prompt again",
+    "delete": "Delete",
+    "loadingAudio": "Loading audio…",
+    "empty": "Nothing generated yet. Describe a sound above.",
+    "meta": "{{steps}} steps · seed {{seed}} · {{time}} s",
+    "job": {
+      "queued": "queued",
+      "loading": "loading the model",
+      "generating": "generating"
+    },
+    "notice": {
+      "setup": "Set up the model first.",
+      "busy": "A generation is already running."
     }
   },
   "voiceLab": {

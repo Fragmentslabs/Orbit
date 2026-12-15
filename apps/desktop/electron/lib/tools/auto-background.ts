@@ -1,7 +1,7 @@
 import type { ToolSet } from 'ai'
 import type { SendMessageInput } from '@shared/chat'
 import { getBackgroundService } from '../background'
-import { describeToolResult } from '../background/adapters/tool-runner'
+import { toTaskOutcome } from '../background/adapters/tool-runner'
 import { BACKGROUND_AFTER_MS, canRunInBackground } from '../background/domain/task'
 import { rememberTools } from '../background/tool-registry'
 
@@ -14,9 +14,17 @@ import { rememberTools } from '../background/tool-registry'
  * Which tools stay out (they are tied to the turn) is `FOREGROUND_ONLY_TOOLS` in the domain.
  */
 
-type ExecOptions = { abortSignal?: AbortSignal; [key: string]: unknown }
+type ExecOptions = {
+  abortSignal?: AbortSignal
+  /**
+   * Option handed to the tool: it registers a listener that runs when the call leaves the
+   * turn for the background — so a tool with a time ceiling of its own can push it out.
+   */
+  onAdopted?: (listener: () => void) => void
+  [key: string]: unknown
+}
 
-const TITLE_ARGS = ['title', 'description', 'alt', 'prompt', 'name', 'command'] as const
+const TITLE_ARGS = ['title', 'description', 'alt', 'prompt', 'name', 'command', 'code'] as const
 
 function titleOf(tool: string, args: unknown): string {
   const record = (args ?? {}) as Record<string, unknown>
@@ -47,8 +55,13 @@ export function withAutoBackground(tools: ToolSet, input: SendMessageInput, afte
       execute: async (args: unknown, options: ExecOptions) => {
         const own = new AbortController()
         let detached = false
+        const adoptedListeners: Array<() => void> = []
+        const onAdopted = (listener: () => void) => {
+          if (detached) listener()
+          else adoptedListeners.push(listener)
+        }
         options?.abortSignal?.addEventListener('abort', () => !detached && own.abort(), { once: true })
-        const settled = original(args, { ...options, abortSignal: own.signal }).then(
+        const settled = original(args, { ...options, abortSignal: own.signal, onAdopted }).then(
           (value) => ({ value, failed: false as const }),
           (error: unknown) => ({ error, failed: true as const }),
         )
@@ -63,13 +76,13 @@ export function withAutoBackground(tools: ToolSet, input: SendMessageInput, afte
           return winner.value
         }
         detached = true
+        for (const listener of adoptedListeners) listener()
         const title = titleOf(name, args)
         const info = getBackgroundService().adopt(
           { sessionId: input.sessionId, title, label: name },
           settled.then((r) => {
             if (r.failed) return { ok: false, text: r.error instanceof Error ? r.error.message : String(r.error) }
-            const text = describeToolResult(r.value)
-            return { ok: !/^\s*error\b/i.test(text), text }
+            return toTaskOutcome(r.value)
           }),
           () => own.abort(),
           input,

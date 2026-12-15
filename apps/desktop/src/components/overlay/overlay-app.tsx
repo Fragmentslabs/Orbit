@@ -1,6 +1,7 @@
+import type React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AudioLines, Check, Copy, HeadphoneOff, Headphones, Keyboard, ShieldAlert, X } from "lucide-react"
+import { AudioLines, Check, Copy, HeadphoneOff, Headphones, Keyboard, ShieldAlert, Volume2, VolumeX, X } from "lucide-react"
 import { OVERLAY_DEFAULTS, type OverlayContext, type OverlaySettings } from "@shared/overlay"
 import { ImageGroupView } from "@/src/components/ai/image"
 import { MessageResponse } from "@/src/components/ai/message"
@@ -18,9 +19,12 @@ import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { assistantView } from "@/src/lib/overlay-answer"
 import { overlayThreadIsFresh, planOverlayCleanup } from "@/src/lib/overlay-session"
 import { chatApi, overlayApi } from "@/src/lib/ipc"
+import { routeThroughRouter } from "@/src/lib/overlay-router"
 import { sessionReasoningFor } from "@/src/stores/session-reasoning"
 import { readVisionModel, useProviderStore } from "@/src/stores/provider-store"
 import { useSessionStore, type PendingAskUI } from "@/src/stores/session-store"
+import { evaluateExpression, type MathResult } from "@/electron/lib/overlay/quick/math"
+import { classifySelection, clampChipText, suggestChips, type ChipId } from "@/electron/lib/overlay/quick/classify"
 import { cn } from "@/lib/utils"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -48,7 +52,8 @@ function truncate(text: string, max: number): string {
 }
 
 export function OverlayApp() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const mathLocale = i18n.language.startsWith("pt") ? "pt-BR" : "en"
   const [context, setContext] = useState<OverlayContext | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [look, setLook] = useState<OverlaySettings>(OVERLAY_DEFAULTS)
@@ -58,6 +63,16 @@ export function OverlayApp() {
   const [pickingModel, setPickingModel] = useState(false)
   /** Instant of the question: the previous answer leaves the screen as soon as one asks. */
   const [askedAt, setAskedAt] = useState(0)
+  /** Local answer to a typed/spoken expression: shown with no chat turn. */
+  const [quickAnswer, setQuickAnswer] = useState<MathResult | null>(null)
+  /** One-line result of a command the local router ran (open an app, change the volume): no chat turn. */
+  const [routerLine, setRouterLine] = useState<{ text: string; ok: boolean } | null>(null)
+  /** Focus was in an editable text field of the app behind the panel when it opened. */
+  const [inTextInput, setInTextInput] = useState(false)
+  /** Pointer over the panel / field being edited: either holds the open card instead of the bar. */
+  const [pointerInside, setPointerInside] = useState(false)
+  const [inputFocused, setInputFocused] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -71,12 +86,13 @@ export function OverlayApp() {
    * every OPENING — the ResizeObserver only speaks when the size changes, and reopening
    * the panel in the same state left the window at the floor.
    */
+  const collapsedRef = useRef(false)
   const reportHeight = useCallback(() => {
     const node = panelRef.current
     if (!node) return
     // +16 is the gap of the wrapper (p-2): 8 on top and 8 at the bottom. The window needs
     // all of it, otherwise the card touches the edges and loses the rounding.
-    void overlayApi.resize(Math.ceil(node.getBoundingClientRect().height) + 16)
+    void overlayApi.resize(Math.ceil(node.getBoundingClientRect().height) + 16, collapsedRef.current)
   }, [])
 
   const overlayModel = useAppSettingsModel()
@@ -180,16 +196,23 @@ export function OverlayApp() {
         // image only goes to the model if it can see; without either of the two the
         // `see_screen` refuses and the agent says it cannot look.
         visionModel: vision ?? undefined,
+        // Realtime calls run in the main process: this tells them to ask the local router first.
+        router: look.router || undefined,
+        // Same for pure arithmetic: a spoken sum is answered locally, without the model.
+        quickMath: look.quick.math || undefined,
       }
     },
-    [sessionId, model, look.vision, look.modes, look.permission],
+    [sessionId, model, look.vision, look.modes, look.permission, look.router, look.quick.math],
   )
   const turnConfigRef = useRef(turnConfig)
   turnConfigRef.current = turnConfig
   const callTurn = useCallback(() => turnConfigRef.current(true), [])
 
+  /** Line spoken locally in the classic call (the realtime call gets its line from main). */
+  const speakLocalRef = useRef<(text: string) => void>(() => {})
+
   const submit = useCallback(
-    (raw: string, spoken: boolean): boolean => {
+    (raw: string, spoken: boolean, isolated = false): boolean => {
       const body = raw.trim()
       if (!body) return false
       if (!sessionId) {
@@ -200,22 +223,58 @@ export function OverlayApp() {
         setNotice(t("overlay.noModel"))
         return false
       }
+      // Pure arithmetic is answered here, instantly: no model, no chat turn.
+      if (look.quick.math) {
+        const local = evaluateExpression(body, { locale: mathLocale })
+        if (local) {
+          setNotice(null)
+          setCopied(false)
+          setAskedAt(Date.now())
+          setQuickAnswer(local)
+          setText("")
+          // Spoken in a call: says the result and gives the turn back to listening.
+          if (spoken) speakLocalRef.current(t("overlay.mathSpoken", { result: local.formatted }))
+          return true
+        }
+      }
+      setQuickAnswer(null)
+      setRouterLine(null)
       setNotice(null)
       setCopied(false)
       setAskedAt(Date.now())
       const turn = turnConfig(spoken)
-      void chatApi.send({
-        sessionId,
-        text: body,
-        providerId: model.providerId,
-        modelId: model.modelId,
-        mode: "chat",
-        options: turn.options ?? {},
-        visionModel: turn.visionModel,
-      })
+      const toChat = () =>
+        void chatApi.send({
+          sessionId,
+          text: body,
+          providerId: model.providerId,
+          modelId: model.modelId,
+          mode: "chat",
+          // A chip is self-contained: the model gets only its short prompt, not the thread.
+          options: isolated ? { ...turn.options, isolated: true } : (turn.options ?? {}),
+          visionModel: turn.visionModel,
+        })
+      // Simple commands ("open Figma", "volume down") run in the main process with no model turn. Chips
+      // are canned prompts and skip it. Anything the router leaves alone — or any failure to ask it —
+      // goes to the chat exactly as before.
+      if (look.router && !isolated) {
+        setText("")
+        void routeThroughRouter(
+          body,
+          toChat,
+          (line) => {
+            setRouterLine(line)
+            // A local command inside a call is spoken like an answer, then the call listens again.
+            if (spoken) speakLocalRef.current(line.text)
+          },
+          overlayApi,
+        )
+        return true
+      }
+      toChat()
       return true
     },
-    [sessionId, model, turnConfig, t],
+    [sessionId, model, turnConfig, t, look.quick.math, look.router, mathLocale],
   )
   const submitRef = useRef(submit)
   submitRef.current = submit
@@ -228,6 +287,7 @@ export function OverlayApp() {
   })
   const controlRef = useRef(control)
   controlRef.current = control
+  speakLocalRef.current = (text: string) => control.call.speakLocal(text)
   // Panel modes changed during the call: the next utterance carries them (see CALL_CHANNELS.turn).
   const callLive = control.call.active && control.call.engine === "realtime"
   useEffect(() => {
@@ -247,6 +307,12 @@ export function OverlayApp() {
   const otherAsks = useMemo(() => asks.filter((ask) => !(ask.kind === "permission" && !ask.batchId)), [asks])
   const view = useMemo(() => assistantView(messages, askedAt, busy), [messages, askedAt, busy])
   const answer = view.final
+  const selectedText = context?.selection ?? null
+  /** Selected arithmetic ("2 + 3"): the result is computed locally, as soon as the selection arrives. */
+  const selectionMath = useMemo(
+    () => (look.quick.math && selectedText ? evaluateExpression(selectedText, { locale: mathLocale }) : null),
+    [look.quick.math, selectedText, mathLocale],
+  )
   /** Pictures among the text: drawn in order, as the history shows them. */
   const sectioned = view.blocks.some((block) => block.kind === "images")
   /** Session for the inline Markdown components (orbit-ui) to talk to it. */
@@ -260,6 +326,13 @@ export function OverlayApp() {
       setText("")
       setNotice(null)
       setCopied(false)
+      setQuickAnswer(null)
+      setRouterLine(null)
+      setInTextInput(false)
+      setPointerInside(false)
+      setInputFocused(false)
+      // With the collapsed bar on, the bar is what opens; the card opens when there is something to show.
+      setCollapsed(next.settings.collapsible)
       // Opening clean: the answer from the previous use does not reappear on screen. The thread of the
       // conversation goes on in the history (the "and now translate this" still points
       // to what was said before), but the panel is born empty.
@@ -283,6 +356,7 @@ export function OverlayApp() {
         setContext((current) =>
           current ? { ...current, selection: event.text, selectionApp: event.app } : current,
         )
+        setInTextInput(event.inTextInput === true)
       }
     })
     return () => {
@@ -310,6 +384,11 @@ export function OverlayApp() {
     return () => cancelAnimationFrame(handle)
   }, [context])
 
+  // The field leaves the screen during a call: it no longer holds the card open.
+  useEffect(() => {
+    if (control.call.active) setInputFocused(false)
+  }, [control.call.active])
+
   // Esc closes it in any mode; the panel is not a work window.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -331,13 +410,35 @@ export function OverlayApp() {
     return () => observer.disconnect()
   }, [reportHeight])
 
+  const userLanguage = i18n.language.startsWith("pt") ? "pt" : "en"
+  const chips = useMemo(() => {
+    if (!look.quick.chips) return []
+    const kind = selectedText && !selectionMath ? classifySelection(selectedText, { userLanguage }) : null
+    if (selectedText && selectionMath) return []
+    return suggestChips(kind, { inTextInput, length: selectedText?.length ?? 0 })
+  }, [look.quick.chips, selectedText, selectionMath, userLanguage, inTextInput])
+
+  const runChip = useCallback(
+    (id: ChipId) => {
+      const body = selectedText
+        ? t(`overlay.chipPrompt.${id}`, { text: clampChipText(selectedText), interpolation: { escapeValue: false } })
+        : t("overlay.chipPrompt.improveField")
+      setQuickAnswer(null)
+      // A chip picked while the call is listening is answered in writing: the call steps aside.
+      if (controlRef.current.call.active) controlRef.current.call.hangUp()
+      submitRef.current(body, false, true)
+    },
+    [selectedText, t],
+  )
+
   const copy = useCallback(() => {
-    if (!answer) return
-    void overlayApi.copy(answer).then(() => {
+    const payload = answer || quickAnswer?.formatted || selectionMath?.formatted
+    if (!payload) return
+    void overlayApi.copy(payload).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1400)
     })
-  }, [answer])
+  }, [answer, quickAnswer, selectionMath])
 
   const startCall = useCallback(() => {
     if (!control.ready) {
@@ -370,21 +471,73 @@ export function OverlayApp() {
    * to show — the answer arriving, a warning or an error. The selection alone opens
    * nothing (it appears as the field placeholder and as context of the turn).
    */
-  const showBody = Boolean(answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
+  // While a call only listens, the chips are on offer just as in text mode: picking one ends the call.
+  const callQuiet = !call.active || call.phase === "listening"
+  const showChips = chips.length > 0 && !quickAnswer && !routerLine && !answer && !busy && callQuiet
+  const showBody = Boolean(showChips || quickAnswer || routerLine || selectionMath || answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
+  /** Something to read or answer: while it is on screen the card cannot fold back to the bar. */
+  const somethingToShow = Boolean(showBody || busy || asks.length > 0 || pickingModel || (call.active && call.phase !== "listening"))
+  const wantCollapsed = look.collapsible && !somethingToShow && !text && !pointerInside && !inputFocused
+  useEffect(() => {
+    // Off, or something to show: the card opens (or stays open). With nothing pending, it folds into
+    // the bar after a short grace (no flicker as the pointer crosses the edge).
+    if (!look.collapsible || somethingToShow) {
+      setCollapsed(false)
+      return
+    }
+    if (!wantCollapsed) return
+    const timer = setTimeout(() => setCollapsed(true), 700)
+    return () => clearTimeout(timer)
+  }, [look.collapsible, somethingToShow, wantCollapsed])
+  collapsedRef.current = collapsed
+  // The window follows the shape (width and height), including when only the mode changes.
+  useEffect(() => {
+    requestAnimationFrame(reportHeight)
+  }, [collapsed, reportHeight])
+
+  const drag = usePanelDrag()
+  // Clicking the bar (no drag) opens the card and puts the cursor in the field.
+  const barDrag = usePanelDrag(() => {
+    setCollapsed(false)
+    requestAnimationFrame(() => {
+      if (!controlRef.current.call.active) inputRef.current?.focus()
+    })
+  })
 
   return (
-    <div className="flex h-full w-full items-end justify-center p-2">
+    <div
+      className="flex h-full w-full items-end justify-start p-2"
+      onPointerEnter={() => {
+        setPointerInside(true)
+        // Hovering the bar opens the card; with nothing typed or shown it folds back on leaving.
+        if (look.collapsible) setCollapsed(false)
+      }}
+      onPointerLeave={() => setPointerInside(false)}
+    >
       <div
         ref={panelRef}
-        className="w-full overflow-hidden rounded-[18px] border border-border/70 shadow-[0_4px_12px_-6px_rgba(0,0,0,0.8)]"
+        className={cn(
+          "overflow-hidden border border-border/70 shadow-[0_4px_12px_-6px_rgba(0,0,0,0.8)] transition-[border-radius] duration-150",
+          collapsed ? "w-fit rounded-full p-1.5" : "w-full rounded-[18px]",
+        )}
         style={{ backgroundColor: `color-mix(in oklab, var(--card) ${opacity}%, transparent)` }}
       >
+        {collapsed ? (
+          <div {...barDrag} className="flex size-9 cursor-grab touch-none items-center justify-center" aria-label={t("overlay.bar")} title={t("overlay.bar")} role="button">
+            <Persona state={personaState} className="size-9" />
+          </div>
+        ) : (
+          <>
         {permissionAsks.map((ask) => (
           <OverlayPermission key={ask.requestId} ask={ask} />
         ))}
         {/* Header: persona + question OR live listening */}
         <div className="flex items-center gap-2.5 px-3 py-2.5">
-          <div className="flex size-9 shrink-0 items-center justify-center">
+          <div
+            {...(look.collapsible ? drag : {})}
+            className={cn("flex size-9 shrink-0 items-center justify-center", look.collapsible && "cursor-grab touch-none")}
+            title={look.collapsible ? t("overlay.drag") : undefined}
+          >
             <Persona state={personaState} className="size-9" />
           </div>
 
@@ -439,6 +592,7 @@ export function OverlayApp() {
                 value={text}
                 onChange={setText}
                 onSubmit={(value) => submit(value, false)}
+                onFocusChange={setInputFocused}
                 placeholder={selection ? t("overlay.placeholderSelection") : t("overlay.placeholder")}
               />
             )}
@@ -528,6 +682,26 @@ export function OverlayApp() {
                 showBody ? "opacity-100" : "opacity-0",
               )}
             >
+              {/* Local result of an expression (typed, spoken or selected): no model involved. */}
+              {(quickAnswer || (selectionMath && !answer)) && (
+                <div className="mb-1.5 flex items-baseline gap-2" title={t("overlay.mathOf")}>
+                  <span className="min-w-0 truncate text-[12px] text-muted-foreground">
+                    {(quickAnswer ?? selectionMath)!.expression} =
+                  </span>
+                  <span className="select-text text-[18px] font-medium tabular-nums text-foreground">
+                    {(quickAnswer ?? selectionMath)!.formatted}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copy}
+                    className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+                    {copied ? t("overlay.copied") : t("overlay.copy")}
+                  </button>
+                </div>
+              )}
+
               {/* Where the text came from: without a label, "translate this" has no subject. */}
               {selection && !answer && (
                 <p className="mb-1.5 line-clamp-1 text-[11px] text-muted-foreground">
@@ -540,8 +714,29 @@ export function OverlayApp() {
                 </p>
               )}
 
+              {showChips && (
+                <div className="mb-1 flex flex-wrap gap-1.5" role="group" aria-label={t("overlay.chips.label")}>
+                  {chips.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => runChip(id)}
+                      className="h-6 rounded-full border border-border/70 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      {t(`overlay.chips.${id}`)}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {errorText && <p className="text-[12px] text-destructive">{errorText}</p>}
               {notice && !answer && <p className="text-[12px] text-muted-foreground">{notice}</p>}
+              {routerLine && !answer && (
+                <p className={cn("flex items-center gap-1.5 text-[13px]", routerLine.ok ? "text-foreground" : "text-muted-foreground")}>
+                  {routerLine.ok ? <Check className="size-3.5 shrink-0" /> : <ShieldAlert className="size-3.5 shrink-0" />}
+                  <span className="min-w-0 truncate">{routerLine.text}</span>
+                </p>
+              )}
 
               {!sectioned && !busy && view.images.length > 0 && (
                 // Pictures the agent showed: the same grid/lightbox as in the chat. They wait for the
@@ -593,6 +788,23 @@ export function OverlayApp() {
                       {copied ? t("overlay.copied") : t("overlay.copy")}
                     </button>
                   </div>
+                  {call.active && call.remainder && !busy && (
+                    // The voice read only part of the answer: the rest is marked here and can be heard on demand.
+                    <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-2.5 py-1.5">
+                      <VolumeX className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="min-w-0 flex-1 text-[11px] leading-tight text-muted-foreground">
+                        {t("overlay.restOnScreen")}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => call.speakRemainder()}
+                        className="flex shrink-0 items-center gap-1 rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-muted"
+                      >
+                        <Volume2 className="size-3" />
+                        {t("overlay.readRest")}
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -605,9 +817,47 @@ export function OverlayApp() {
             </div>
           </div>
         </div>
+          </>
+        )}
       </div>
     </div>
   )
+}
+
+/**
+ * Pointer drag of the window: the window is frameless and not natively movable, so the
+ * deltas go to the main process, which clamps them to the work area and remembers where
+ * the bar was dropped. A click without movement is left alone.
+ */
+function usePanelDrag(onActivate?: () => void) {
+  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  return {
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      start.current = { x: event.screenX, y: event.screenY, moved: false }
+    },
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+      const origin = start.current
+      if (!origin) return
+      const dx = event.screenX - origin.x
+      const dy = event.screenY - origin.y
+      if (!origin.moved) {
+        // A few pixels of slack so a click is not a drag.
+        if (Math.hypot(dx, dy) < 4) return
+        origin.moved = true
+        overlayApi.dragStart()
+      }
+      overlayApi.dragMove(dx, dy)
+    },
+    onPointerUp: (event: React.PointerEvent<HTMLElement>) => {
+      const origin = start.current
+      start.current = null
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+      if (origin?.moved) overlayApi.dragEnd()
+      else if (origin) onActivate?.()
+    },
+  }
 }
 
 /** Model chosen in Preferences → Overlay (null = the conversation model). */

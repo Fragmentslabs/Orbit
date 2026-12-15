@@ -14,6 +14,8 @@ export const CALL_CHANNELS = {
   hangup: 'voicecall:hangup',
   /** renderer -> main (send): the person pressed "interrupt". */
   interrupt: 'voicecall:interrupt',
+  /** renderer -> main (send): text already on screen, read aloud with no agent turn ("read the rest"). */
+  speak: 'voicecall:speak',
   /** renderer -> main (send): one 20 ms frame, 16 kHz mono PCM16, as an ArrayBuffer. */
   audio: 'voicecall:audio',
   /** main -> renderer: `AudioOutMessage`. */
@@ -36,6 +38,10 @@ export const CALL_CHANNELS = {
 export interface CallTurnConfig {
   readonly options?: Partial<SendMessageInput['options']>
   readonly visionModel?: SendMessageInput['visionModel']
+  /** The overlay's local intent router is on: simple spoken commands run before the chat is asked. */
+  readonly router?: boolean
+  /** The overlay's local arithmetic is on: a spoken sum is answered here, before the chat is asked. */
+  readonly quickMath?: boolean
 }
 
 export interface CallStartRequest {
@@ -88,6 +94,8 @@ export type CallEventMessage =
   | { readonly type: 'agent-sentence'; readonly displayText: string; readonly spokenText: string }
   | { readonly type: 'agent-sentence-audio'; readonly displayText: string; readonly durationMs: number }
   | { readonly type: 'agent-finished'; readonly text: string }
+  /** What the voice did not say of the last answer (empty clears it): offered as "read the rest". */
+  | { readonly type: 'held'; readonly text: string }
   | { readonly type: 'speaking'; readonly speaking: boolean }
   | { readonly type: 'interrupted'; readonly spokenText: string }
   | { readonly type: 'error'; readonly code: string; readonly message: string; readonly fatal: boolean }

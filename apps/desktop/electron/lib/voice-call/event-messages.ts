@@ -18,6 +18,8 @@ export function toEventMessage(event: CallEvent): CallEventMessage | null {
       return { type: 'agent-sentence-audio', displayText: event.displayText, durationMs: event.durationMs }
     case 'agent-finished':
       return { type: 'agent-finished', text: event.text }
+    case 'held-text':
+      return { type: 'held', text: event.text }
     case 'speaking-started':
       return { type: 'speaking', speaking: true }
     case 'speaking-ended':

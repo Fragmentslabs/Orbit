@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react"
+import { useSessionStore } from "@/src/stores/session-store"
 
 export type WorkspaceMode = "chat" | "code"
 
@@ -36,6 +37,8 @@ type WorkspaceContextType = {
   setView: (view: WorkspaceView) => void
   folders: string[]
   setFolders: (folders: string[]) => void
+  /** Opens a folder in code mode — the same flow as opening a folder from the Finder. */
+  openFolderInCode: (directory: string) => Promise<void>
 }
 
 const WorkspaceContext = createContext<WorkspaceContextType | null>(null)
@@ -62,8 +65,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const openFolderInCode = async (directory: string) => {
+    await useSessionStore.getState().createSession("code", { directory, setActive: true })
+    setMode("code")
+    setView("chat")
+    setFolders([directory])
+  }
+
   return (
-    <WorkspaceContext.Provider value={{ mode, setMode, view, setView, folders, setFolders }}>
+    <WorkspaceContext.Provider value={{ mode, setMode, view, setView, folders, setFolders, openFolderInCode }}>
       {children}
     </WorkspaceContext.Provider>
   )

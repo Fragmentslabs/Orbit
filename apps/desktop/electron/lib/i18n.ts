@@ -280,8 +280,8 @@ export const MESSAGES = {
     en: '(the task returned no text)',
   },
   'background.showMedia': {
-    'pt-BR': 'Se o resultado tem imagens ou áudio (orbit-media:// ou orbit-audio://), mostre-os ao usuário com show_image ou o player correspondente.',
-    en: 'If the result has pictures or audio (orbit-media:// or orbit-audio://), show them to the user with show_image or the matching player.',
+    'pt-BR': 'Se o resultado tem imagens ou áudio (orbit-media:// ou orbit-audio://), mostre-os ao usuário com show_image ou show_audio.',
+    en: 'If the result has pictures or audio (orbit-media:// or orbit-audio://), show them to the user with show_image or show_audio.',
   },
   'subchat.finished': {
     'pt-BR': 'O subchat "{{title}}" (#{{id}}) terminou:',
@@ -493,6 +493,64 @@ export const MESSAGES = {
   'computer.overlayStop': {
     'pt-BR': 'Parar',
     en: 'Stop',
+  },
+
+  // ── Overlay: result lines of the local intent router (no model turn ran) ──
+  'overlayRouter.opened': {
+    'pt-BR': 'Abri o {{app}}',
+    en: 'Opened {{app}}',
+  },
+  'overlayRouter.math': {
+    'pt-BR': 'Resultado: {{result}}',
+    en: 'Result: {{result}}',
+  },
+  'overlayRouter.volume': {
+    'pt-BR': 'Volume em {{level}}%',
+    en: 'Volume at {{level}}%',
+  },
+  'overlayRouter.muted': {
+    'pt-BR': 'Som desligado',
+    en: 'Sound muted',
+  },
+  'overlayRouter.ambiguous': {
+    'pt-BR': 'Qual deles? {{options}}',
+    en: 'Which one? {{options}}',
+  },
+  'overlayRouter.failedOpen': {
+    'pt-BR': 'Não consegui abrir o {{app}}',
+    en: 'Could not open {{app}}',
+  },
+  'overlayRouter.url': {
+    'pt-BR': 'Abri {{host}}',
+    en: 'Opened {{host}}',
+  },
+  'overlayRouter.media.play': {
+    'pt-BR': 'Tocando no {{player}}',
+    en: 'Playing in {{player}}',
+  },
+  'overlayRouter.media.pause': {
+    'pt-BR': 'Pausei o {{player}}',
+    en: 'Paused {{player}}',
+  },
+  'overlayRouter.media.next': {
+    'pt-BR': 'Próxima faixa no {{player}}',
+    en: 'Next track in {{player}}',
+  },
+  'overlayRouter.media.previous': {
+    'pt-BR': 'Faixa anterior no {{player}}',
+    en: 'Previous track in {{player}}',
+  },
+  'overlayRouter.failedUrl': {
+    'pt-BR': 'Não consegui abrir {{host}}',
+    en: 'Could not open {{host}}',
+  },
+  'overlayRouter.failedMedia': {
+    'pt-BR': 'Não consegui controlar a mídia',
+    en: 'Could not control the media',
+  },
+  'overlayRouter.failedVolume': {
+    'pt-BR': 'Não consegui mudar o volume',
+    en: 'Could not change the volume',
   },
 
   // ── Default session titles ────────────────────────────────────────────────

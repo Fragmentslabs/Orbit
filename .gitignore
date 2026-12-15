@@ -36,6 +36,8 @@ apps/desktop/.ffmpeg-build
 apps/desktop/resources/ffmpeg
 # Bundled embedding model (npm run memory:bundle) — 139 MB, never commit
 apps/desktop/resources/memory-embed
+# Bundled Overlay router model (npm run router-model:bundle) — ~176 MB, never commit
+apps/desktop/resources/router-model
 # Video/motion edit outputs: the edit/ folder the tools create next to the
 # footage (renders, transcripts, contact sheets) is always generated, never authored.
 edit/

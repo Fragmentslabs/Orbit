@@ -21,11 +21,13 @@ import { setAudioModeAsync } from 'expo-audio'
 import {
   VOICE_DEFAULTS,
   callSpeech,
+  detectVoiceDelivery,
   isSpeech,
   speechText,
   takeSpeakable,
   trackNoise,
   turnEnded,
+  type VoiceDelivery,
 } from '@orbit/shared'
 
 import { createCallSpeaker, type CallSpeaker } from '~/lib/call-speaker'
@@ -57,6 +59,8 @@ interface ReplyState {
   ignore: boolean
   /** The turn was busy at least once — only then does `idle` mean finished. */
   sawBusy: boolean
+  /** How much of the answer this turn is read aloud (from the person's own words). */
+  delivery: VoiceDelivery
 }
 
 const idleReply = (): ReplyState => ({
@@ -67,6 +71,7 @@ const idleReply = (): ReplyState => ({
   done: true,
   ignore: true,
   sawBusy: false,
+  delivery: 'digest',
 })
 
 /** Speech error codes that make the call useless (the rest only skip a sentence). */
@@ -144,6 +149,7 @@ export function useVoiceCall({
         done: false,
         ignore: false,
         sawBusy: false,
+        delivery: detectVoiceDelivery(text) ?? 'digest',
       }
       if (!submitRef.current(text)) {
         setError(i18n.t('promptInput.voice.failed'))
@@ -259,7 +265,7 @@ export function useVoiceCall({
       return
     }
     const speaker = ensureSpeaker()
-    const speech = callSpeech(message)
+    const speech = callSpeech(message, reply.delivery)
     const say = (raw: string) => {
       const spoken = speechText(raw)
       if (!spoken) return

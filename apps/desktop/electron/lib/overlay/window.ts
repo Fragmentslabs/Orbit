@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, screen, type WebContents } from 'electron'
 import { floatAboveFullScreen } from '../float-above-fullscreen'
 import {
@@ -9,7 +10,11 @@ import {
 import { getAppSettings, onAppSettingsChange } from '../app-settings'
 import { getComputerDriver, isComputerAvailable } from '../computer'
 import { overlayOpenContext, setOverlayOpenContext } from './open-context'
+import { readBarAnchor, writeBarAnchor } from './bar-store'
+import { focusedInTextInput } from './focus'
+import { anchorAfterDrag, movedAnchor, placeWindow, settleAnchor, validAnchor, type BarAnchor, type Rect } from './geometry'
 import { frontmostForeignWindow, readSelectedText } from './selection'
+import { claimShortcutOwner, releaseShortcutOwner, shortcutOwnerFile } from './shortcut-owner'
 
 /**
  * The overlay window (⇧⌘space): it comes down at the bottom of the screen, on top of
@@ -33,7 +38,6 @@ export interface OverlayHost {
 }
 
 export const OVERLAY_WIDTH = 660
-const MARGIN_BOTTOM = 0
 /** Gap to the left or right edge of the screen (the card's own 8 pt padding comes on top). */
 const MARGIN_SIDE = 8
 /**
@@ -43,6 +47,9 @@ const MARGIN_SIDE = 8
  */
 const MIN_HEIGHT = 74
 const MAX_HEIGHT = 520
+/** Collapsed bar: the persona alone in a round card (36 pt persona + 6 pt ring + the 8 pt gap each side). */
+export const COMPACT_WIDTH = 64
+const COMPACT_HEIGHT = 64
 /** Time of the "bye" before the window goes away (the final speech still plays). */
 const FAREWELL_MS = 1200
 
@@ -80,6 +87,8 @@ export function markOverlayReady(): void {
 /** Called in before-quit: without this the panel's `close` would block the exit. */
 export function disposeOverlay(): void {
   disposing = true
+  stopShortcutRetry()
+  releaseShortcutOwner(shortcutOwnerPath())
   const target = getOverlayWindow()
   if (target && !target.isDestroyed()) target.destroy()
 }
@@ -121,25 +130,82 @@ function targetDisplay() {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
 }
 
+/** Collapsed to the persona alone (the renderer decides and reports it with the height). */
+let compact = false
+/** Where the person dragged the bar (null = the preset position). Persisted across runs. */
+let barAnchor: BarAnchor | null = null
+let barAnchorLoaded = false
+/** Window bounds when the current drag began. */
+let dragStart: Rect | null = null
+
+function barFile(): string {
+  return join(app.getPath('userData'), 'overlay-bar.json')
+}
+
+function currentAnchor(): BarAnchor | null {
+  if (!barAnchorLoaded) {
+    barAnchorLoaded = true
+    const areas = screen.getAllDisplays().map((display) => display.workArea)
+    barAnchor = settleAnchor(validAnchor(readBarAnchor(barFile()), areas), areas, OVERLAY_WIDTH, COMPACT_WIDTH)
+  }
+  return barAnchor
+}
+
 /** Keeps the bottom edge anchored: growing upwards cannot push the panel off screen. */
 function place(nextHeight: number): void {
   const target = getOverlayWindow()
   if (!target) return
-  const area = (anchorDisplay ?? targetDisplay()).workArea
-  height = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(nextHeight)))
-  const position = overlaySettings().position
-  const x =
-    position === 'left'
-      ? area.x + MARGIN_SIDE
-      : position === 'right'
-        ? area.x + area.width - OVERLAY_WIDTH - MARGIN_SIDE
-        : area.x + (area.width - OVERLAY_WIDTH) / 2
-  target.setBounds({
-    x: Math.round(x),
-    y: Math.round(area.y + area.height - height - MARGIN_BOTTOM),
-    width: OVERLAY_WIDTH,
-    height,
-  })
+  const anchor = currentAnchor()
+  // A dragged bar lives on the monitor it was dropped on; otherwise, the cursor's.
+  const display = anchor ? screen.getDisplayNearestPoint({ x: anchor.x + 8, y: anchor.bottom - 8 }) : (anchorDisplay ?? targetDisplay())
+  const floor = compact ? COMPACT_HEIGHT : MIN_HEIGHT
+  height = Math.min(MAX_HEIGHT, Math.max(floor, Math.round(nextHeight)))
+  target.setBounds(
+    placeWindow({
+      area: display.workArea,
+      width: compact ? COMPACT_WIDTH : OVERLAY_WIDTH,
+      height,
+      anchor,
+      preset: overlaySettings().position,
+      marginSide: MARGIN_SIDE,
+    }),
+  )
+}
+
+/** Drag of the bar, driven by the renderer's pointer: the window is not natively movable. */
+export function beginOverlayDrag(): void {
+  dragStart = getOverlayWindow()?.getBounds() ?? null
+}
+
+export function moveOverlayDrag(dx: number, dy: number): void {
+  const target = getOverlayWindow()
+  if (!target || !dragStart) return
+  barAnchor = movedAnchor(dragStart, dx, dy)
+  barAnchorLoaded = true
+  // Same size, new place: the bounds are clamped to the work area like any other placement.
+  place(height)
+}
+
+export function endOverlayDrag(): void {
+  if (!dragStart) return
+  dragStart = null
+  // Persist what the clamping actually produced, so the next run starts where the bar IS.
+  const target = getOverlayWindow()
+  if (target) {
+    const bounds = target.getBounds()
+    // The bar's resting place, not the card's left edge: a card dropped on the right side
+    // folds to the right corner (see anchorAfterDrag).
+    barAnchor = anchorAfterDrag(bounds, screen.getDisplayMatching(bounds).workArea, COMPACT_WIDTH)
+  }
+  writeBarAnchor(barFile(), barAnchor)
+}
+
+/** Forgets the dragged position: back to the preset of Preferences → Overlay. */
+export function resetOverlayPosition(): void {
+  barAnchor = null
+  barAnchorLoaded = true
+  writeBarAnchor(barFile(), null)
+  if (getOverlayWindow()?.isVisible()) place(height)
 }
 
 function createWindow(): Promise<BrowserWindow> {
@@ -247,7 +313,10 @@ export async function openOverlay(options?: { call?: boolean }): Promise<void> {
   // than the card cuts its top and the top corners come out straight. After the first
   // measurement the last height applies; the renderer reports the exact one as soon as
   // it opens and the extra gap stays transparent (the window has no background).
-  place(measured ? height : MIN_HEIGHT)
+  // With the reduced bar on, it is the default on opening too: the renderer opens it up
+  // when there is something to show, or on hover/click.
+  compact = settings.collapsible
+  place(compact ? COMPACT_HEIGHT : measured ? height : MIN_HEIGHT)
   if (!target.isVisible()) {
     if (call) target.showInactive()
     else {
@@ -260,18 +329,18 @@ export async function openOverlay(options?: { call?: boolean }): Promise<void> {
 
   // In parallel with the selection and out of the shortcut's path: the panel is already open.
   void captureOpenContext().catch(() => undefined)
-  void readSelectedText()
-    .catch(() => null)
-    .then((selection) => {
-      lastSelection = selection ? { text: selection.text, app: selection.app, at: Date.now() } : null
-      const current = getOverlayWindow()
-      if (!current || !current.isVisible()) return
-      current.webContents.send('overlay:event', {
-        type: 'selection',
-        text: selection?.text ?? null,
-        app: selection?.app ?? null,
-      } satisfies OverlayEvent)
-    })
+  const inTextInput = settings.quick.chips ? focusedInTextInput().catch(() => false) : Promise.resolve(false)
+  void Promise.all([readSelectedText().catch(() => null), inTextInput]).then(([selection, editable]) => {
+    lastSelection = selection ? { text: selection.text, app: selection.app, at: Date.now() } : null
+    const current = getOverlayWindow()
+    if (!current || !current.isVisible()) return
+    current.webContents.send('overlay:event', {
+      type: 'selection',
+      text: selection?.text ?? null,
+      app: selection?.app ?? null,
+      inTextInput: editable,
+    } satisfies OverlayEvent)
+  })
 }
 
 /**
@@ -320,9 +389,10 @@ export function toggleOverlay(options?: { call?: boolean }): void {
 }
 
 /** The renderer measures the content and asks for the height; the window follows. */
-export function resizeOverlay(nextHeight: number): void {
+export function resizeOverlay(nextHeight: number, collapsed = false): void {
   if (!getOverlayWindow()) return
   measured = true
+  compact = collapsed
   place(nextHeight)
 }
 
@@ -360,17 +430,50 @@ export function endOverlayCall(reason?: string): void {
   }, FAREWELL_MS)
 }
 
+/** The shortcut owner file, shared by every profile (installed and dev run side by side). */
+function shortcutOwnerPath(): string {
+  return shortcutOwnerFile(app.getPath('appData'))
+}
+
+let shortcutRetry: ReturnType<typeof setInterval> | null = null
+
+function stopShortcutRetry(): void {
+  if (shortcutRetry) {
+    clearInterval(shortcutRetry)
+    shortcutRetry = null
+  }
+}
+
 /** Registers the global shortcut according to the preferences. Returns the conflict, if any. */
 export function syncOverlayShortcut(): { ok: boolean; error?: string } {
+  stopShortcutRetry()
   globalShortcut.unregister(OVERLAY_SHORTCUT)
   shortcutError = null
-  if (!overlaySettings().enabled) return { ok: true }
+  const file = shortcutOwnerPath()
+  if (!overlaySettings().enabled) {
+    releaseShortcutOwner(file)
+    return { ok: true }
+  }
+  const claim = claimShortcutOwner(file, app.isPackaged ? 'Orbit' : 'Orbit (dev)')
+  if ('blockedBy' in claim) {
+    shortcutError = 'otherInstance'
+    // Now and then: when the instance that owns the shortcut goes away, this one takes it.
+    shortcutRetry = setInterval(() => {
+      if (overlaySettings().enabled) syncOverlayShortcut()
+    }, 3000)
+    return { ok: false, error: shortcutError }
+  }
   try {
     const registered = globalShortcut.register(OVERLAY_SHORTCUT, () => toggleOverlay())
-    if (!registered) shortcutError = 'inUse'
-    return registered ? { ok: true } : { ok: false, error: 'inUse' }
+    if (!registered) {
+      shortcutError = 'inUse'
+      releaseShortcutOwner(file)
+      return { ok: false, error: shortcutError }
+    }
+    return { ok: true }
   } catch (err) {
     shortcutError = err instanceof Error ? err.message : String(err)
+    releaseShortcutOwner(file)
     return { ok: false, error: shortcutError }
   }
 }
@@ -387,9 +490,15 @@ export function overlayShortcutStatus(): { shortcut: string; ok: boolean; error?
 /** Preferences changing with the panel open: shortcut, opacity and persona live. */
 export function watchOverlaySettings(): void {
   onAppSettingsChange((next, prev) => {
-    if (next.overlay.enabled !== prev.overlay.enabled) syncOverlayShortcut()
+    if (next.overlay.enabled !== prev.overlay.enabled) {
+      syncOverlayShortcut()
+      // Turning the shortcut off takes the panel with it: that key is what opened it.
+      if (!next.overlay.enabled) hideOverlay()
+    }
     if (!getOverlayWindow()) return
     // The panel is open: it slides to the new side right away.
+    // Choosing a preset again drops the dragged position.
+    if (next.overlay.position !== prev.overlay.position) resetOverlayPosition()
     if (next.overlay.position !== prev.overlay.position && win?.isVisible()) place(height)
     // Any change in the block counts, including the MODEL: the window is
     // pre-warmed and does not reload on every opening, so without this relay it

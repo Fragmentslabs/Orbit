@@ -121,3 +121,32 @@ describe("parseOrbitUi pretty-printed", () => {
     expect(pending).toBe(true)
   })
 })
+
+describe("orbit-ui audio block", () => {
+  it("accepts an audio that lives in the app audio store", () => {
+    const { blocks } = parseOrbitUi('{"type":"audio","src":"orbit-audio://aud_abc123.wav","title":"Toque"}', false)
+    expect(blocks).toEqual([{ type: "audio", src: "orbit-audio://aud_abc123.wav", title: "Toque" }])
+  })
+
+  it("refuses an audio from anywhere else", () => {
+    expect(parseOrbitUi('{"type":"audio","src":"https://example.com/a.mp3"}', false).blocks).toEqual([])
+    expect(parseOrbitUi('{"type":"audio","src":"/tmp/a.wav"}', false).blocks).toEqual([])
+    expect(parseOrbitUi('{"type":"audio","src":"orbit-audio://../secret.wav"}', false).blocks).toEqual([])
+  })
+})
+
+describe("orbit-ui file block", () => {
+  it("accepts a file and a folder card", () => {
+    expect(
+      parseOrbitUi('{"type":"file","path":"/Users/me/project","kind":"folder","label":"Projeto"}', false).blocks,
+    ).toEqual([{ type: "file", path: "/Users/me/project", kind: "folder", label: "Projeto" }])
+    expect(parseOrbitUi('{"type":"file","path":"docs/relatorio.pdf"}', false).blocks).toEqual([
+      { type: "file", path: "docs/relatorio.pdf", kind: "file" },
+    ])
+  })
+
+  it("refuses a URL as a path", () => {
+    expect(parseOrbitUi('{"type":"file","path":"https://example.com/x"}', false).blocks).toEqual([])
+    expect(parseOrbitUi('{"type":"file","path":""}', false).blocks).toEqual([])
+  })
+})

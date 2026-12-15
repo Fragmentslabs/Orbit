@@ -24,7 +24,7 @@ import { Suggestion } from "@/src/components/ai/suggestion"
 import { ChatMessages } from "@/src/components/chat-messages"
 import { CompactionSuggestionCard } from "@/src/components/compaction-suggestion-card"
 import { OrchestrationPlanCard } from "@/src/components/orchestration-plan-card"
-import { BackgroundTasks } from "@/src/components/background-tasks"
+import { RunningBackgroundTasks } from "@/src/components/background-tasks"
 import { TaskProgress } from "@/src/components/task-progress"
 import { useBackgroundStore } from "@/src/stores/background-store"
 import { ComputerUseCard } from "@/src/components/computer-use-card"
@@ -124,6 +124,8 @@ export function ChatView({ sessionId, embedded = false, startScreen, hideFolders
   // What runs outside the turn (shell commands and tool calls moved to the background). The main
   // process keeps it across chat switches; opening the chat reads what it has now.
   const backgroundTasks = useBackgroundStore((s) => (session ? s.tasks[session.id] : undefined))
+  // Only what is running shows in the chat: an ended task lives in the conversation's notice.
+  const runningBackground = backgroundTasks?.filter((task) => task.state === "running") ?? []
   const backgroundSessionId = session?.id
   useEffect(() => {
     if (backgroundSessionId) void useBackgroundStore.getState().load(backgroundSessionId)
@@ -706,7 +708,7 @@ export function ChatView({ sessionId, embedded = false, startScreen, hideFolders
   const showComputerCard = !!computerActivity || computerShotCount > 0
 
   const hasInlineCards =
-    showComputerCard || !!session?.revert || planInFlow || pendingAsks.length > 0 || showCompactionSuggestion || (backgroundTasks?.length ?? 0) > 0
+    showComputerCard || !!session?.revert || planInFlow || pendingAsks.length > 0 || showCompactionSuggestion || runningBackground.length > 0
 
   // -mt-4 eats half of ConversationContent's gap-8: the card stays near
   // the turn that generated it, without sticking to the last message.
@@ -716,12 +718,11 @@ export function ChatView({ sessionId, embedded = false, startScreen, hideFolders
       {showComputerCard && <ComputerUseCard sessionId={session?.id} />}
       {/* Revert active: bar with undone changes + undo button */}
       {session?.revert && <RevertBar session={session} />}
-      {/* What is running in the background: the conversation is free while it works */}
-      {backgroundTasks && backgroundTasks.length > 0 && (
-        <BackgroundTasks
-          tasks={backgroundTasks}
+      {/* What is running in the background: one quiet line in the chat while it works */}
+      {runningBackground.length > 0 && (
+        <RunningBackgroundTasks
+          tasks={runningBackground}
           onCancel={(id) => void useBackgroundStore.getState().cancel(id)}
-          onDismiss={(id) => void useBackgroundStore.getState().dismiss(id)}
         />
       )}
       {/* Proposed orchestration plan — approve/reject */}

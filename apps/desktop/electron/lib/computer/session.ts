@@ -6,6 +6,7 @@ import { tNow } from '../i18n'
 import { reply as answerAsk } from '../ask-broker'
 import { disposeComputerPanels, setComputerPanelsSession } from './panels'
 import { finishOrphanRecording, disposeRecordings } from './recording'
+import { computerLedger } from './ledger'
 import { forgetShots } from './shots'
 import { ComputerError } from './types'
 
@@ -188,6 +189,8 @@ export function endActivity(sessionId: string): void {
   live.delete(sessionId)
   // The screenshot only lives while the control lasts: memory does not keep an old image.
   forgetShots(sessionId)
+  // The delivery ledger is per control session too: nothing outlives it.
+  computerLedger.clear(sessionId)
   // A recording the agent did not stop: build it and store it in the gallery.
   void finishOrphanRecording(sessionId)
   releaseEnhanced(sessionId)
