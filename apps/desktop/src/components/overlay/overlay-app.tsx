@@ -21,6 +21,7 @@ import { chatApi, overlayApi } from "@/src/lib/ipc"
 import { sessionReasoningFor } from "@/src/stores/session-reasoning"
 import { readVisionModel, useProviderStore } from "@/src/stores/provider-store"
 import { useSessionStore, type PendingAskUI } from "@/src/stores/session-store"
+import { evaluateExpression, type MathResult } from "@/electron/lib/overlay/quick/math"
 import { cn } from "@/lib/utils"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -48,7 +49,8 @@ function truncate(text: string, max: number): string {
 }
 
 export function OverlayApp() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const mathLocale = i18n.language.startsWith("pt") ? "pt-BR" : "en"
   const [context, setContext] = useState<OverlayContext | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [look, setLook] = useState<OverlaySettings>(OVERLAY_DEFAULTS)
@@ -58,6 +60,8 @@ export function OverlayApp() {
   const [pickingModel, setPickingModel] = useState(false)
   /** Instant of the question: the previous answer leaves the screen as soon as one asks. */
   const [askedAt, setAskedAt] = useState(0)
+  /** Local answer to a typed/spoken expression: shown with no chat turn. */
+  const [quickAnswer, setQuickAnswer] = useState<MathResult | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -200,6 +204,19 @@ export function OverlayApp() {
         setNotice(t("overlay.noModel"))
         return false
       }
+      // Pure arithmetic is answered here, instantly: no model, no chat turn.
+      if (look.quick.math) {
+        const local = evaluateExpression(body, { locale: mathLocale })
+        if (local) {
+          setNotice(null)
+          setCopied(false)
+          setAskedAt(Date.now())
+          setQuickAnswer(local)
+          setText("")
+          return true
+        }
+      }
+      setQuickAnswer(null)
       setNotice(null)
       setCopied(false)
       setAskedAt(Date.now())
@@ -215,7 +232,7 @@ export function OverlayApp() {
       })
       return true
     },
-    [sessionId, model, turnConfig, t],
+    [sessionId, model, turnConfig, t, look.quick.math, mathLocale],
   )
   const submitRef = useRef(submit)
   submitRef.current = submit
@@ -247,6 +264,12 @@ export function OverlayApp() {
   const otherAsks = useMemo(() => asks.filter((ask) => !(ask.kind === "permission" && !ask.batchId)), [asks])
   const view = useMemo(() => assistantView(messages, askedAt, busy), [messages, askedAt, busy])
   const answer = view.final
+  const selectedText = context?.selection ?? null
+  /** Selected arithmetic ("2 + 3"): the result is computed locally, as soon as the selection arrives. */
+  const selectionMath = useMemo(
+    () => (look.quick.math && selectedText ? evaluateExpression(selectedText, { locale: mathLocale }) : null),
+    [look.quick.math, selectedText, mathLocale],
+  )
   /** Pictures among the text: drawn in order, as the history shows them. */
   const sectioned = view.blocks.some((block) => block.kind === "images")
   /** Session for the inline Markdown components (orbit-ui) to talk to it. */
@@ -260,6 +283,7 @@ export function OverlayApp() {
       setText("")
       setNotice(null)
       setCopied(false)
+      setQuickAnswer(null)
       // Opening clean: the answer from the previous use does not reappear on screen. The thread of the
       // conversation goes on in the history (the "and now translate this" still points
       // to what was said before), but the panel is born empty.
@@ -332,12 +356,13 @@ export function OverlayApp() {
   }, [reportHeight])
 
   const copy = useCallback(() => {
-    if (!answer) return
-    void overlayApi.copy(answer).then(() => {
+    const payload = answer || quickAnswer?.formatted || selectionMath?.formatted
+    if (!payload) return
+    void overlayApi.copy(payload).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1400)
     })
-  }, [answer])
+  }, [answer, quickAnswer, selectionMath])
 
   const startCall = useCallback(() => {
     if (!control.ready) {
@@ -370,7 +395,7 @@ export function OverlayApp() {
    * to show — the answer arriving, a warning or an error. The selection alone opens
    * nothing (it appears as the field placeholder and as context of the turn).
    */
-  const showBody = Boolean(answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
+  const showBody = Boolean(quickAnswer || selectionMath || answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
 
   return (
     <div className="flex h-full w-full items-end justify-center p-2">
@@ -528,6 +553,26 @@ export function OverlayApp() {
                 showBody ? "opacity-100" : "opacity-0",
               )}
             >
+              {/* Local result of an expression (typed, spoken or selected): no model involved. */}
+              {(quickAnswer || (selectionMath && !answer)) && (
+                <div className="mb-1.5 flex items-baseline gap-2" title={t("overlay.mathOf")}>
+                  <span className="min-w-0 truncate text-[12px] text-muted-foreground">
+                    {(quickAnswer ?? selectionMath)!.expression} =
+                  </span>
+                  <span className="select-text text-[18px] font-medium tabular-nums text-foreground">
+                    {(quickAnswer ?? selectionMath)!.formatted}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copy}
+                    className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+                    {copied ? t("overlay.copied") : t("overlay.copy")}
+                  </button>
+                </div>
+              )}
+
               {/* Where the text came from: without a label, "translate this" has no subject. */}
               {selection && !answer && (
                 <p className="mb-1.5 line-clamp-1 text-[11px] text-muted-foreground">

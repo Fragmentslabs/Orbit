@@ -4832,9 +4832,15 @@
     "copied": "Copiado",
     "noModel": "Escolha um modelo em Preferências → Overlay.",
     "preparing": "Preparando a conversa…",
-    "callUnavailable": "Ligue a fala e o ditado em Preferências → Voz para falar com o Orbit."
+    "callUnavailable": "Ligue a fala e o ditado em Preferências → Voz para falar com o Orbit.",
+    "mathOf": "Calculado localmente"
   },
   "overlaySettings": {
+    "quick": {
+      "title": "Respostas instantâneas",
+      "description": "Respondidas neste computador, sem modelo e sem espera.",
+      "math": { "title": "Contas", "description": "Mostra o resultado de expressões como 2 + 3 ou 15% de 200, selecionadas ou digitadas, sem iniciar uma conversa." }
+    },
     "permission": {
       "title": "Permissões",
       "hint": "Quanto o painel pode fazer sem perguntar. É um nível só dele: não segue o dos seus chats.",

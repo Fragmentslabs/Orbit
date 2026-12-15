@@ -4806,9 +4806,15 @@
     "copied": "Copied",
     "noModel": "Pick a model in Settings → Overlay.",
     "preparing": "Preparing the conversation…",
-    "callUnavailable": "Turn on speech and dictation in Settings → Voice to talk to Orbit."
+    "callUnavailable": "Turn on speech and dictation in Settings → Voice to talk to Orbit.",
+    "mathOf": "Calculated locally"
   },
   "overlaySettings": {
+    "quick": {
+      "title": "Instant answers",
+      "description": "Answered on this computer, with no model and no wait.",
+      "math": { "title": "Math", "description": "Shows the result of expressions like 2 + 3 or 15% of 200, selected or typed, without starting a chat." }
+    },
     "permission": {
       "title": "Permissions",
       "hint": "How much the panel may do without asking. It is the panel's own level: it does not follow your chats.",

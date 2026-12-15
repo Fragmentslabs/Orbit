@@ -58,6 +58,13 @@ export interface OverlaySettings {
    * reads the level of the chats, and it has no per-chat selector.
    */
   permission: PermissionMode
+  /** Instant local answers: no model, no chat turn. */
+  quick: OverlayQuick
+}
+
+export interface OverlayQuick {
+  /** Arithmetic ("2 + 3", "15% of 200") is answered locally, instantly. */
+  math: boolean
 }
 
 export interface OverlayModes {
@@ -101,6 +108,7 @@ export const OVERLAY_DEFAULTS: OverlaySettings = {
   // A quick question from a shortcut should not stop at a permission card: the panel is a
   // one-line surface. Critical actions still ask, so this is "Autonomy", not "Unrestricted".
   permission: "approve",
+  quick: { math: true },
 }
 
 /** Completes a partial/old block, discarding values outside the domain. */
@@ -117,6 +125,7 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
         }
       : null
   const modes = (value.modes && typeof value.modes === "object" ? value.modes : {}) as Partial<OverlayModes>
+  const quick = (value.quick && typeof value.quick === "object" ? value.quick : {}) as Partial<OverlayQuick>
   const opacity =
     typeof value.opacity === "number" && Number.isFinite(value.opacity)
       ? Math.min(1, Math.max(OVERLAY_OPACITY_MIN, value.opacity))
@@ -133,6 +142,9 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
     permission: OVERLAY_PERMISSIONS.includes(value.permission as PermissionMode)
       ? (value.permission as PermissionMode)
       : OVERLAY_DEFAULTS.permission,
+    quick: {
+      math: typeof quick.math === "boolean" ? quick.math : OVERLAY_DEFAULTS.quick.math,
+    },
     modes: {
       web: typeof modes.web === "boolean" ? modes.web : OVERLAY_DEFAULTS.modes.web,
       memory: typeof modes.memory === "boolean" ? modes.memory : OVERLAY_DEFAULTS.modes.memory,

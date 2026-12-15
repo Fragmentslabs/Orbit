@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Command, Eye, Monitor, Search, Shield, Volume2 } from "lucide-react"
+import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Calculator, Command, Eye, Monitor, Search, Shield, Volume2 } from "lucide-react"
 import { modelSupportsVision, type PermissionMode } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlayPosition, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
@@ -152,6 +152,16 @@ export function OverlayPanel() {
           ]}
         />
       </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection title={t("overlaySettings.quick.title")} description={t("overlaySettings.quick.description")}>
+        <SettingRow icon={Calculator} title={t("overlaySettings.quick.math.title")} description={t("overlaySettings.quick.math.description")}>
+          <SettingSwitch
+            checked={overlay.quick.math}
+            onChange={(math) => set({ quick: { ...overlay.quick, math } })}
+            label={t("overlaySettings.quick.math.title")}
+          />
+        </SettingRow>
       </SettingsSection>
 
       <SettingsSection title={t("overlaySettings.modes.title")} description={t("overlaySettings.modes.description")}>
