@@ -204,6 +204,9 @@ import { registerVoiceIpc, syncWhisperServer } from './lib/voice'
 import { registerPolishIpc } from './lib/voice/polish-ipc'
 import { announceToCall, registerVoiceCallIpc } from './lib/voice-call/ipc'
 import { startBackgroundTasks, stopBackgroundTasks } from './lib/background'
+import { registerImageIpc, shutdownImageEngine } from './lib/image-gen'
+import { registerLabIpc } from './lib/lab'
+import { registerVoiceIpc as registerSpeechLabIpc, shutdownVoiceEngine } from './lib/voice-gen'
 import { registerGitIpc } from './lib/git'
 import { stopWorker as stopEmbeddingWorker } from './lib/memory/embedding'
 import { setupMemoryScheduler } from './lib/memory/scheduler'
@@ -1492,6 +1495,11 @@ app.whenReady().then(async () => {
   registerVoiceIpc()
   registerPolishIpc()
   registerVoiceCallIpc()
+  // Local image generation (Imagens): models, generation and upscaling behind engine ports.
+  registerImageIpc()
+  // The Lab around the sections (activation, hiding) and its Voice section (speech + cloning).
+  registerLabIpc()
+  registerSpeechLabIpc()
 
   // Provider/model catalog (models.dev)
   ipcMain.handle('catalog:get', () => getCatalog())
@@ -2957,6 +2965,8 @@ app.whenReady().then(async () => {
     void stopBackgroundTasks()
     // Agent CLIs (cli:*): each process ends; the session bindings stay for the next start.
     void shutdownRuntimes()
+    void shutdownImageEngine()
+    void shutdownVoiceEngine()
     stopWatchingNodaraBridge()
     stopWatchingFractaSettings()
     // Pipeline mode runs outside any session: without this, a phase in flight

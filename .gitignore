@@ -23,6 +23,14 @@ apps/*/.expo
 # (apps/desktop/scripts/build-whisper-server.mjs)
 apps/desktop/.whisper-build
 apps/desktop/resources/whisper
+# local image engine (sd.cpp): source/build and the generated binaries
+# (apps/desktop/scripts/build-sdcpp.mjs)
+apps/desktop/.sdcpp-build
+apps/desktop/resources/image-engine
+# local voice engine (audio.cpp): source/build and the generated binary
+# (apps/desktop/scripts/build-audiocpp.mjs)
+apps/desktop/.audiocpp-build
+apps/desktop/resources/audio-engine
 # static ffmpeg/ffprobe of video editing (apps/desktop/scripts/fetch-ffmpeg.mjs)
 apps/desktop/.ffmpeg-build
 apps/desktop/resources/ffmpeg

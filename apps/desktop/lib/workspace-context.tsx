@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react"
 
 export type WorkspaceMode = "chat" | "code"
 
-export type WorkspaceView = "chat" | "memories" | "pipeline" | "routines" | "tools" | "analytics" | "fragments"
+export type WorkspaceView = "chat" | "memories" | "pipeline" | "routines" | "tools" | "analytics" | "fragments" | "lab"
 
 const RECENT_FOLDERS_KEY = "orbit-recent-folders"
 

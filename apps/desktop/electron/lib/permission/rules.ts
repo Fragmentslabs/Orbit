@@ -90,6 +90,14 @@ const NATIVE_TOOLS = new Set([
   'image_list',
   'image_info',
   'image_edit',
+  // Local image models (Images tab): they run on this machine, spend nothing and write only to
+  // Orbit's storage (the chat gallery and the Images library).
+  'image_generate',
+  'image_redraw',
+  // Lab → Voice: speaking with a local model spends nothing and writes only to Orbit's storage
+  // (the chat's audio and the Lab history). Cloning is not a tool: the user does it in the Lab.
+  'speak',
+  'list_voices',
   // Gallery cleanup: deletes images the AGENT produced, including from
   // earlier turns. The lock is the origin — a user attachment is refused by the
   // tool itself —, not the turn; same pattern as memory_delete.
