@@ -125,8 +125,9 @@ function compile() {
       '-DENGINE_ENABLE_METAL=ON',
       '-DGGML_METAL_EMBED_LIBRARY=ON',
       `-DCMAKE_OSX_ARCHITECTURES=${arch === 'x64' ? 'x86_64' : 'arm64'}`,
-      // Same floor as the app (electron-builder.json5 → mac.minimumSystemVersion).
-      '-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0',
+      // audio.cpp uses std::to_chars(double), which libc++ only provides from macOS 13.3. This is
+      // above the app floor (12.0), so the audio engine needs 13.3+; the app itself still runs on 12.
+      '-DCMAKE_OSX_DEPLOYMENT_TARGET=13.3',
     )
   } else {
     flags.push('-DENGINE_ENABLE_METAL=OFF')
