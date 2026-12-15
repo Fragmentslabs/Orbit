@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import type { MediaEntry, MediaSource } from '@shared/media'
+import type { MediaCredit, MediaEntry, MediaSource } from '@shared/media'
 import { listMedia, saveVideoMedia } from '../media'
 import type { MediaProbe } from './ffmpeg'
 import { probeVideoAttachment, videoPosterPng } from './attachment-note'
@@ -39,6 +39,8 @@ export async function addVideoToGallery(input: {
   messageId?: string
   source: MediaSource
   probe?: MediaProbe | null
+  /** Author and license of a clip found in an open collection. */
+  credit?: MediaCredit
 }): Promise<GalleryVideo> {
   const probe = input.probe === undefined ? await probeVideoAttachment(input.file) : input.probe
   const poster = probe ? await videoPosterPng(input.file, probe.durationMs) : undefined
@@ -60,6 +62,7 @@ export async function addVideoToGallery(input: {
     height: probe?.display?.height ?? first?.height,
     durationMs: probe?.durationMs,
     videoUrl: url,
+    credit: input.credit,
   })
   return { entry, poster, probe }
 }
