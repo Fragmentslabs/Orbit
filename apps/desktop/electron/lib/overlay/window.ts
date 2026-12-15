@@ -9,6 +9,7 @@ import {
 import { getAppSettings, onAppSettingsChange } from '../app-settings'
 import { getComputerDriver, isComputerAvailable } from '../computer'
 import { overlayOpenContext, setOverlayOpenContext } from './open-context'
+import { focusedInTextInput } from './focus'
 import { frontmostForeignWindow, readSelectedText } from './selection'
 
 /**
@@ -260,18 +261,18 @@ export async function openOverlay(options?: { call?: boolean }): Promise<void> {
 
   // In parallel with the selection and out of the shortcut's path: the panel is already open.
   void captureOpenContext().catch(() => undefined)
-  void readSelectedText()
-    .catch(() => null)
-    .then((selection) => {
-      lastSelection = selection ? { text: selection.text, app: selection.app, at: Date.now() } : null
-      const current = getOverlayWindow()
-      if (!current || !current.isVisible()) return
-      current.webContents.send('overlay:event', {
-        type: 'selection',
-        text: selection?.text ?? null,
-        app: selection?.app ?? null,
-      } satisfies OverlayEvent)
-    })
+  const inTextInput = settings.quick.chips ? focusedInTextInput().catch(() => false) : Promise.resolve(false)
+  void Promise.all([readSelectedText().catch(() => null), inTextInput]).then(([selection, editable]) => {
+    lastSelection = selection ? { text: selection.text, app: selection.app, at: Date.now() } : null
+    const current = getOverlayWindow()
+    if (!current || !current.isVisible()) return
+    current.webContents.send('overlay:event', {
+      type: 'selection',
+      text: selection?.text ?? null,
+      app: selection?.app ?? null,
+      inTextInput: editable,
+    } satisfies OverlayEvent)
+  })
 }
 
 /**

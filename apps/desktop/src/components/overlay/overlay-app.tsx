@@ -22,6 +22,7 @@ import { sessionReasoningFor } from "@/src/stores/session-reasoning"
 import { readVisionModel, useProviderStore } from "@/src/stores/provider-store"
 import { useSessionStore, type PendingAskUI } from "@/src/stores/session-store"
 import { evaluateExpression, type MathResult } from "@/electron/lib/overlay/quick/math"
+import { classifySelection, clampChipText, suggestChips, type ChipId } from "@/electron/lib/overlay/quick/classify"
 import { cn } from "@/lib/utils"
 import { Truncate } from "@/components/ui/truncated-text"
 
@@ -62,6 +63,8 @@ export function OverlayApp() {
   const [askedAt, setAskedAt] = useState(0)
   /** Local answer to a typed/spoken expression: shown with no chat turn. */
   const [quickAnswer, setQuickAnswer] = useState<MathResult | null>(null)
+  /** Focus was in an editable text field of the app behind the panel when it opened. */
+  const [inTextInput, setInTextInput] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -193,7 +196,7 @@ export function OverlayApp() {
   const callTurn = useCallback(() => turnConfigRef.current(true), [])
 
   const submit = useCallback(
-    (raw: string, spoken: boolean): boolean => {
+    (raw: string, spoken: boolean, isolated = false): boolean => {
       const body = raw.trim()
       if (!body) return false
       if (!sessionId) {
@@ -227,7 +230,8 @@ export function OverlayApp() {
         providerId: model.providerId,
         modelId: model.modelId,
         mode: "chat",
-        options: turn.options ?? {},
+        // A chip is self-contained: the model gets only its short prompt, not the thread.
+        options: isolated ? { ...turn.options, isolated: true } : (turn.options ?? {}),
         visionModel: turn.visionModel,
       })
       return true
@@ -284,6 +288,7 @@ export function OverlayApp() {
       setNotice(null)
       setCopied(false)
       setQuickAnswer(null)
+      setInTextInput(false)
       // Opening clean: the answer from the previous use does not reappear on screen. The thread of the
       // conversation goes on in the history (the "and now translate this" still points
       // to what was said before), but the panel is born empty.
@@ -307,6 +312,7 @@ export function OverlayApp() {
         setContext((current) =>
           current ? { ...current, selection: event.text, selectionApp: event.app } : current,
         )
+        setInTextInput(event.inTextInput === true)
       }
     })
     return () => {
@@ -355,6 +361,25 @@ export function OverlayApp() {
     return () => observer.disconnect()
   }, [reportHeight])
 
+  const userLanguage = i18n.language.startsWith("pt") ? "pt" : "en"
+  const chips = useMemo(() => {
+    if (!look.quick.chips) return []
+    const kind = selectedText && !selectionMath ? classifySelection(selectedText, { userLanguage }) : null
+    if (selectedText && selectionMath) return []
+    return suggestChips(kind, { inTextInput, length: selectedText?.length ?? 0 })
+  }, [look.quick.chips, selectedText, selectionMath, userLanguage, inTextInput])
+
+  const runChip = useCallback(
+    (id: ChipId) => {
+      const body = selectedText
+        ? t(`overlay.chipPrompt.${id}`, { text: clampChipText(selectedText), interpolation: { escapeValue: false } })
+        : t("overlay.chipPrompt.improveField")
+      setQuickAnswer(null)
+      submitRef.current(body, false, true)
+    },
+    [selectedText, t],
+  )
+
   const copy = useCallback(() => {
     const payload = answer || quickAnswer?.formatted || selectionMath?.formatted
     if (!payload) return
@@ -395,7 +420,8 @@ export function OverlayApp() {
    * to show — the answer arriving, a warning or an error. The selection alone opens
    * nothing (it appears as the field placeholder and as context of the turn).
    */
-  const showBody = Boolean(quickAnswer || selectionMath || answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
+  const showChips = chips.length > 0 && !quickAnswer && !answer && !busy && !call.active
+  const showBody = Boolean(showChips || quickAnswer || selectionMath || answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
 
   return (
     <div className="flex h-full w-full items-end justify-center p-2">
@@ -583,6 +609,21 @@ export function OverlayApp() {
                   </span>{" "}
                   “{truncate(selection, 90)}”
                 </p>
+              )}
+
+              {showChips && (
+                <div className="mb-1 flex flex-wrap gap-1.5" role="group" aria-label={t("overlay.chips.label")}>
+                  {chips.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => runChip(id)}
+                      className="h-6 rounded-full border border-border/70 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      {t(`overlay.chips.${id}`)}
+                    </button>
+                  ))}
+                </div>
               )}
 
               {errorText && <p className="text-[12px] text-destructive">{errorText}</p>}

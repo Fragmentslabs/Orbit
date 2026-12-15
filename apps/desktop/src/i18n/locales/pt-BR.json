@@ -4833,13 +4833,23 @@
     "noModel": "Escolha um modelo em Preferências → Overlay.",
     "preparing": "Preparando a conversa…",
     "callUnavailable": "Ligue a fala e o ditado em Preferências → Voz para falar com o Orbit.",
+    "chips": { "label": "Sugestões", "translate": "Traduzir", "explain": "Explicar", "improve": "Melhorar a escrita", "search": "Pesquisar", "summarize": "Resumir" },
+    "chipPrompt": {
+      "translate": "Traduza este texto para o meu idioma: {{text}}",
+      "explain": "Explique isto em poucas palavras: {{text}}",
+      "improve": "Melhore a escrita deste texto, mantendo o sentido e o idioma: {{text}}",
+      "search": "Pesquise na web: {{text}}",
+      "summarize": "Resuma este texto em poucas palavras: {{text}}",
+      "improveField": "Melhore a escrita do texto do campo em que estou digitando (leia do campo em foco)."
+    },
     "mathOf": "Calculado localmente"
   },
   "overlaySettings": {
     "quick": {
       "title": "Respostas instantâneas",
       "description": "Respondidas neste computador, sem modelo e sem espera.",
-      "math": { "title": "Contas", "description": "Mostra o resultado de expressões como 2 + 3 ou 15% de 200, selecionadas ou digitadas, sem iniciar uma conversa." }
+      "math": { "title": "Contas", "description": "Mostra o resultado de expressões como 2 + 3 ou 15% de 200, selecionadas ou digitadas, sem iniciar uma conversa." },
+      "chips": { "title": "Sugestões rápidas", "description": "Mostra ações rápidas (traduzir, explicar, melhorar a escrita…) que combinam com o texto selecionado e oferece melhorar a escrita quando há um campo de texto em foco." }
     },
     "permission": {
       "title": "Permissões",

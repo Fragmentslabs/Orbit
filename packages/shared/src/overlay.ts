@@ -65,6 +65,8 @@ export interface OverlaySettings {
 export interface OverlayQuick {
   /** Arithmetic ("2 + 3", "15% of 200") is answered locally, instantly. */
   math: boolean
+  /** Suggestion chips (translate, explain, improve writing…) for the selected text. */
+  chips: boolean
 }
 
 export interface OverlayModes {
@@ -108,7 +110,7 @@ export const OVERLAY_DEFAULTS: OverlaySettings = {
   // A quick question from a shortcut should not stop at a permission card: the panel is a
   // one-line surface. Critical actions still ask, so this is "Autonomy", not "Unrestricted".
   permission: "approve",
-  quick: { math: true },
+  quick: { math: true, chips: true },
 }
 
 /** Completes a partial/old block, discarding values outside the domain. */
@@ -144,6 +146,7 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
       : OVERLAY_DEFAULTS.permission,
     quick: {
       math: typeof quick.math === "boolean" ? quick.math : OVERLAY_DEFAULTS.quick.math,
+      chips: typeof quick.chips === "boolean" ? quick.chips : OVERLAY_DEFAULTS.quick.chips,
     },
     modes: {
       web: typeof modes.web === "boolean" ? modes.web : OVERLAY_DEFAULTS.modes.web,
@@ -176,4 +179,4 @@ export type OverlayEvent =
   /** Preferences changed with the overlay open (opacity, persona, model). */
   | { type: "settings"; settings: OverlaySettings }
   /** The selection read after the opening (the panel does not wait for `osascript`). */
-  | { type: "selection"; text: string | null; app: string | null }
+  | { type: "selection"; text: string | null; app: string | null; inTextInput?: boolean }
