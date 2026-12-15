@@ -171,6 +171,16 @@ export const overlayApi = {
   status: () =>
     window.ipcRenderer.invoke("overlay:status") as Promise<{ shortcut: string; ok: boolean; error?: string }>,
   settings: () => window.ipcRenderer.invoke("overlay:settings") as Promise<OverlaySettings>,
+  /**
+   * Asks the local intent router whether a typed/spoken sentence is a simple command it can run
+   * right away. `handled: false` means: send it to the chat.
+   */
+  routerModel: () =>
+    window.ipcRenderer.invoke("overlay:routerModel") as Promise<{ installed: boolean; hosted: boolean; bytes: number }>,
+  routerModelDownload: () =>
+    window.ipcRenderer.invoke("overlay:routerModelDownload") as Promise<{ ok: boolean; error?: string }>,
+  route: (text: string) =>
+    window.ipcRenderer.invoke("overlay:route", text) as Promise<{ handled: false } | { handled: true; text: string; ok: boolean }>,
   /** Copy the answer (the renderer clipboard requires a gesture/allows it). */
   copy: (text: string) => window.ipcRenderer.invoke("clipboard:write", text) as Promise<void>,
   onOpen: (listener: (context: OverlayContext) => void) => {

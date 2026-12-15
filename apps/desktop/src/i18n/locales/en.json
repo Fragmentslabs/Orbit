@@ -4923,6 +4923,15 @@
   },
   "overlaySettings": {
     "collapsible": { "title": "Collapsed bar", "description": "Shrinks the panel to the persona alone when idle; it opens on hover or when there is something to show. Drag the persona to move it — the position is remembered." },
+    "router": {
+      "title": "Instant commands",
+      "description": "Simple commands like “open Figma” or “turn the volume down” run right away on this computer, without waiting for the AI model. Anything unclear goes to the chat as usual. Experimental.",
+      "consent": "To understand free-form phrases, Orbit downloads a {{size}} MB model that runs only on this computer and is unloaded from memory when idle. Without it only direct commands work.",
+      "notPublished": "The commands model is not available to download in this version yet: only direct commands (“open …”, “volume to 40”) work.",
+      "download": "Download model",
+      "downloading": "Downloading…",
+      "downloadFailed": "The download failed."
+    },
     "quick": {
       "title": "Instant answers",
       "description": "Answered on this computer, with no model and no wait.",

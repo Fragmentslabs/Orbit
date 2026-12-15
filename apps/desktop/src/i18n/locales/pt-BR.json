@@ -4949,6 +4949,15 @@
   },
   "overlaySettings": {
     "collapsible": { "title": "Barra recolhida", "description": "Reduz o painel só à persona quando está parado; abre ao passar o mouse ou quando há algo a mostrar. Arraste a persona para mover — a posição é lembrada." },
+    "router": {
+      "title": "Comandos instantâneos",
+      "description": "Comandos simples como “abre o Figma” ou “abaixa o volume” rodam na hora, neste computador, sem esperar o modelo de IA. O que não for claro vai para a conversa normalmente. Experimental.",
+      "consent": "Para entender frases livres, o Orbit baixa um modelo de {{size}} MB, que roda só neste computador e é descarregado da memória quando fica parado. Sem ele, só comandos diretos funcionam.",
+      "notPublished": "O modelo de comandos ainda não está disponível para baixar nesta versão: só comandos diretos (“abre o …”, “volume em 40”) funcionam.",
+      "download": "Baixar modelo",
+      "downloading": "Baixando…",
+      "downloadFailed": "Não foi possível baixar."
+    },
     "quick": {
       "title": "Respostas instantâneas",
       "description": "Respondidas neste computador, sem modelo e sem espera.",

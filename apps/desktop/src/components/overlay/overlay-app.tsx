@@ -19,6 +19,7 @@ import type { CallTurnConfig } from "@/electron/lib/voice-call/protocol"
 import { assistantView } from "@/src/lib/overlay-answer"
 import { overlayThreadIsFresh, planOverlayCleanup } from "@/src/lib/overlay-session"
 import { chatApi, overlayApi } from "@/src/lib/ipc"
+import { routeThroughRouter } from "@/src/lib/overlay-router"
 import { sessionReasoningFor } from "@/src/stores/session-reasoning"
 import { readVisionModel, useProviderStore } from "@/src/stores/provider-store"
 import { useSessionStore, type PendingAskUI } from "@/src/stores/session-store"
@@ -64,6 +65,8 @@ export function OverlayApp() {
   const [askedAt, setAskedAt] = useState(0)
   /** Local answer to a typed/spoken expression: shown with no chat turn. */
   const [quickAnswer, setQuickAnswer] = useState<MathResult | null>(null)
+  /** One-line result of a command the local router ran (open an app, change the volume): no chat turn. */
+  const [routerLine, setRouterLine] = useState<{ text: string; ok: boolean } | null>(null)
   /** Focus was in an editable text field of the app behind the panel when it opened. */
   const [inTextInput, setInTextInput] = useState(false)
   /** Pointer over the panel / window focused: either keeps the collapsed bar open. */
@@ -193,9 +196,11 @@ export function OverlayApp() {
         // image only goes to the model if it can see; without either of the two the
         // `see_screen` refuses and the agent says it cannot look.
         visionModel: vision ?? undefined,
+        // Realtime calls run in the main process: this tells them to ask the local router first.
+        router: look.router || undefined,
       }
     },
-    [sessionId, model, look.vision, look.modes, look.permission],
+    [sessionId, model, look.vision, look.modes, look.permission, look.router],
   )
   const turnConfigRef = useRef(turnConfig)
   turnConfigRef.current = turnConfig
@@ -226,23 +231,34 @@ export function OverlayApp() {
         }
       }
       setQuickAnswer(null)
+      setRouterLine(null)
       setNotice(null)
       setCopied(false)
       setAskedAt(Date.now())
       const turn = turnConfig(spoken)
-      void chatApi.send({
-        sessionId,
-        text: body,
-        providerId: model.providerId,
-        modelId: model.modelId,
-        mode: "chat",
-        // A chip is self-contained: the model gets only its short prompt, not the thread.
-        options: isolated ? { ...turn.options, isolated: true } : (turn.options ?? {}),
-        visionModel: turn.visionModel,
-      })
+      const toChat = () =>
+        void chatApi.send({
+          sessionId,
+          text: body,
+          providerId: model.providerId,
+          modelId: model.modelId,
+          mode: "chat",
+          // A chip is self-contained: the model gets only its short prompt, not the thread.
+          options: isolated ? { ...turn.options, isolated: true } : (turn.options ?? {}),
+          visionModel: turn.visionModel,
+        })
+      // Simple commands ("open Figma", "volume down") run in the main process with no model turn. Chips
+      // are canned prompts and skip it. Anything the router leaves alone — or any failure to ask it —
+      // goes to the chat exactly as before.
+      if (look.router && !isolated) {
+        setText("")
+        void routeThroughRouter(body, toChat, (line) => setRouterLine(line), overlayApi)
+        return true
+      }
+      toChat()
       return true
     },
-    [sessionId, model, turnConfig, t, look.quick.math, mathLocale],
+    [sessionId, model, turnConfig, t, look.quick.math, look.router, mathLocale],
   )
   const submitRef = useRef(submit)
   submitRef.current = submit
@@ -294,6 +310,7 @@ export function OverlayApp() {
       setNotice(null)
       setCopied(false)
       setQuickAnswer(null)
+      setRouterLine(null)
       setInTextInput(false)
       // Opening shows the full card; a call opens without taking the focus but is "active" soon after.
       setWindowFocused(true)
@@ -441,12 +458,12 @@ export function OverlayApp() {
    * to show — the answer arriving, a warning or an error. The selection alone opens
    * nothing (it appears as the field placeholder and as context of the turn).
    */
-  const showChips = chips.length > 0 && !quickAnswer && !answer && !busy && !call.active
-  const showBody = Boolean(showChips || quickAnswer || selectionMath || answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
+  const showChips = chips.length > 0 && !quickAnswer && !routerLine && !answer && !busy && !call.active
+  const showBody = Boolean(showChips || quickAnswer || routerLine || selectionMath || answer || sectioned || (!busy && view.images.length > 0) || view.progress || errorText || notice || busy)
 
   /** Nothing to show or do: the panel may fold into the persona. */
   const idle =
-    !busy && !answer && !sectioned && !quickAnswer && !errorText && !notice && !text && !showChips && !pickingModel && !call.active && asks.length === 0
+    !busy && !answer && !sectioned && !quickAnswer && !routerLine && !errorText && !notice && !text && !showChips && !pickingModel && !call.active && asks.length === 0
   const wantCollapsed = look.collapsible && idle && !pointerInside && !windowFocused
   useEffect(() => {
     // Folds after a short grace (no flicker as the pointer crosses the edge); opens at once.
@@ -687,6 +704,12 @@ export function OverlayApp() {
 
               {errorText && <p className="text-[12px] text-destructive">{errorText}</p>}
               {notice && !answer && <p className="text-[12px] text-muted-foreground">{notice}</p>}
+              {routerLine && !answer && (
+                <p className={cn("flex items-center gap-1.5 text-[13px]", routerLine.ok ? "text-foreground" : "text-muted-foreground")}>
+                  {routerLine.ok ? <Check className="size-3.5 shrink-0" /> : <ShieldAlert className="size-3.5 shrink-0" />}
+                  <span className="min-w-0 truncate">{routerLine.text}</span>
+                </p>
+              )}
 
               {!sectioned && !busy && view.images.length > 0 && (
                 // Pictures the agent showed: the same grid/lightbox as in the chat. They wait for the

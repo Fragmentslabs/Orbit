@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Calculator, Command, PanelBottom, Sparkles, Eye, Monitor, Search, Shield, Volume2 } from "lucide-react"
+import { AlignHorizontalJustifyCenter, BrainCircuit, Contrast, Calculator, Command, PanelBottom, Sparkles, Eye, Monitor, Search, Shield, Volume2, Zap } from "lucide-react"
 import { modelSupportsVision, type PermissionMode } from "@shared/chat"
 import { OVERLAY_OPACITY_MIN, type OverlayOpenMode, type OverlayPosition, type OverlaySettings } from "@shared/overlay"
 import { Button } from "@/components/ui/button"
@@ -33,6 +33,12 @@ export function OverlayPanel() {
   const setVisionModel = useProviderStore((s) => s.setVisionModel)
   const openSettings = useSettingsUi((s) => s.openSettings)
   const [status, setStatus] = useState<{ shortcut: string; ok: boolean; error?: string } | null>(null)
+  const [routerModel, setRouterModel] = useState<{ installed: boolean; hosted: boolean; bytes: number } | null>(null)
+  const [routerDownload, setRouterDownload] = useState<"idle" | "busy" | "error">("idle")
+
+  useEffect(() => {
+    if (overlay.router) void overlayApi.routerModel().then(setRouterModel)
+  }, [overlay.router, routerDownload])
 
   useEffect(() => {
     void overlayApi.status().then(setStatus)
@@ -177,6 +183,37 @@ export function OverlayPanel() {
             label={t("overlaySettings.quick.chips.title")}
           />
         </SettingRow>
+        <SettingRow icon={Zap} title={t("overlaySettings.router.title")} description={t("overlaySettings.router.description")}>
+          <SettingSwitch
+            checked={overlay.router}
+            onChange={(router) => set({ router })}
+            label={t("overlaySettings.router.title")}
+          />
+        </SettingRow>
+        {overlay.router && routerModel && !routerModel.installed && (
+          <SettingNotice>
+            <span>
+              {routerModel.hosted
+                ? t("overlaySettings.router.consent", { size: Math.round(routerModel.bytes / 1_000_000) })
+                : t("overlaySettings.router.notPublished")}
+            </span>
+            {routerModel.hosted && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-2"
+                disabled={routerDownload === "busy"}
+                onClick={() => {
+                  setRouterDownload("busy")
+                  void overlayApi.routerModelDownload().then((r) => setRouterDownload(r.ok ? "idle" : "error"))
+                }}
+              >
+                {routerDownload === "busy" ? t("overlaySettings.router.downloading") : t("overlaySettings.router.download")}
+              </Button>
+            )}
+            {routerDownload === "error" && <span className="ml-2 text-destructive">{t("overlaySettings.router.downloadFailed")}</span>}
+          </SettingNotice>
+        )}
       </SettingsSection>
 
       <SettingsSection title={t("overlaySettings.modes.title")} description={t("overlaySettings.modes.description")}>

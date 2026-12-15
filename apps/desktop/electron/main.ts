@@ -16,6 +16,7 @@ import {
   toggleOverlay,
   watchOverlaySettings,
 } from './lib/overlay/window'
+import { downloadRouterModelForUser, overlayRouter, routerModelStatus } from './lib/overlay/router/desktop'
 import { registerRuntimesIpc, shutdownRuntimes } from './lib/agent-runtimes'
 import { audioIdFrom, readAudio, registerAudioProtocol } from './lib/audio-store'
 import { registerProviderLogosIpc } from './lib/provider-logos'
@@ -2619,6 +2620,12 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay:resetPosition', () => resetOverlayPosition())
   ipcMain.handle('overlay:status', () => overlayShortcutStatus())
   ipcMain.handle('overlay:settings', () => getAppSettings().overlay)
+  // Local intent router (off by default): a simple command runs here, anything else goes to the chat.
+  ipcMain.handle('overlay:routerModel', () => routerModelStatus())
+  ipcMain.handle('overlay:routerModelDownload', () => downloadRouterModelForUser())
+  ipcMain.handle('overlay:route', (_event, text: unknown) =>
+    typeof text === 'string' ? overlayRouter().handle(text) : { handled: false },
+  )
   // "Copy" of the panel: navigator.clipboard depends on a gesture/permission of the
   // page; the main process writes directly.
   ipcMain.handle('clipboard:write', (_event, text: string) => clipboard.writeText(String(text ?? '')))

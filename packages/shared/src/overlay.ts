@@ -65,6 +65,11 @@ export interface OverlaySettings {
    * something to show). It can be dragged either way; the position is remembered.
    */
   collapsible: boolean
+  /**
+   * Local intent router: simple commands ("open Figma", "turn the volume down") run right away,
+   * with no model turn. Off by default; anything it is unsure about goes to the chat unchanged.
+   */
+  router: boolean
 }
 
 export interface OverlayQuick {
@@ -117,6 +122,7 @@ export const OVERLAY_DEFAULTS: OverlaySettings = {
   permission: "approve",
   quick: { math: true, chips: true },
   collapsible: false,
+  router: false,
 }
 
 /** Completes a partial/old block, discarding values outside the domain. */
@@ -151,6 +157,7 @@ export function normalizeOverlaySettings(raw: unknown): OverlaySettings {
       ? (value.permission as PermissionMode)
       : OVERLAY_DEFAULTS.permission,
     collapsible: typeof value.collapsible === "boolean" ? value.collapsible : OVERLAY_DEFAULTS.collapsible,
+    router: typeof value.router === "boolean" ? value.router : OVERLAY_DEFAULTS.router,
     quick: {
       math: typeof quick.math === "boolean" ? quick.math : OVERLAY_DEFAULTS.quick.math,
       chips: typeof quick.chips === "boolean" ? quick.chips : OVERLAY_DEFAULTS.quick.chips,

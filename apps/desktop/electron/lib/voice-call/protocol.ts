@@ -36,6 +36,8 @@ export const CALL_CHANNELS = {
 export interface CallTurnConfig {
   readonly options?: Partial<SendMessageInput['options']>
   readonly visionModel?: SendMessageInput['visionModel']
+  /** The overlay's local intent router is on: simple spoken commands run before the chat is asked. */
+  readonly router?: boolean
 }
 
 export interface CallStartRequest {

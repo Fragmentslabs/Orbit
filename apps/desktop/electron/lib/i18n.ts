@@ -495,6 +495,32 @@ export const MESSAGES = {
     en: 'Stop',
   },
 
+  // ── Overlay: result lines of the local intent router (no model turn ran) ──
+  'overlayRouter.opened': {
+    'pt-BR': 'Abri o {{app}}',
+    en: 'Opened {{app}}',
+  },
+  'overlayRouter.volume': {
+    'pt-BR': 'Volume em {{level}}%',
+    en: 'Volume at {{level}}%',
+  },
+  'overlayRouter.muted': {
+    'pt-BR': 'Som desligado',
+    en: 'Sound muted',
+  },
+  'overlayRouter.ambiguous': {
+    'pt-BR': 'Qual deles? {{options}}',
+    en: 'Which one? {{options}}',
+  },
+  'overlayRouter.failedOpen': {
+    'pt-BR': 'Não consegui abrir o {{app}}',
+    en: 'Could not open {{app}}',
+  },
+  'overlayRouter.failedVolume': {
+    'pt-BR': 'Não consegui mudar o volume',
+    en: 'Could not change the volume',
+  },
+
   // ── Default session titles ────────────────────────────────────────────────
   // Written into the session on creation (companion-server), so they are data:
   // `isDefaultTitle` has to recognise what each language produced.

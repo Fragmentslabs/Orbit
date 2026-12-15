@@ -9,6 +9,7 @@ import { EnergyVad } from './vad'
 import type { EnergyVadOptions } from './vad'
 import type { VoiceActivityDetector } from '@orbit/voice-call'
 import type { CallTurnConfig } from '../protocol'
+import { desktopRouterIntercept } from './agent/router-intercept'
 
 export interface DesktopCallPortsOptions {
   /** The conversation the call talks in. */
@@ -33,6 +34,8 @@ export interface DesktopCallPortsOptions {
   readonly synthesisSource?: SynthesisSource
   readonly chatGateway?: ChatGateway
   readonly resolveContext?: (sessionId: string) => Promise<AgentSessionContext>
+  /** Replaces the overlay router hook (tests). Only consulted when the turn config turns the router on. */
+  readonly intercept?: (text: string) => Promise<string | null>
 }
 
 /**
@@ -52,6 +55,11 @@ export function createDesktopCallPorts(options: DesktopCallPortsOptions): Omit<C
       resolveContext: options.resolveContext ?? ((id) => resolveDesktopSessionContext(id, options.model, typeof options.turn === 'function' ? options.turn() : options.turn)),
       interruptionMarker: options.interruptionMarker,
       normalize: options.toSpeech,
+      intercept: async (text) => {
+        const turn = typeof options.turn === 'function' ? options.turn() : options.turn
+        if (!turn?.router) return null
+        return (options.intercept ?? desktopRouterIntercept)(text)
+      },
     }),
     vad: options.vad ?? new EnergyVad(options.vadOptions),
   }
