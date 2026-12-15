@@ -1,0 +1,6 @@
+node_modules/
+models/
+audio/
+.tmp/
+*.log
+.venv/
