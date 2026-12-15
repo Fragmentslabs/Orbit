@@ -209,6 +209,27 @@ describe('expect', () => {
   })
 })
 
+describe('stability wait', () => {
+  it('waits for a slow app to settle instead of reporting "nothing changed"', async () => {
+    driver.changeAfterAction = false
+    let actedAt = 0
+    const act = driver.act
+    driver.act = async (a, sig) => {
+      if (a.op === 'element') actedAt = Date.now()
+      return act(a, sig)
+    }
+    // The label only changes 550 ms after the click, and keeps changing for a while.
+    driver.mutate = (tree) => {
+      if (actedAt && Date.now() - actedAt > 550) tree.nodes[3].title = 'Salvo'
+    }
+    const tools = createComputerTools({ sessionId: 'st1', modelVision: true })
+    await call(tools, 'cu_observe', { app: 'com.apple.TextEdit' })
+    const out = await call(tools, 'cu_computer', { action: 'left_click', app: 'com.apple.TextEdit', element: 3 })
+    expect(out).not.toContain('Nothing changed')
+    expect(out).toContain('Salvo')
+  })
+})
+
 describe('stagnation brake', () => {
   it('three actions in a row with no change: tells it to stop and warns the caller', async () => {
     driver.changeAfterAction = false

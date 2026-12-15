@@ -30,6 +30,7 @@ import { addVideoToGallery } from '../video/video-gallery'
 import { assertTargetAllowed, isDeniedApp } from '../computer/safety'
 import { assertCanControl, isEnhanced, noteActivity, noteEnhanced, noteShotChanged } from '../computer/session'
 import { rememberShot, rememberTarget } from '../computer/shots'
+import { waitForStable } from '../computer/stability'
 
 /**
  * Computer Use tools (macOS; Windows experimental up to Stage 0 — see
@@ -56,13 +57,11 @@ export interface ComputerToolOptions {
 const MAX_MODEL_IMAGE_BYTES = 300_000
 const DEFAULT_MAX_NODES = 250
 /**
- * Pause before read_back. Short on purpose: almost every action has already changed the
- * tree in that time. If nothing changed, it waits once more (SETTLE_RETRY_MS)
- * before saying the action did not work — it was the slow interface that paid the
- * fixed 350 ms of before on every action.
+ * Pause before re-reading the tree in the middle of a batch. The read_back itself no
+ * longer sleeps a fixed time: it waits until the tree stays unchanged for a quiet window
+ * (see computer/stability.ts).
  */
 const SETTLE_MS = 150
-const SETTLE_RETRY_MS = 450
 /** Interval between reads while waiting for an `expect`. */
 const EXPECT_POLL_MS = 300
 const EXPECT_DEFAULT_SECONDS = 4
@@ -368,10 +367,13 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
         return runObserve({ app, includeScreenshot: withShot, diff: true }, signal)
       }
     }
-    await sleep(action === 'open_app' ? 0 : SETTLE_MS)
     const before = outcome.record?.digest ?? null
-    // The first read carries the screenshot: it is what updates the panel
-    // thumbnail. The wait re-reads go without an image, which is what takes time.
+    // Without an `expect`: wait until the tree stops changing (quiet window, capped) instead
+    // of a fixed pause. The polls go without an image, which is what takes time; the read
+    // that follows carries it (it updates the panel thumbnail). open_app already waited.
+    if (!expect && action !== 'open_app' && action !== 'wait') {
+      await waitForStable({ read: async () => (await look(false)).record.digest, sleep, now: Date.now }, before)
+    }
     let next = await look(true)
     let expectNote = ''
     if (expect && (expect.text || expect.gone)) {
@@ -385,10 +387,6 @@ export function createComputerTools(options: ComputerToolOptions): ToolSet {
       expectNote = met(next.record)
         ? `\n✓ Expected ${wanted}: confirmed.`
         : `\n✗ Expected ${wanted}: NOT seen after ${expect.timeout ?? EXPECT_DEFAULT_SECONDS}s. Read the tree below before going on.`
-    } else if (before && next.record.digest === before && action !== 'wait') {
-      // The interface may just be slow: one more read before the alarm.
-      await sleep(SETTLE_RETRY_MS)
-      next = await look(false)
     }
     const nothingChanged = action !== 'wait' && Boolean(before && next.record.digest === before)
     unchangedStreak = nothingChanged ? unchangedStreak + 1 : 0
