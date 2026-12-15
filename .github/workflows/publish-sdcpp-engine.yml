@@ -1,0 +1,116 @@
+name: Publish image engine
+
+# Builds sd-server and sd-cli (stable-diffusion.cpp) once per platform and attaches them to a
+# release, so the app downloads them with the first image model instead of bundling ~120 MB.
+# Afterwards, commit the `engine-manifest.json` that the last job uploads as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag that receives the binaries (e.g. sdcpp-engine-1)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, platform: darwin, arch: arm64 }
+          - { os: macos-14, platform: darwin, arch: x64 }
+          - { os: ubuntu-latest, platform: linux, arch: x64 }
+          - { os: windows-latest, platform: win32, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build sd-server and sd-cli
+        working-directory: apps/desktop
+        run: node scripts/build-sdcpp.mjs --arch ${{ matrix.arch }}
+      - name: Stage binaries
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          mkdir -p ../../assets-signing
+          ext=""; [ "${{ matrix.platform }}" = "win32" ] && ext=".exe"
+          for bin in sd-server sd-cli; do
+            cp "resources/image-engine/${{ matrix.platform }}-${{ matrix.arch }}/$bin$ext" "../../assets-signing/$bin$ext"
+          done
+      - name: Sign and notarize (macOS)
+        if: matrix.platform == 'darwin'
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!v}" ] || { echo "::error::secret $v is missing; unsigned binaries would be blocked by Gatekeeper"; exit 1; }
+          done
+          # Developer ID certificate (.p12, base64 in CSC_LINK) into a throwaway keychain.
+          keychain="$RUNNER_TEMP/sign.keychain-db"
+          pass="$(uuidgen)"
+          echo "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CSC_KEY_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)".*/\1/')"
+          [ -n "$identity" ] || { echo "::error::no Developer ID Application identity in the certificate"; exit 1; }
+          cd "$GITHUB_WORKSPACE/assets-signing"
+          for f in *; do
+            codesign --force --options runtime --timestamp --sign "$identity" "$f"
+            codesign --verify --strict --verbose=2 "$f"
+          done
+          # Bare executables cannot be stapled; notarization is still checked online by Gatekeeper.
+          ditto -c -k . "$RUNNER_TEMP/engine.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/engine.zip" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+          security delete-keychain "$keychain"
+      - name: Collect assets
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          mkdir -p ../../assets
+          ext=""; [ "${{ matrix.platform }}" = "win32" ] && ext=".exe"
+          for bin in sd-server sd-cli; do
+            cp "../../assets-signing/$bin$ext" "../../assets/$bin-${{ matrix.platform }}-${{ matrix.arch }}$ext"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.platform }}-${{ matrix.arch }}
+          path: assets/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: engine-*
+          merge-multiple: true
+      - name: Attach binaries to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "${{ inputs.tag }}" >/dev/null 2>&1 || gh release create "${{ inputs.tag }}" --title "Image engine ${{ inputs.tag }}" --notes "stable-diffusion.cpp binaries downloaded by the app with the first image model."
+          gh release upload "${{ inputs.tag }}" assets/* --clobber
+      - name: Write the manifest
+        run: node apps/desktop/scripts/sdcpp-manifest.mjs assets "${{ inputs.tag }}" --repo "${{ github.repository }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-manifest
+          path: apps/desktop/electron/lib/image-gen/adapters/sdcpp/engine-manifest.json

@@ -15,6 +15,7 @@ import { pngSize, resolveGeneration } from '../domain/generation'
 import { assessFit, downloadBytes } from '../domain/model-rules'
 import type { EngineProgress } from '../ports/engine'
 import type { ImageCodecPort } from '../ports/codec'
+import type { EngineInstallerPort } from '../ports/engine-installer'
 import type { ImageEventsPort, ImageLibraryPort, ModelCatalogPort, ModelStorePort } from '../ports/storage'
 import type { EngineRegistry } from './engine-registry'
 import { planEdit } from './edit-plan'
@@ -29,6 +30,8 @@ export interface ImageServiceDeps {
   events: ImageEventsPort
   engines: EngineRegistry
   codec: ImageCodecPort
+  /** Fetches the runtime binaries with the first model. Absent = they are always there (tests, headless use). */
+  installer?: EngineInstallerPort
   /** Total memory of the machine, in GB. */
   totalMemGb: () => number
   now?: () => number
@@ -63,6 +66,8 @@ export class ImageService {
   private readonly downloads = new Map<string, AbortController>()
   private readonly downloadReceived = new Map<string, number>()
   private readonly downloadErrors = new Map<string, string>()
+  /** Bytes of the engine that a running download fetches before the model (fixed when it starts). */
+  private readonly downloadExtra = new Map<string, number>()
   private readonly now: () => number
   private readonly newId: () => string
   private readonly random: () => number
@@ -80,15 +85,22 @@ export class ImageService {
   async models(): Promise<ImageModelInfo[]> {
     const specs = await this.deps.catalog.list()
     const memGb = this.deps.totalMemGb()
+    const engine = await this.engineState()
     return Promise.all(
       specs.map(async (spec): Promise<ImageModelInfo> => {
         const stored = await this.deps.store.state(spec)
         const downloading = this.downloads.has(spec.id)
+        // Without the engine a model is not usable: it shows as not installed so the download
+        // button brings the engine (the weights already on disk are skipped).
+        const needsEngine = !engine.installed
+        const extra = downloading ? (this.downloadExtra.get(spec.id) ?? 0) : needsEngine ? engine.totalBytes : 0
+        const state = stored.state === 'installed' && needsEngine ? 'not-installed' : stored.state
+        const base = stored.receivedBytes + (needsEngine ? engine.receivedBytes : 0)
         return {
           spec,
-          state: downloading ? 'downloading' : stored.state,
-          receivedBytes: downloading ? (this.downloadReceived.get(spec.id) ?? stored.receivedBytes) : stored.receivedBytes,
-          totalBytes: downloadBytes(spec),
+          state: downloading ? 'downloading' : state,
+          receivedBytes: downloading ? (this.downloadReceived.get(spec.id) ?? base) : base,
+          totalBytes: downloadBytes(spec) + extra,
           fit: assessFit(spec, memGb),
           error: this.downloadErrors.get(spec.id),
         }
@@ -119,26 +131,39 @@ export class ImageService {
     this.downloadErrors.delete(spec.id)
   }
 
+  private async engineState(): Promise<{ installed: boolean; receivedBytes: number; totalBytes: number }> {
+    const installer = this.deps.installer
+    if (!installer) return { installed: true, receivedBytes: 0, totalBytes: 0 }
+    const state = await installer.state()
+    return { ...state, totalBytes: state.installed ? 0 : installer.totalBytes }
+  }
+
   private async runDownload(spec: ImageModelSpec, controller: AbortController): Promise<void> {
-    const total = downloadBytes(spec)
+    const engine = await this.engineState()
+    const extra = engine.installed ? 0 : engine.totalBytes
+    this.downloadExtra.set(spec.id, extra)
+    const total = downloadBytes(spec) + extra
     let lastEmit = 0
     const emit = (receivedBytes: number, done: boolean, error?: string) => {
       lastEmit = this.now()
       this.deps.events.download({ modelId: spec.id, receivedBytes, totalBytes: total, done, error })
     }
-    let received = (await this.deps.store.state(spec)).receivedBytes
+    let received = (await this.deps.store.state(spec)).receivedBytes + (engine.installed ? 0 : engine.receivedBytes)
     this.downloadReceived.set(spec.id, received)
     emit(received, false)
+    const report = (bytes: number) => {
+      received = bytes
+      this.downloadReceived.set(spec.id, bytes)
+      if (this.now() - lastEmit >= DOWNLOAD_EMIT_INTERVAL_MS) emit(bytes, false)
+    }
     try {
-      await this.deps.store.download(
-        spec,
-        (bytes) => {
-          received = bytes
-          this.downloadReceived.set(spec.id, bytes)
-          if (this.now() - lastEmit >= DOWNLOAD_EMIT_INTERVAL_MS) emit(bytes, false)
-        },
-        controller.signal,
-      )
+      // The engine first (a few hundred MB at most), then the weights; one bar for both.
+      if (!engine.installed && this.deps.installer) {
+        await this.deps.installer.install(report, controller.signal)
+        // The weights' own bytes start after the engine's.
+        report(extra + (await this.deps.store.state(spec)).receivedBytes)
+      }
+      await this.deps.store.download(spec, (bytes) => report(extra + bytes), controller.signal)
       emit(total, true)
     } catch (err) {
       const failure = toEngineError(err, 'download-failed')
@@ -151,6 +176,7 @@ export class ImageService {
     } finally {
       this.downloads.delete(spec.id)
       this.downloadReceived.delete(spec.id)
+      this.downloadExtra.delete(spec.id)
     }
   }
 

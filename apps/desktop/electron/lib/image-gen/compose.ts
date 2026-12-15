@@ -9,6 +9,9 @@ import { NodeImageLibrary } from './adapters/node/library'
 import { NodeModelStore } from './adapters/node/model-store'
 import { SdCppGenerator } from './adapters/sdcpp/generator'
 import { resolveSdBinary, type BinaryLocations } from './adapters/sdcpp/binary'
+import { SdEngineInstaller } from './adapters/sdcpp/engine-installer'
+import engineManifest from './adapters/sdcpp/engine-manifest.json'
+import type { EngineManifest } from './adapters/sdcpp/engine-manifest'
 import { SdServerManager } from './adapters/sdcpp/server-manager'
 import { SdCppUpscaler } from './adapters/sdcpp/upscaler'
 import type { ImageEventsPort } from './ports/storage'
@@ -48,7 +51,16 @@ export function createImageEngine(options: ImageEngineOptions): ImageEngine {
     .registerGenerator(new SdCppGenerator({ servers }))
     .registerUpscaler(new SdCppUpscaler({ resolveBinary: () => resolveSdBinary('sd-cli', where) }))
 
+  const installer = new SdEngineInstaller({
+    manifest: engineManifest as EngineManifest,
+    dataDir: options.dataDir,
+    platform: where.platform,
+    arch: where.arch,
+    isAvailable: () => resolveSdBinary('sd-server', where) !== null && resolveSdBinary('sd-cli', where) !== null,
+  })
+
   const service = new ImageService({
+    installer,
     catalog,
     store: new NodeModelStore({ root: path.join(options.dataDir, 'models') }),
     library: new NodeImageLibrary(path.join(options.dataDir, 'images')),
