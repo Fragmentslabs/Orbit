@@ -280,8 +280,8 @@ export const MESSAGES = {
     en: '(the task returned no text)',
   },
   'background.showMedia': {
-    'pt-BR': 'Se o resultado tem imagens ou áudio (orbit-media:// ou orbit-audio://), mostre-os ao usuário com show_image ou o player correspondente.',
-    en: 'If the result has pictures or audio (orbit-media:// or orbit-audio://), show them to the user with show_image or the matching player.',
+    'pt-BR': 'Se o resultado tem imagens ou áudio (orbit-media:// ou orbit-audio://), mostre-os ao usuário com show_image ou show_audio.',
+    en: 'If the result has pictures or audio (orbit-media:// or orbit-audio://), show them to the user with show_image or show_audio.',
   },
   'subchat.finished': {
     'pt-BR': 'O subchat "{{title}}" (#{{id}}) terminou:',
@@ -499,6 +499,10 @@ export const MESSAGES = {
   'overlayRouter.opened': {
     'pt-BR': 'Abri o {{app}}',
     en: 'Opened {{app}}',
+  },
+  'overlayRouter.math': {
+    'pt-BR': 'Resultado: {{result}}',
+    en: 'Result: {{result}}',
   },
   'overlayRouter.volume': {
     'pt-BR': 'Volume em {{level}}%',

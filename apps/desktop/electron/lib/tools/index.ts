@@ -78,6 +78,7 @@ import { mailboxOf } from '../orchestration/mailbox'
 import { createTeammateTool } from './teammates'
 import { createPanelTools } from './panel'
 import { createGalleryShowImageTool, createImageSearchTools } from './image-search'
+import { createShowAudioTool } from './show-audio'
 import { createVideoSearchTools } from './video-search'
 import { createWebImageTools } from './web-images'
 import { createFontTools } from './fonts'
@@ -238,6 +239,8 @@ export function buildToolSet(
       // Showing an app image in the response: in the chat image markdown is
       // blocked, and this is the only path.
       Object.assign(tools, createGalleryShowImageTool())
+      // Showing an audio in the response (an aud_… already in the gallery).
+      Object.assign(tools, createShowAudioTool(null))
     }
     // Attached documents: the equivalent of read/grep for the chat, which has
     // neither of them. Always available — when there is no attachment, doc_list
@@ -564,6 +567,9 @@ export function buildToolSet(
   // itself (see agentMayUseBrowser).
   if (ctx) {
     const isWorker = input.orchestrationRole === 'worker'
+    // show_audio is not part of the browser: an audio file of the project plays in the
+    // reply regardless of the panel tools.
+    Object.assign(tools, createShowAudioTool(ctx))
     const panelTools = createPanelBrowserTools(ctx)
     if (agentMayUseBrowser(input)) {
       if (!isWorker) Object.assign(tools, panelTools)

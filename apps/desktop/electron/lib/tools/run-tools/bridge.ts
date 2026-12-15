@@ -59,6 +59,9 @@ export interface BridgeOptions {
   signal?: AbortSignal
   /** Prefix of the synthetic call ids (they show up in the permission request). */
   idPrefix: string
+  /** Called with the structured output of every call that ran — the chat-engine uses it
+   * to build the display parts of the tools called inside the script. */
+  onOutput?: (call: { toolCallId: string; toolName: string; input: unknown; output: unknown }) => void
 }
 
 export interface ToolBridge {
@@ -158,6 +161,11 @@ export function createToolBridge(options: BridgeOptions): ToolBridge {
 
     try {
       const output = await tool.execute(args, { toolCallId, messages: [], abortSignal: options.signal })
+      try {
+        options.onOutput?.({ toolCallId, toolName: name, input: args, output })
+      } catch {
+        // A display failure must not turn a successful call into an error of the script.
+      }
       const text = toText(output)
       const exit = exitCodeOf(text)
       calls.push(exit === undefined ? { name, ok: true } : { name, ok: true, exit, head: firstLine(text) })

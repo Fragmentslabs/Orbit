@@ -7,6 +7,9 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CopyIcon,
+  FileTextIcon,
+  FolderIcon,
+  FolderOpenIcon,
   InfoIcon,
   MinusIcon,
   SendIcon,
@@ -53,6 +56,10 @@ import { windowApi } from "@/src/lib/ipc"
 import { useSettingsUi } from "@/src/stores/settings-ui"
 import { Truncate } from "@/components/ui/truncated-text"
 import { ImageLightbox } from "@/src/components/ai/image"
+import { AudioPlayerCard } from "@/src/components/messages/audio-part"
+import { Hint } from "@/components/ui/hint"
+import { useWorkspace } from "@/lib/workspace-context"
+import { useWorkspaceSearchStore } from "@/src/stores/workspace-search-store"
 
 /**
  * Inline blocks of the assistant reply (```orbit-ui fence, see
@@ -844,6 +851,96 @@ function Entity({ title, text, image, source, tag }: Of<"entity">) {
   )
 }
 
+/** Audio already in the app (show_audio / audio refs): the reply's own player. */
+function AudioBlock({ src, title, durationMs }: Of<"audio">) {
+  const { t } = useTranslation()
+  const tx = useText()
+  return (
+    <AudioPlayerCard
+      src={src}
+      title={tx(title).trim() || t("orbitUi.audio.title")}
+      durationMs={durationMs}
+    />
+  )
+}
+
+/** True when `target` is `root` itself or inside it. */
+function insideFolder(root: string, target: string): boolean {
+  const cleanRoot = root.replace(/[\\/]+$/, "")
+  const cleanTarget = target.replace(/[\\/]+$/, "")
+  return (
+    cleanTarget === cleanRoot ||
+    cleanTarget.startsWith(`${cleanRoot}/`) ||
+    cleanTarget.startsWith(`${cleanRoot}\\`)
+  )
+}
+
+function baseName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "")
+  const parts = trimmed.split(/[\\/]/)
+  return parts[parts.length - 1] || trimmed
+}
+
+/**
+ * A file or folder of the project: name, path in muted text and the buttons to open
+ * it. "Show in Finder" only reveals the path; "Open in Orbit" appears when the item
+ * belongs to the open code workspace — the files tab views a file, code mode opens
+ * a folder in the Explorer.
+ */
+function FileBlock({ path: rawPath, kind, label }: Of<"file">) {
+  const { t } = useTranslation()
+  const tx = useText()
+  const workspace = useWorkspace()
+  const [opened, setOpened] = useState(false)
+  const path = rawPath.trim()
+  const isFolder = kind === "folder"
+  const absolute = /^([\\/]|[A-Za-z]:[\\/]|~)/.test(path)
+    ? path
+    : workspace.folders[0]
+      ? `${workspace.folders[0].replace(/[\\/]+$/, "")}/${path}`
+      : path
+  const inWorkspace =
+    workspace.mode === "code" && workspace.folders.some((root) => insideFolder(root, absolute))
+  const name = tx(label).trim() || baseName(path)
+  const Icon = isFolder ? FolderIcon : FileTextIcon
+
+  const reveal = () => {
+    void window.ipcRenderer.invoke("shell:showItemInFolder", absolute).catch(console.error)
+  }
+  const openInOrbit = () => {
+    if (!inWorkspace) return
+    if (isFolder) void workspace.openFolderInCode(absolute)
+    else useWorkspaceSearchStore.getState().requestFile(absolute)
+    setOpened(true)
+  }
+
+  return (
+    <div className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{name}</span>
+        <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">{path}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1">
+        {inWorkspace && (
+          <Button type="button" size="sm" variant="outline" onClick={openInOrbit}>
+            {opened ? <CheckIcon className="size-3.5" /> : <ArrowUpRightIcon className="size-3.5" />}
+            {t("orbitUi.file.open")}
+          </Button>
+        )}
+        <Hint label={t("orbitUi.file.reveal")} injectName={false}>
+          <Button type="button" size="sm" variant="ghost" onClick={reveal}>
+            <FolderOpenIcon className="size-3.5" />
+            {t("orbitUi.file.reveal")}
+          </Button>
+        </Hint>
+      </span>
+    </div>
+  )
+}
+
 function Block({ block }: { block: OrbitUiBlock }) {
   switch (block.type) {
     case "stats":
@@ -882,6 +979,10 @@ function Block({ block }: { block: OrbitUiBlock }) {
       return <NavBlock {...block} />
     case "entity":
       return <Entity {...block} />
+    case "audio":
+      return <AudioBlock {...block} />
+    case "file":
+      return <FileBlock {...block} />
   }
 }
 

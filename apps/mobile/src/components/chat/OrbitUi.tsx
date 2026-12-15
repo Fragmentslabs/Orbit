@@ -10,7 +10,18 @@ import {
 import { NavCard } from '~/components/chat/NavCard'
 import { useLocaleStore } from '~/stores/locale-store'
 import { UiContext, defaultsOf, isInputBlock, sendToActiveSession, type UiState } from './OrbitUi/context'
-import { Callout, Checklist, Compare, DataTable, KeyValue, Progress, Stats, Steps } from './OrbitUi/display'
+import {
+  AudioBlock,
+  Callout,
+  Checklist,
+  Compare,
+  DataTable,
+  FileBlock,
+  KeyValue,
+  Progress,
+  Stats,
+  Steps,
+} from './OrbitUi/display'
 import { Chart } from './OrbitUi/chart'
 import {
   Buttons,
@@ -79,6 +90,10 @@ function Block({ block }: { block: OrbitUiBlock }) {
       // The picture is a copy that lives on the desktop (orbit-web://), which the app does
       // not know how to open: the subject still reads, as a note.
       return <Callout type="callout" tone="info" title={block.title} text={block.text} />
+    case 'audio':
+      return <AudioBlock {...block} />
+    case 'file':
+      return <FileBlock {...block} />
   }
 }
 

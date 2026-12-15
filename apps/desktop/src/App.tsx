@@ -131,7 +131,7 @@ function RemoteRoutineDialogHost() {
 function Layout() {
   const { t } = useTranslation()
   const { open, setOpen } = useSidebar()
-  const { mode: workspaceMode, view, folders, setFolders, setMode, setView } = useWorkspace()
+  const { mode: workspaceMode, view, folders, setFolders, setView, openFolderInCode } = useWorkspace()
   const activeSession = useActiveSession(workspaceMode)
   const [mode, setModeState] = useState<SidebarMode>(loadMode)
   // The panel belongs to the CHAT, not to the window. The agent may be working in a
@@ -208,17 +208,7 @@ function Layout() {
   }, [])
 
   // ─── Opening a folder in code mode ─────────────────────────────────────
-  // Used by Explorer's "Open with Orbit" and by folder drag & drop.
-  const openFolderInCode = useCallback(
-    async (directory: string) => {
-      await useSessionStore.getState().createSession("code", { directory, setActive: true })
-      setMode("code")
-      setView("chat")
-      setFolders([directory])
-    },
-    [setMode, setView, setFolders],
-  )
-
+  // Used by Explorer's "Open with Orbit", by folder drag & drop and by the file cards.
   useEffect(() => {
     const unsub = windowApi.onOpenFolder((directory) => void openFolderInCode(directory))
     // Cold open: main left the folder pending before React mounted

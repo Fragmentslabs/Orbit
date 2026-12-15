@@ -35,6 +35,11 @@ export interface ToolContext {
    * vision, panel_screenshot describes the image with this model and returns the
    * text instead of the image. Filled in by whoever assembles the tools. */
   visionModel?: { providerId: string; modelId: string }
+  /** Reports the OUTCOME of each tool call made inside run_tools: the stream only
+   * carries the script's result, so without this hook a display tool called nested
+   * (show_audio, create_artifact…) saved the file and left the answer empty.
+   * Filled in by chat-engine. */
+  onToolOutput?: (call: { toolCallId: string; toolName: string; input: unknown; output: unknown }) => void
 }
 
 export class PathAccessError extends Error {}

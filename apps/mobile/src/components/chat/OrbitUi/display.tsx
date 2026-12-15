@@ -1,10 +1,14 @@
 import { ScrollView, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowDownRight,
   ArrowUpRight,
+  AudioLines,
   Check,
   CircleAlert,
   CircleCheck,
+  FileText,
+  Folder,
   Info,
   Minus,
   TriangleAlert,
@@ -323,6 +327,73 @@ export function Compare({ items }: Of<'compare'>) {
           </View>
         </View>
       ))}
+    </View>
+  )
+}
+
+/** Audio already in the app: the phone does not play the orbit-audio:// copy the desktop serves, so it reads as a note with its title. */
+export function AudioBlock({ title, src }: Of<'audio'>) {
+  const tx = useText()
+  const tokens = useTokens()
+  const { t } = useTranslation()
+  const name = tx(title).trim() || t('orbitUi.audio.title')
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        borderRadius: RADIUS,
+        backgroundColor: panelBg(tokens),
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+      }}
+    >
+      <AudioLines size={16} color={tokens.mutedForeground} />
+      <View style={{ flexShrink: 1 }}>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: tokens.foreground }} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={{ fontSize: 11, color: tokens.mutedForeground }} numberOfLines={1}>
+          {t('orbitUi.audio.otherSurface')}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+// ── file ───────────────────────────────────────────────────────────────────
+
+/** A file or folder of the project: on the phone the card is only the name and the path. */
+export function FileBlock({ path, kind, label }: Of<'file'>) {
+  const tx = useText()
+  const tokens = useTokens()
+  const Icon = kind === 'folder' ? Folder : FileText
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  const name = tx(label).trim() || parts[parts.length - 1] || path
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        borderRadius: RADIUS,
+        borderWidth: 1,
+        borderColor: tokens.border,
+        backgroundColor: cardBg(tokens),
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+      }}
+    >
+      <Icon size={16} color={tokens.mutedForeground} />
+      <View style={{ flexShrink: 1 }}>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: tokens.foreground }} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={{ fontSize: 11, color: tokens.mutedForeground }} numberOfLines={2}>
+          {path}
+        </Text>
+      </View>
     </View>
   )
 }

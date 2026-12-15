@@ -1904,6 +1904,8 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
       // sent it was the orchestrator. Without the mark, it was the user typing in
       // the worker's chat.
       origin: input.orchestrationRole === 'worker' ? 'orchestrator' : input.messageOrigin,
+      // What the background-task notice shows in the chat (the text head is for the model).
+      ...(input.backgroundNotice ? { backgroundNotice: input.backgroundNotice } : {}),
     }
     history.push(userMessage)
     emit(win, { type: 'message', sessionId, message: userMessage })
@@ -2148,8 +2150,215 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
     // exposed to the tools via getTurnSnapshot — read through a closure because the
     // capture happens AFTER the creation of the context (verify_changes diffs the
     // current state against this start).
+
+    /**
+     * Turns the OUTPUT of a display tool into parts of the answer (the audio player, the
+     * video, the images, the artifact and document cards). Runs for the tool calls of the
+     * stream AND for the calls made nested inside run_tools (ToolContext.onToolOutput):
+     * those never become a tool-result of their own, so without this a show_audio or
+     * create_artifact nested in a script saved the file and left the answer empty.
+     */
+    const applyToolOutput = (toolCallId: string, toolName: string, raw: unknown) => {
+      // Generated audio (or compressed/extracted): a player in the answer,
+      // like the image from show_image.
+      if (
+        // show_audio (already registered in the app audio folder: show_audio in the chat).
+        toolName === 'show_audio' ||
+        toolName === 'audio_generate' ||
+        // Lab → Voice: spoken with a local model, plays here like the other generated audio.
+        toolName === 'speak' ||
+        toolName === 'sfx_generate' ||
+        toolName === 'media_compress' ||
+        // Download by link: the audio extracted from a video plays here.
+        toolName === 'ytdlp_download' ||
+        // Audio returned by an MCP server (e.g. a TTS): stored by mcp/result.ts, plays here.
+        (typeof raw === 'object' && (raw as { fromMcp?: boolean } | null)?.fromMcp === true)
+      ) {
+        const output = raw as { audioUrl?: string; title?: string; durationMs?: number } | string
+        if (typeof output === 'object' && output?.audioUrl) {
+          upsertPart({
+            id: `${toolCallId}-audio`,
+            type: 'audio',
+            src: output.audioUrl,
+            title: output.title || undefined,
+            durationMs: output.durationMs,
+          })
+          // Links the store record to the message ("open in chat" in the gallery).
+          void attachMediaMessage(output.audioUrl, assistantMessage.id, sessionId)
+        }
+      }
+      // Rendered/shown video: player in the answer. The file stays
+      // in the project; the result carries the already registered orbit-video:// URL.
+      if (
+        toolName === 'video_render' ||
+        toolName === 'motion_render' ||
+        toolName === 'media_compress' ||
+        toolName === 'browser_record' ||
+        toolName === 'cu_record_stop' ||
+        // Video downloaded from a link: player in the answer, like a render.
+        toolName === 'ytdlp_download' ||
+        toolName === 'show_video'
+      ) {
+        const output = raw as { videoUrl?: string; title?: string; durationMs?: number; path?: string } | string
+        if (typeof output === 'object' && output?.videoUrl) {
+          upsertPart({
+            id: `${toolCallId}-video`,
+            type: 'video',
+            src: output.videoUrl,
+            title: output.title || undefined,
+            durationMs: output.durationMs,
+            path: output.path,
+          })
+        }
+      }
+      // show_image and image_edit: the image becomes part of the answer
+      // (rendered by ai/image). In image_edit that is the point — an
+      // edit described in text would force the user to open the gallery
+      // to know whether the background crop came out well.
+      if (
+        toolName === 'show_image' ||
+        toolName === 'image_edit' ||
+        toolName === 'svg_create' ||
+        toolName === 'svg_vectorize' ||
+        toolName === 'svg_edit'
+      ) {
+        const output = raw as { mediaUrl?: string; alt?: string } | string
+        if (typeof output === 'object' && output?.mediaUrl) {
+          upsertPart({
+            id: `${toolCallId}-img`,
+            type: 'image',
+            src: output.mediaUrl,
+            alt: output.alt || undefined,
+          })
+          turnMediaUrls.add(output.mediaUrl)
+          // Completes the media record: the tool does not know the
+          // message id (it runs in the middle of the turn) — the gallery uses that
+          // link for "open in chat".
+          void attachMediaMessage(output.mediaUrl, assistantMessage.id, sessionId)
+        }
+      }
+      // video_timeline: the sheet ALWAYS goes to the gallery (it is what
+      // allows showing it later with show_image), but it only enters the
+      // answer when the tool was called with show: true — the default is the
+      // internal look at the decision points. Without this the image existed
+      // only in the model's context and the user never saw anything.
+      if (toolName === 'video_timeline') {
+        const output = raw as { mediaUrl?: string; alt?: string; shown?: boolean } | string
+        if (typeof output === 'object' && output?.mediaUrl && output.shown === true) {
+          upsertPart({
+            id: `${toolCallId}-img`,
+            type: 'image',
+            src: output.mediaUrl,
+            alt: output.alt || undefined,
+          })
+          // Completes the media record (same reason as show_image): the
+          // tool runs in the middle of the turn and does not know the message id.
+          void attachMediaMessage(output.mediaUrl, assistantMessage.id, sessionId)
+        }
+      }
+      // image_import: the images the agent brought from an open collection
+      // appear in the answer, one part for each. They stay OUT of turnMediaUrls
+      // on purpose: that set is the ladder steps of an edit, which
+      // vanish at the end of the turn — and a chosen photo is not a step.
+      if (toolName === 'image_import' || toolName === 'image_generate' || toolName === 'image_redraw') {
+        const output = raw as { images?: Array<{ mediaUrl: string; alt?: string }> } | string
+        if (typeof output === 'object' && Array.isArray(output?.images)) {
+          output.images.forEach((image, index) => {
+            upsertPart({
+              id: `${toolCallId}-img-${index}`,
+              type: 'image',
+              src: image.mediaUrl,
+              alt: image.alt || undefined,
+            })
+            void attachMediaMessage(image.mediaUrl, assistantMessage.id, sessionId)
+          })
+        }
+      }
+      // web_image_show: pictures from the web, with the page each came from. Not
+      // media of the gallery (nothing to attach): the part points at the cache
+      // copy and carries the source the lightbox shows.
+      if (toolName === 'web_image_show') {
+        const output = raw as { images?: Array<{ src: string; alt?: string; source: ImageSource }> } | string
+        if (typeof output === 'object' && Array.isArray(output?.images)) {
+          output.images.forEach((image, index) => {
+            upsertPart({
+              id: `${toolCallId}-web-${index}`,
+              type: 'image',
+              src: image.src,
+              alt: image.alt || undefined,
+              source: image.source,
+            })
+          })
+        }
+      }
+      // create_artifact/update_artifact: the HTML becomes part of the answer
+      // (rendered by ai/artifact-part). The update emits a NEW part
+      // in the current turn instead of touching the old message: the file is the
+      // same, so the old card starts showing the new version on its own
+      // — what the new part marks is WHERE in the conversation the change was made.
+      if (toolName === 'create_artifact' || toolName === 'update_artifact') {
+        const output = raw as
+          | { artifactId?: string; url?: string; title?: string; thumb?: string; revision?: number }
+          | string
+        if (typeof output === 'object' && output?.artifactId && output.url) {
+          upsertPart({
+            id: `${toolCallId}-artifact`,
+            type: 'artifact',
+            src: output.url,
+            artifactId: output.artifactId,
+            title: output.title || output.artifactId,
+            thumb: output.thumb,
+            revision: output.revision,
+          })
+          void attachArtifactMessage(output.artifactId, assistantMessage.id, sessionId)
+        }
+      }
+      // create_document/update_document: the document becomes part of the
+      // answer (rendered by ai/document-part). Same contract as the
+      // artifact: the message persists the preview URL, never the content.
+      if (
+        toolName === 'create_document' ||
+        toolName === 'update_document' ||
+        // Transcript delivered to the user: it is a chat document.
+        toolName === 'transcribe' ||
+        // Transcript of a video by link, with deliver "user".
+        toolName === 'ytdlp_transcript' ||
+        toolName === 'docx_edit' ||
+        toolName === 'pdf_merge' ||
+        toolName === 'pdf_transform' ||
+        toolName === 'pdf_form_fill'
+      ) {
+        const output = raw as
+          | {
+              documentId?: string
+              previewUrl?: string
+              title?: string
+              formats?: ('pdf' | 'docx')[]
+              thumb?: string
+              revision?: number
+            }
+          | string
+        if (typeof output === 'object' && output?.documentId && output.previewUrl) {
+          upsertPart({
+            id: `${toolCallId}-document`,
+            type: 'document',
+            documentId: output.documentId,
+            title: output.title || output.documentId,
+            previewSrc: output.previewUrl,
+            formats: output.formats ?? [],
+            thumb: output.thumb,
+            revision: output.revision,
+          })
+          void attachDocumentMessage(output.documentId, assistantMessage.id, sessionId)
+        }
+      }
+    }
+
     let turnSnapshot: TurnSnapshot | undefined
     let turnStartedAt = Date.now()
+    // Parts born from tool calls NESTED in run_tools (show_audio, create_artifact…):
+    // the synthetic call id repeats on every run of the turn, so the part id gets its own counter.
+    let nestedOutputSeq = 0
     const toolContext: ToolContext | null =
       input.mode === 'code' && input.directory
         ? {
@@ -2162,6 +2371,12 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
             // visionModel delegates the description when the model has no vision
             modelVision,
             visionModel: input.visionModel,
+            // The stream only sees the run_tools result; the bridge reports each nested
+            // call here so the display tools inside a script still show up in the answer.
+            onToolOutput: (call) => {
+              nestedOutputSeq += 1
+              applyToolOutput(`nested-${nestedOutputSeq}`, call.toolName, call.output)
+            },
           }
         : null
 
@@ -2875,197 +3090,7 @@ async function runChatTurn(win: BrowserWindow, input: SendMessageInput): Promise
                     : null
               if (audioId && body) await persistAudioTranscript({ sessionId, audioId, body, history, win })
             }
-            // Generated audio (or compressed/extracted): a player in the answer,
-            // like the image from show_image.
-            if (
-              part.toolName === 'audio_generate' ||
-              // Lab → Voice: spoken with a local model, plays here like the other generated audio.
-              part.toolName === 'speak' ||
-              part.toolName === 'sfx_generate' ||
-              part.toolName === 'media_compress' ||
-              // Download by link: the audio extracted from a video plays here.
-              part.toolName === 'ytdlp_download' ||
-              // Audio returned by an MCP server (e.g. a TTS): stored by mcp/result.ts, plays here.
-              (typeof part.output === 'object' && (part.output as { fromMcp?: boolean } | null)?.fromMcp === true)
-            ) {
-              const output = part.output as { audioUrl?: string; title?: string; durationMs?: number } | string
-              if (typeof output === 'object' && output?.audioUrl) {
-                upsertPart({
-                  id: `${part.toolCallId}-audio`,
-                  type: 'audio',
-                  src: output.audioUrl,
-                  title: output.title || undefined,
-                  durationMs: output.durationMs,
-                })
-                // Links the store record to the message ("open in chat" in the gallery).
-                void attachMediaMessage(output.audioUrl, assistantMessage.id, sessionId)
-              }
-            }
-            // Rendered/shown video: player in the answer. The file stays
-            // in the project; the result carries the already registered orbit-video:// URL.
-            if (
-              part.toolName === 'video_render' ||
-              part.toolName === 'motion_render' ||
-              part.toolName === 'media_compress' ||
-              part.toolName === 'browser_record' ||
-              part.toolName === 'cu_record_stop' ||
-              // Video downloaded from a link: player in the answer, like a render.
-              part.toolName === 'ytdlp_download' ||
-              part.toolName === 'show_video'
-            ) {
-              const output = part.output as { videoUrl?: string; title?: string; durationMs?: number; path?: string } | string
-              if (typeof output === 'object' && output?.videoUrl) {
-                upsertPart({
-                  id: `${part.toolCallId}-video`,
-                  type: 'video',
-                  src: output.videoUrl,
-                  title: output.title || undefined,
-                  durationMs: output.durationMs,
-                  path: output.path,
-                })
-              }
-            }
-            // show_image and image_edit: the image becomes part of the answer
-            // (rendered by ai/image). In image_edit that is the point — an
-            // edit described in text would force the user to open the gallery
-            // to know whether the background crop came out well.
-            if (
-              part.toolName === 'show_image' ||
-              part.toolName === 'image_edit' ||
-              part.toolName === 'svg_create' ||
-              part.toolName === 'svg_vectorize' ||
-              part.toolName === 'svg_edit'
-            ) {
-              const output = part.output as { mediaUrl?: string; alt?: string } | string
-              if (typeof output === 'object' && output?.mediaUrl) {
-                upsertPart({
-                  id: `${part.toolCallId}-img`,
-                  type: 'image',
-                  src: output.mediaUrl,
-                  alt: output.alt || undefined,
-                })
-                turnMediaUrls.add(output.mediaUrl)
-                // Completes the media record: the tool does not know the
-                // message id (it runs in the middle of the turn) — the gallery uses that
-                // link for "open in chat".
-                void attachMediaMessage(output.mediaUrl, assistantMessage.id, sessionId)
-              }
-            }
-            // video_timeline: the sheet ALWAYS goes to the gallery (it is what
-            // allows showing it later with show_image), but it only enters the
-            // answer when the tool was called with show: true — the default is the
-            // internal look at the decision points. Without this the image existed
-            // only in the model's context and the user never saw anything.
-            if (part.toolName === 'video_timeline') {
-              const output = part.output as { mediaUrl?: string; alt?: string; shown?: boolean } | string
-              if (typeof output === 'object' && output?.mediaUrl && output.shown === true) {
-                upsertPart({
-                  id: `${part.toolCallId}-img`,
-                  type: 'image',
-                  src: output.mediaUrl,
-                  alt: output.alt || undefined,
-                })
-                // Completes the media record (same reason as show_image): the
-                // tool runs in the middle of the turn and does not know the message id.
-                void attachMediaMessage(output.mediaUrl, assistantMessage.id, sessionId)
-              }
-            }
-            // image_import: the images the agent brought from an open collection
-            // appear in the answer, one part for each. They stay OUT of turnMediaUrls
-            // on purpose: that set is the ladder steps of an edit, which
-            // vanish at the end of the turn — and a chosen photo is not a step.
-            if (part.toolName === 'image_import' || part.toolName === 'image_generate' || part.toolName === 'image_redraw') {
-              const output = part.output as { images?: Array<{ mediaUrl: string; alt?: string }> } | string
-              if (typeof output === 'object' && Array.isArray(output?.images)) {
-                output.images.forEach((image, index) => {
-                  upsertPart({
-                    id: `${part.toolCallId}-img-${index}`,
-                    type: 'image',
-                    src: image.mediaUrl,
-                    alt: image.alt || undefined,
-                  })
-                  void attachMediaMessage(image.mediaUrl, assistantMessage.id, sessionId)
-                })
-              }
-            }
-            // web_image_show: pictures from the web, with the page each came from. Not
-            // media of the gallery (nothing to attach): the part points at the cache
-            // copy and carries the source the lightbox shows.
-            if (part.toolName === 'web_image_show') {
-              const output = part.output as { images?: Array<{ src: string; alt?: string; source: ImageSource }> } | string
-              if (typeof output === 'object' && Array.isArray(output?.images)) {
-                output.images.forEach((image, index) => {
-                  upsertPart({
-                    id: `${part.toolCallId}-web-${index}`,
-                    type: 'image',
-                    src: image.src,
-                    alt: image.alt || undefined,
-                    source: image.source,
-                  })
-                })
-              }
-            }
-            // create_artifact/update_artifact: the HTML becomes part of the answer
-            // (rendered by ai/artifact-part). The update emits a NEW part
-            // in the current turn instead of touching the old message: the file is the
-            // same, so the old card starts showing the new version on its own
-            // — what the new part marks is WHERE in the conversation the change was made.
-            if (part.toolName === 'create_artifact' || part.toolName === 'update_artifact') {
-              const output = part.output as
-                | { artifactId?: string; url?: string; title?: string; thumb?: string; revision?: number }
-                | string
-              if (typeof output === 'object' && output?.artifactId && output.url) {
-                upsertPart({
-                  id: `${part.toolCallId}-artifact`,
-                  type: 'artifact',
-                  src: output.url,
-                  artifactId: output.artifactId,
-                  title: output.title || output.artifactId,
-                  thumb: output.thumb,
-                  revision: output.revision,
-                })
-                void attachArtifactMessage(output.artifactId, assistantMessage.id, sessionId)
-              }
-            }
-            // create_document/update_document: the document becomes part of the
-            // answer (rendered by ai/document-part). Same contract as the
-            // artifact: the message persists the preview URL, never the content.
-            if (
-              part.toolName === 'create_document' ||
-              part.toolName === 'update_document' ||
-              // Transcript delivered to the user: it is a chat document.
-              part.toolName === 'transcribe' ||
-              // Transcript of a video by link, with deliver "user".
-              part.toolName === 'ytdlp_transcript' ||
-              part.toolName === 'docx_edit' ||
-              part.toolName === 'pdf_merge' ||
-              part.toolName === 'pdf_transform' ||
-              part.toolName === 'pdf_form_fill'
-            ) {
-              const output = part.output as
-                | {
-                    documentId?: string
-                    previewUrl?: string
-                    title?: string
-                    formats?: ('pdf' | 'docx')[]
-                    thumb?: string
-                    revision?: number
-                  }
-                | string
-              if (typeof output === 'object' && output?.documentId && output.previewUrl) {
-                upsertPart({
-                  id: `${part.toolCallId}-document`,
-                  type: 'document',
-                  documentId: output.documentId,
-                  title: output.title || output.documentId,
-                  previewSrc: output.previewUrl,
-                  formats: output.formats ?? [],
-                  thumb: output.thumb,
-                  revision: output.revision,
-                })
-                void attachDocumentMessage(output.documentId, assistantMessage.id, sessionId)
-              }
-            }
+            applyToolOutput(part.toolCallId, part.toolName, part.output)
             break
           }
           case 'tool-output-denied': {
