@@ -38,6 +38,12 @@ describe('built-in image models', () => {
     expect(vae('ernie-image-turbo-q4')?.sha256).toBe(vae('flux2-klein-4b-q4')?.sha256)
   })
 
+  it('starts Krea 2 Turbo at the 512 px draft size, so smaller sizes are offered too', () => {
+    const krea = BUILTIN_MODELS.find((m) => m.id === 'krea-2-turbo-q4')
+    expect(krea?.generator?.nativeSize).toBe(512)
+    expect(krea?.generator?.maxSize).toBe(1024)
+  })
+
   it('runs FLUX.2 Klein with its text encoder read from disk on demand (measured: 4.9 -> 3.1 GB, same picture)', () => {
     expect(BUILTIN_MODELS.find((m) => m.id === 'flux2-klein-4b-q4')?.engineArgs).toEqual(['--params-backend', 'te=disk'])
   })

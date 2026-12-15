@@ -156,7 +156,7 @@ export const BUILTIN_MODELS: ImageModelSpec[] = [
     engine: 'sdcpp',
     name: 'Krea 2 Turbo',
     description:
-      'Test bench. Krea 2 distilled to 8 steps, text to image only (its edit mode needs a community LoRA that is not part of this entry). Krea 2 community licence: read it before any commercial use. Peak memory was not measured.',
+      'Slow and careful: good for posters, infographics and layouts. Krea 2 distilled to 8 steps, text to image only (its edit mode needs a community LoRA that is not part of this entry). Measured on a 16 GB Apple M5: about 3.5 to 4 minutes at 512x704 and 9 minutes at 768x1024, peak memory 8 GB; 6 steps looked as good as 8 in the tests. Small text inside the picture is still unreliable. Krea 2 community licence: read it before any commercial use.',
     license: { name: 'krea-2-community-license', commercialUse: 'unknown' },
     files: [
       {
@@ -183,8 +183,10 @@ export const BUILTIN_MODELS: ImageModelSpec[] = [
     ],
     requirements: { ramGb: 10 },
     generator: {
-      nativeSize: 1024,
-      maxSize: 2048,
+      // The draft size: 512 px keeps a picture inside five minutes on a 16 GB machine; 1024 px took
+      // about 18 minutes there, so it is offered but never the starting point.
+      nativeSize: 512,
+      maxSize: 1024,
       sizeMultiple: 16,
       defaults: { steps: 8, guidance: 1, sampler: 'euler' },
       negativePrompt: false,
